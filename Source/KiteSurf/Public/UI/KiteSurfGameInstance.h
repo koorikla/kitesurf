@@ -5,6 +5,7 @@
 #include "RiderCharacter.h"
 #include "KiteGear.h"
 #include "KiteMotionBar.h"
+#include "UI/KiteSurfTouchInput.h"
 #include "Tricks/TrickBook.h"
 #include "KiteSurfGameInstance.generated.h"
 
@@ -78,6 +79,23 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void SetMotionSheetMode(EMotionSheetMode InMode);
+
+	/** How the kite is flown with touch controls: the phone held as the bar (Tilt, the default) or a stick under the right thumb (Drag) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	EKiteTouchKiteMode TouchKiteMode;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void SetTouchKiteMode(EKiteTouchKiteMode InMode);
+
+	/** How much a tilt of the phone does (1 by default; 2 needs half the angle) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	float TiltSensitivity;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void SetTiltSensitivity(float InSensitivity);
+
+	/** The tilt sensitivity steps the settings screen offers. */
+	static TConstArrayView<float> GetTiltSensitivitySteps();
 
 	/** The bar springs back to the middle when the power keys, stick or triggers are let go (on by default) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")

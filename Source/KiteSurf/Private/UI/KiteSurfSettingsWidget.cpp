@@ -26,6 +26,20 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Engine/Engine.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "UI/KiteSurfTouchControls.h"
+
+namespace
+{
+	const TCHAR* GetTouchKiteText(EKiteTouchKiteMode Mode)
+	{
+		return Mode == EKiteTouchKiteMode::Drag ? TEXT("DRAG") : TEXT("TILT");
+	}
+
+	FString GetTiltSensitivityText(float Sensitivity)
+	{
+		return FString::Printf(TEXT("%.2gx"), Sensitivity);
+	}
+}
 
 UKiteSurfSettingsWidget::UKiteSurfSettingsWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -70,6 +84,8 @@ void UKiteSurfSettingsWidget::InitializeSettings()
 			bMotionBar = GI->bMotionBar;
 			MotionSheetMode = GI->MotionSheetMode;
 			bBarReturnsToMiddle = GI->bBarReturnsToMiddle;
+			TouchKiteMode = GI->TouchKiteMode;
+			TiltSensitivity = GI->TiltSensitivity;
 			bHaptics = GI->bHaptics;
 		}
 		else
@@ -527,6 +543,80 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 					.ColorAndOpacity(FLinearColor(0.55f, 0.75f, 0.9f))
 					.AutoWrapText(true)
 				]
+				// Touch screens: fly the kite by tilting the phone, or with a stick under the right thumb
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(20.0f, 6.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(170.0f)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("TOUCH KITE:")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(10.0f, 0.0f)
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SlateTouchKiteButton, SButton)
+						.IsFocusable(false)
+						.HAlign(HAlign_Center)
+						.OnClicked_Lambda([this]()
+						{
+							ToggleTouchKiteMode();
+							return FReply::Handled();
+						})
+						[
+							SAssignNew(SlateTouchKiteText, STextBlock)
+							.Text(FText::FromString(GetTouchKiteText(TouchKiteMode)))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+						]
+					]
+				]
+				// How much a tilt of the phone does
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(20.0f, 6.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(170.0f)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("TILT SENSITIVITY:")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(10.0f, 0.0f)
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SlateTiltSensitivityButton, SButton)
+						.IsFocusable(false)
+						.HAlign(HAlign_Center)
+						.OnClicked_Lambda([this]()
+						{
+							CycleTiltSensitivity(1);
+							return FReply::Handled();
+						})
+						[
+							SAssignNew(SlateTiltSensitivityText, STextBlock)
+							.Text(FText::FromString(GetTiltSensitivityText(TiltSensitivity)))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+						]
+					]
+				]
 				// Bar returns to middle row
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -883,6 +973,37 @@ void UKiteSurfSettingsWidget::ToggleBarReturnsToMiddle()
 	UpdateTextDisplays();
 }
 
+void UKiteSurfSettingsWidget::ToggleTouchKiteMode()
+{
+	TouchKiteMode = TouchKiteMode == EKiteTouchKiteMode::Tilt ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt;
+	if (UKiteSurfTouchControls* Controls = UKiteSurfTouchControls::Find(GetWorld()))
+	{
+		Controls->SetKiteMode(TouchKiteMode);
+	}
+	UpdateTextDisplays();
+}
+
+void UKiteSurfSettingsWidget::CycleTiltSensitivity(int32 Direction)
+{
+	// Steps through the list and wraps, so one button reaches every step by tapping.
+	const TConstArrayView<float> Steps = UKiteSurfGameInstance::GetTiltSensitivitySteps();
+	int32 Current = 0;
+	for (int32 Index = 0; Index < Steps.Num(); ++Index)
+	{
+		if (FMath::Abs(Steps[Index] - TiltSensitivity) < FMath::Abs(Steps[Current] - TiltSensitivity))
+		{
+			Current = Index;
+		}
+	}
+	const int32 Next = ((Current + (Direction < 0 ? -1 : 1)) % Steps.Num() + Steps.Num()) % Steps.Num();
+	TiltSensitivity = Steps[Next];
+	if (UKiteSurfTouchControls* Controls = UKiteSurfTouchControls::Find(GetWorld()))
+	{
+		Controls->SetTiltSensitivity(TiltSensitivity);
+	}
+	UpdateTextDisplays();
+}
+
 FString UKiteSurfSettingsWidget::GetMotionBarNote() const
 {
 	const TCHAR* PowerHow = MotionSheetMode == EMotionSheetMode::Move
@@ -1078,6 +1199,14 @@ void UKiteSurfSettingsWidget::UpdateTextDisplays()
 	{
 		SlateMotionSheetModeText->SetText(FText::FromString(MotionSheetMode == EMotionSheetMode::Move ? TEXT("MOVE") : TEXT("TILT")));
 	}
+	if (SlateTouchKiteText.IsValid())
+	{
+		SlateTouchKiteText->SetText(FText::FromString(GetTouchKiteText(TouchKiteMode)));
+	}
+	if (SlateTiltSensitivityText.IsValid())
+	{
+		SlateTiltSensitivityText->SetText(FText::FromString(GetTiltSensitivityText(TiltSensitivity)));
+	}
 	if (SlateBarReturnsText.IsValid())
 	{
 		SlateBarReturnsText->SetText(FText::FromString(bBarReturnsToMiddle ? TEXT("ON") : TEXT("OFF")));
@@ -1118,6 +1247,8 @@ void UKiteSurfSettingsWidget::OnBackClicked()
 			GI->SetMotionBar(bMotionBar);
 			GI->SetMotionSheetMode(MotionSheetMode);
 			GI->SetBarReturnsToMiddle(bBarReturnsToMiddle);
+			GI->SetTouchKiteMode(TouchKiteMode);
+			GI->SetTiltSensitivity(TiltSensitivity);
 			GI->SetHaptics(bHaptics);
 			GI->SaveSettingsToDisk();
 
@@ -1205,6 +1336,8 @@ void UKiteSurfSettingsWidget::BuildNavigation()
 	});
 	Navigator.AddButton(SlateMotionBarButton, [this]() { ToggleMotionBar(); }, true);
 	Navigator.AddButton(SlateMotionSheetModeButton, [this]() { ToggleMotionSheetMode(); }, true);
+	Navigator.AddButton(SlateTouchKiteButton, [this]() { ToggleTouchKiteMode(); }, true);
+	Navigator.AddButton(SlateTiltSensitivityButton, [this]() { CycleTiltSensitivity(1); }, true);
 	Navigator.AddButton(SlateBarReturnsButton, [this]() { ToggleBarReturnsToMiddle(); }, true);
 	Navigator.AddButton(SlateHapticsButton, [this]() { ToggleHaptics(); }, true);
 	Navigator.AddButton(SlateVSyncButton, [this]() { ToggleVSync(); }, true);

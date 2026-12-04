@@ -1,0 +1,319 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "KiteMotionBar.h"
+#include "KiteSurfTouchInput.generated.h"
+
+/**
+ * The phone's on-screen controls and its tilt bar, as pure logic: no engine state, so every rule
+ * here is covered by KiteSurf.Touch.* tests. UKiteSurfTouchControls (KiteSurfTouchControls.h) owns
+ * one FKiteTouchModel and one FKiteTiltBar, draws them, and feeds what they produce into the same
+ * Enhanced Input actions the gamepad drives (KiteTouch::InjectFrame).
+ */
+
+/** How the kite is flown on a touch screen. */
+UENUM(BlueprintType)
+enum class EKiteTouchKiteMode : uint8
+{
+	/** Hold the phone like the bar: roll it to steer, tip its top edge towards you to pull the bar in. */
+	Tilt,
+	/** A floating stick under the right thumb: sideways steers, down pulls the bar in (the right stick's mapping). */
+	Drag,
+};
+
+/** The device the player used last, which decides whether the on-screen controls show. */
+enum class EKiteInputDevice : uint8
+{
+	Unknown,
+	Touch,
+	Gamepad,
+	KeyboardMouse,
+};
+
+/** The on-screen buttons. */
+enum class EKiteTouchButton : uint8
+{
+	/** Hold to load the edge, let go to pop; held in the air, the tuck (IA_Jump). */
+	Jump,
+	/** The rotation modifier (IA_Rotate): with it held the board stick is the pre-wind and the air rotation. */
+	Rotate,
+	/** The back hand grab (IA_GrabBack); the board stick picks the zone while it is held. */
+	Grab,
+	/** The pause menu (IA_Pause). */
+	Pause,
+	/** Takes the way the phone is held now as level, bar in the middle (the tilt bar's recentre). */
+	Recentre,
+	Count
+};
+
+/** What the touch controls ask of the rider this frame, in the gamepad's terms. */
+struct FKiteTouchFrame
+{
+	/** The left stick: X turns the board (IA_Edge), Y up puts weight on the nose (IA_WeightShift). -1..1. */
+	FVector2D BoardStick = FVector2D::ZeroVector;
+	/** IA_Steer, -1..1: right is positive. */
+	float Steer = 0.0f;
+	/** IA_Sheet, -1..1: positive pulls the bar in (power), as the right stick pulled back. */
+	float Sheet = 0.0f;
+	bool bJump = false;
+	bool bRotate = false;
+	bool bGrab = false;
+	/** One-shots: true on the frame the button went down. */
+	bool bPausePressed = false;
+	bool bRecentrePressed = false;
+};
+
+/**
+ * Where everything is, in the overlay's local units (Slate units, y down). Built by
+ * KiteTouch::ComputeLayout from the view size, the safe-area insets and the units per millimetre,
+ * so the controls are the same physical size on a 6.1-inch phone and a 13-inch tablet.
+ */
+struct FKiteTouchLayout
+{
+	FVector2D ViewSize = FVector2D::ZeroVector;
+	/** The safe area: inside the notch / Dynamic Island and above the home indicator. */
+	FBox2D Safe = FBox2D(FVector2D::ZeroVector, FVector2D::ZeroVector);
+	/** A touch that lands here and on no button starts the board stick (left) or the kite stick (right, Drag mode). */
+	FBox2D LeftZone = FBox2D(FVector2D::ZeroVector, FVector2D::ZeroVector);
+	FBox2D RightZone = FBox2D(FVector2D::ZeroVector, FVector2D::ZeroVector);
+	/** Where the idle sticks are drawn, as a hint of where to put the thumbs. */
+	FVector2D BoardStickHome = FVector2D::ZeroVector;
+	FVector2D KiteStickHome = FVector2D::ZeroVector;
+	/** The sticks' throw: the thumb this far from where it landed is full deflection. */
+	float StickRadius = 0.0f;
+	FVector2D ButtonCentre[static_cast<int32>(EKiteTouchButton::Count)];
+	/** The drawn radius of each button. */
+	float ButtonRadius[static_cast<int32>(EKiteTouchButton::Count)];
+	/** How far past its drawn edge a button still takes a touch. */
+	float HitSlop = 0.0f;
+	float UnitsPerMm = 1.0f;
+
+	FKiteTouchLayout();
+
+	const FVector2D& Centre(EKiteTouchButton Button) const { return ButtonCentre[static_cast<int32>(Button)]; }
+	float Radius(EKiteTouchButton Button) const { return ButtonRadius[static_cast<int32>(Button)]; }
+	bool IsValid() const { return ViewSize.X > 1.0 && ViewSize.Y > 1.0; }
+};
+
+/** Physical sizes of the controls (mm). Apple's minimum touch target is 44 pt, about 7 mm on a phone. */
+namespace KiteTouchSizes
+{
+	constexpr float StickRadiusMm = 11.0f;
+	constexpr float JumpRadiusMm = 9.0f;
+	constexpr float SmallRadiusMm = 5.5f;
+	constexpr float TopRadiusMm = 4.5f;
+	constexpr float HitSlopMm = 2.5f;
+	constexpr float EdgeMarginMm = 4.0f;
+	constexpr float GapMm = 2.5f;
+	/** Apple HIG's minimum hit target, 44 pt, on a phone (163 pt per inch at 1x). */
+	constexpr float MinTargetMm = 44.0f / 163.0f * 25.4f;
+}
+
+/**
+ * A floating stick: it centres where the thumb lands, reads the thumb's offset as a stick with a
+ * radial deadzone, and follows a thumb that goes past its rim so reversing is immediate.
+ */
+struct KITESURF_API FKiteTouchStick
+{
+	float Radius = 60.0f;
+	/** Fraction of the throw that reads as nothing. */
+	float DeadzoneFraction = 0.12f;
+	/** The base follows the thumb past the rim (true) or stays where it landed (false). */
+	bool bFollow = true;
+
+	bool IsActive() const { return PointerIndex != INDEX_NONE; }
+	int32 GetPointerIndex() const { return PointerIndex; }
+	void Begin(int32 InPointerIndex, const FVector2D& At);
+	void Move(const FVector2D& At);
+	void End();
+
+	/** X right, Y up, length at most 1. Zero when not active. */
+	FVector2D GetValue() const;
+	const FVector2D& GetOrigin() const { return Origin; }
+	/** Where the knob is drawn: the thumb, kept inside the rim. */
+	FVector2D GetKnob() const;
+
+private:
+	int32 PointerIndex = INDEX_NONE;
+	FVector2D Origin = FVector2D::ZeroVector;
+	FVector2D Finger = FVector2D::ZeroVector;
+};
+
+/**
+ * The touch controls' state: which finger holds which control. Pointer events come in in the
+ * overlay's local units; GetFrame reads what they add up to.
+ */
+class KITESURF_API FKiteTouchModel
+{
+public:
+	FKiteTouchModel();
+
+	void SetLayout(const FKiteTouchLayout& InLayout);
+	const FKiteTouchLayout& GetLayout() const { return Layout; }
+
+	void SetKiteMode(EKiteTouchKiteMode InMode);
+	EKiteTouchKiteMode GetKiteMode() const { return KiteMode; }
+
+	/** True when the touch landed on a control (the overlay then keeps it). */
+	bool PointerDown(int32 PointerIndex, const FVector2D& At);
+	bool PointerMove(int32 PointerIndex, const FVector2D& At);
+	bool PointerUp(int32 PointerIndex, const FVector2D& At);
+	/** Lets go of everything, as when the controls hide or the game pauses. */
+	void ReleaseAll();
+
+	/** What the controls ask for now. The one-shots are reported once, then cleared. */
+	FKiteTouchFrame ConsumeFrame();
+
+	bool IsHeld(EKiteTouchButton Button) const { return ButtonPointer[static_cast<int32>(Button)] != INDEX_NONE; }
+	const FKiteTouchStick& GetBoardStick() const { return BoardStick; }
+	const FKiteTouchStick& GetKiteStick() const { return KiteStick; }
+	/** The buttons drawn for the current mode (Recentre only with the tilt bar, Rotate and Grab only with bTrickButtons). */
+	bool IsButtonShown(EKiteTouchButton Button) const;
+
+	/** Shows the rotate and grab buttons. Off until their layout has been tuned on a device (the follow-up to the tilt bar). */
+	bool bTrickButtons = false;
+
+	/** The button a touch here would press, or Count for none. The nearest wins where hit areas overlap. */
+	EKiteTouchButton HitButton(const FVector2D& At) const;
+
+private:
+	FKiteTouchLayout Layout;
+	EKiteTouchKiteMode KiteMode = EKiteTouchKiteMode::Tilt;
+	FKiteTouchStick BoardStick;
+	FKiteTouchStick KiteStick;
+	int32 ButtonPointer[static_cast<int32>(EKiteTouchButton::Count)];
+	bool bPausePending = false;
+	bool bRecentrePending = false;
+};
+
+/**
+ * The phone held like a control bar, from the gravity the device reports. Roll (one end of the
+ * phone down, as pulling one side of the bar) steers; pitch (the top edge tipped towards you, as
+ * the bar pulled in) is power. Calibrate takes however the phone is held as level and the bar in
+ * the middle, so any comfortable hold works. Steering uses FMotionBarMapping, the controller motion
+ * bar's mapping (deadzone, full-lock angle); the power is a stick value around the middle so it
+ * goes through IA_Sheet like the right stick.
+ */
+struct KITESURF_API FKiteTiltBar
+{
+	FKiteTiltBar();
+
+	/** The steering's deadzone and full-lock roll, and the calibrated hold (FMotionBarMapping). */
+	FMotionBarMapping Mapping;
+
+	/** Pitch either side of the hold that does nothing (deg). */
+	float SheetDeadzoneDeg = 3.0f;
+	/** Pitch from the hold for the bar fully in or out (deg). */
+	float SheetFullDeg = 20.0f;
+	/** Multiplies how much a tilt does: 2 needs half the angle. */
+	float Sensitivity = 1.0f;
+
+	bool IsCalibrated() const { return bCalibrated; }
+	void Calibrate(const FVector& ScreenUp);
+	void ResetCalibration() { bCalibrated = false; }
+
+	/** -1..1, right end down steers right. 0 until calibrated. */
+	float GetSteer(const FVector& ScreenUp) const;
+	/** -1..1, top edge towards you pulls the bar in. 0 until calibrated. */
+	float GetSheet(const FVector& ScreenUp) const;
+
+	/** The default angles, before Sensitivity. */
+	static constexpr float BaseSteerFullDeg = 28.0f;
+	static constexpr float BaseSteerDeadzoneDeg = 3.0f;
+	static constexpr float BaseSheetFullDeg = 20.0f;
+
+private:
+	bool bCalibrated = false;
+};
+
+/**
+ * The interface is always upright on the screen, so gravity always points towards the bottom
+ * edge while playing. If it reads towards the top edge, the reported axes belong to the other
+ * landscape orientation (the engine's two motion spaces disagree on which landscape is which):
+ * turn them half a turn. Keeps steering right-end-down-is-right whichever way the phone is turned.
+ */
+struct KITESURF_API FKiteTiltOrientation
+{
+	/** Screen-up's component along the screen's up axis below which the axes are taken as flipped. */
+	float FlipThreshold = 0.35f;
+
+	/** Corrects ScreenUp in place and remembers the decision. */
+	void Apply(FVector& InOutScreenUp);
+	bool IsFlipped() const { return bFlipped; }
+	void Reset() { bFlipped = false; }
+
+private:
+	bool bFlipped = false;
+};
+
+namespace KiteTouch
+{
+	/** A stick value from a thumb offset (local units, y down): X right, Y up, radial deadzone rescaled so it ramps from 0 at its edge. */
+	KITESURF_API FVector2D StickValue(const FVector2D& Offset, float Radius, float DeadzoneFraction);
+
+	/** Inside a circle of this radius (edge included). */
+	KITESURF_API bool HitCircle(const FVector2D& Point, const FVector2D& Centre, float Radius);
+
+	/**
+	 * The layout for a view of this size (local units), safe-area insets (left, top, right, bottom,
+	 * local units) and scale. Controls keep their physical size unless the view is too small for
+	 * them, when they shrink together, but never below Apple's 44 pt target.
+	 *
+	 * TopBand (local units, X = left, Y = right) is the free stretch of the top edge between the riding
+	 * HUD's corner gauges, when the HUD has a layout. Pause goes at its left end and recentre at its
+	 * right end, which keeps the middle free for the HUD's centred jump and trick cards. Without one,
+	 * or when it is too narrow, the two sit side by side in the middle of the top edge.
+	 */
+	KITESURF_API FKiteTouchLayout ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMm, const TOptional<FVector2D>& TopBand = TOptional<FVector2D>());
+
+	/**
+	 * A point on the riding HUD's Canvas (pixels) in the touch controls' local units. On a phone the
+	 * engine draws the HUD inside the platform's safe zone, so the Canvas is smaller than the view and
+	 * starts after the left and top insets; the Canvas size tells how much was taken off, and the safe
+	 * insets (local units) how it splits between the two sides.
+	 */
+	KITESURF_API FVector2D HUDCanvasToView(const FVector2D& CanvasPoint, const FVector2D& CanvasSize, const FVector2D& ViewSize, const FVector4f& SafeInsets, float PixelsPerUnit);
+
+	/**
+	 * The steer action's value that AKiteRiderPawn::ShapeStickSteer (the right stick's dead zone and
+	 * early full bar, same DeadZone and FullBarAt) turns back into Steer. The tilt bar and the drag
+	 * stick are shaped already (in degrees of roll, as the motion bar is, or the touch stick's own
+	 * dead zone), so the touch controls inject this and the rider's steering is exactly theirs.
+	 */
+	KITESURF_API float UnshapeStickSteer(float Steer, float DeadZone, float FullBarAt);
+
+	/** Local units per millimetre for a screen of this density (pixels per inch) and this many pixels per local unit. */
+	KITESURF_API float UnitsPerMm(float PixelsPerInch, float PixelsPerUnit);
+
+	/** Whether the on-screen controls show: on a touch screen until a gamepad is used, or when forced. ForceMode: 0 auto, 1 on, 2 off. */
+	KITESURF_API bool ShouldShowControls(bool bTouchCapable, EKiteInputDevice LastDevice, int32 ForceMode);
+
+	/** The device a key belongs to: gamepad buttons and sticks, touch, or the keyboard and mouse. */
+	KITESURF_API EKiteInputDevice DeviceForKey(const FKey& Key);
+}
+
+namespace KiteTilt
+{
+	/**
+	 * "Up" in the screen's axes (X right, Y up the screen, Z out of the screen towards the player)
+	 * from the gravity the engine reports (g, pointing down). UnifyMotionSpace is the value of
+	 * ios.UnifyMotionSpace: 0 legacy (already screen axes), 1 Unreal's (X into the screen, Y right,
+	 * Z up; the default since 5.5), 2 the same with X and Y swapped.
+	 */
+	KITESURF_API FVector ScreenUpFromEngineGravity(const FVector& Gravity, int32 UnifyMotionSpace);
+
+	/** The inverse, for simulating a hold on a desktop and in tests. */
+	KITESURF_API FVector EngineGravityFromScreenUp(const FVector& ScreenUp, int32 UnifyMotionSpace);
+
+	/** Right end below horizontal (deg). */
+	KITESURF_API float RollDeg(const FVector& ScreenUp);
+
+	/** Top edge tipped towards the player from upright (deg): a phone held tipped back to look at reads about -40. */
+	KITESURF_API float PitchDeg(const FVector& ScreenUp);
+
+	/** ScreenUp for a hold rolled and pitched this far (deg), as RollDeg and PitchDeg read them. */
+	KITESURF_API FVector ScreenUpFor(float RollDeg, float PitchDeg);
+
+	/** Where a phone is usually held to look at it (deg of pitch). */
+	constexpr float DefaultHoldPitchDeg = -40.0f;
+}

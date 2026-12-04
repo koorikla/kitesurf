@@ -17,6 +17,8 @@ UKiteSurfGameInstance::UKiteSurfGameInstance()
 	, RiderCharacter(ERiderCharacter::Santa)
 	, bMotionBar(false)
 	, MotionSheetMode(EMotionSheetMode::Tilt)
+	, TouchKiteMode(EKiteTouchKiteMode::Tilt)
+	, TiltSensitivity(1.0f)
 	, bBarReturnsToMiddle(true)
 	, bHaptics(true)
 	, bSpotIslands(true)
@@ -58,6 +60,8 @@ void UKiteSurfGameInstance::ApplySaveGame(const UKiteSurfSaveGame& SaveGame)
 	bMotionBar = SaveGame.bMotionBar;
 	MotionSheetMode = SaveGame.MotionSheetModeIndex == static_cast<int32>(EMotionSheetMode::Move) ? EMotionSheetMode::Move : EMotionSheetMode::Tilt;
 	bBarReturnsToMiddle = SaveGame.bBarReturnsToMiddle;
+	SetTouchKiteMode(SaveGame.TouchKiteModeIndex == static_cast<int32>(EKiteTouchKiteMode::Drag) ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt);
+	SetTiltSensitivity(SaveGame.TiltSensitivity);
 	bHaptics = SaveGame.bHaptics;
 	SetSpotFeatures(SaveGame.bSpotIslands, SaveGame.bSpotSandbars, SaveGame.bSpotSharks);
 	BoardSize = KiteGear::BoardSizeFromIndex(SaveGame.BoardSizeIndex);
@@ -96,6 +100,8 @@ void UKiteSurfGameInstance::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
 	SaveGame.bMotionBar = bMotionBar;
 	SaveGame.MotionSheetModeIndex = static_cast<int32>(MotionSheetMode);
 	SaveGame.bBarReturnsToMiddle = bBarReturnsToMiddle;
+	SaveGame.TouchKiteModeIndex = static_cast<int32>(TouchKiteMode);
+	SaveGame.TiltSensitivity = TiltSensitivity;
 	SaveGame.bHaptics = bHaptics;
 	SaveGame.bSpotIslands = bSpotIslands;
 	SaveGame.bSpotSandbars = bSpotSandbars;
@@ -216,6 +222,23 @@ void UKiteSurfGameInstance::SetMotionSheetMode(EMotionSheetMode InMode)
 void UKiteSurfGameInstance::SetBarReturnsToMiddle(bool bEnabled)
 {
 	bBarReturnsToMiddle = bEnabled;
+}
+
+void UKiteSurfGameInstance::SetTouchKiteMode(EKiteTouchKiteMode InMode)
+{
+	TouchKiteMode = InMode == EKiteTouchKiteMode::Drag ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt;
+}
+
+TConstArrayView<float> UKiteSurfGameInstance::GetTiltSensitivitySteps()
+{
+	static const float Steps[] = { 0.6f, 0.8f, 1.0f, 1.25f, 1.6f, 2.0f };
+	return Steps;
+}
+
+void UKiteSurfGameInstance::SetTiltSensitivity(float InSensitivity)
+{
+	// A save from before the setting, or a bad value, reads as the default.
+	TiltSensitivity = InSensitivity > 0.0f ? FMath::Clamp(InSensitivity, 0.25f, 4.0f) : 1.0f;
 }
 
 void UKiteSurfGameInstance::SetHaptics(bool bEnabled)

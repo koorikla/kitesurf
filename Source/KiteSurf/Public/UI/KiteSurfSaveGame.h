@@ -73,6 +73,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	int32 MotionSheetModeIndex;
 
+	/** How the kite is flown with touch controls, as an EKiteTouchKiteMode index (default 0, Tilt) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	int32 TouchKiteModeIndex = 0;
+
+	/** How much a tilt of the phone does (default 1). Saves made before the setting load with the default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	float TiltSensitivity = 1.0f;
+
 	/** Controller vibration (on by default) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	bool bHaptics;

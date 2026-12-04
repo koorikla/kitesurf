@@ -632,12 +632,12 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         }
     }
 
-    // Settings: four volumes, window mode, resolution, motion bar, motion power, bar to middle, vibration, vsync, quality, back.
+    // Settings: four volumes, window mode, resolution, motion bar, motion power, touch kite, tilt sensitivity, bar to middle, vibration, vsync, quality, back.
     UKiteSurfSettingsWidget* Settings = CreateWidget<UKiteSurfSettingsWidget>(World, UKiteSurfSettingsWidget::StaticClass());
     if (Settings)
     {
         FKiteMenuNavigator& Navigator = Settings->GetNavigator();
-        TestEqual(TEXT("Settings has thirteen items"), Navigator.Num(), 13);
+        TestEqual(TEXT("Settings has fifteen items"), Navigator.Num(), 15);
         TestEqual(TEXT("and opens on the first"), Navigator.GetSelected(), 0);
 
         Settings->OnVolumeSliderChanged(1.0f);
@@ -685,16 +685,33 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("and back"), Settings->MotionSheetMode, ModeBefore);
 
         Navigator.Select(8);
+        const EKiteTouchKiteMode TouchKiteBefore = Settings->TouchKiteMode;
+        Navigator.HandleKey(EKeys::Enter);
+        TestNotEqual(TEXT("Accept on TOUCH KITE switches between tilt and drag"), Settings->TouchKiteMode, TouchKiteBefore);
+        Navigator.HandleKey(EKeys::Enter);
+        TestEqual(TEXT("and back"), Settings->TouchKiteMode, TouchKiteBefore);
+
+        Navigator.Select(9);
+        const float SensitivityBefore = Settings->TiltSensitivity;
+        Navigator.HandleKey(EKeys::Enter);
+        TestNotEqual(TEXT("Accept on TILT SENSITIVITY steps it"), Settings->TiltSensitivity, SensitivityBefore);
+        for (int32 Press = 1; Press < UKiteSurfGameInstance::GetTiltSensitivitySteps().Num(); ++Press)
+        {
+            Navigator.HandleKey(EKeys::Enter);
+        }
+        TestEqual(TEXT("and wraps round to where it was, so tapping reaches every step"), Settings->TiltSensitivity, SensitivityBefore);
+
+        Navigator.Select(10);
         const bool bBarReturnsBefore = Settings->bBarReturnsToMiddle;
         Navigator.HandleKey(EKeys::Enter);
         TestNotEqual(TEXT("Accept on BAR TO MIDDLE switches it"), Settings->bBarReturnsToMiddle, bBarReturnsBefore);
 
-        Navigator.Select(9);
+        Navigator.Select(11);
         const bool bHapticsBefore = Settings->bHaptics;
         Navigator.HandleKey(EKeys::Enter);
         TestNotEqual(TEXT("Accept on VIBRATION switches it"), Settings->bHaptics, bHapticsBefore);
 
-        Navigator.Select(11);
+        Navigator.Select(13);
         Settings->SetQualityPreset(1);
         Navigator.HandleKey(EKeys::Right);
         TestEqual(TEXT("Right on QUALITY steps it up"), Settings->CurrentQualityPreset, 2);

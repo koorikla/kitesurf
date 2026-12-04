@@ -18,7 +18,10 @@ if [[ "$UE_HOST_PLATFORM" == Mac ]]; then
     # The Epic launcher installs each version side by side as UE_<version>.
     DEFAULT_UE_ROOT="/Users/Shared/Epic Games/UE_${UE_VERSION}"
 else
-    DEFAULT_UE_ROOT="/opt/unreal-engine"
+    # Linux installs sit side by side as /opt/unreal-engine-<version>; /opt/unreal-engine is the
+    # older unversioned install (5.8.3 on the CI runner), used when no versioned one exists.
+    DEFAULT_UE_ROOT="/opt/unreal-engine-${UE_VERSION}"
+    [[ -n "$UE_VERSION" && -d "$DEFAULT_UE_ROOT" ]] || DEFAULT_UE_ROOT="/opt/unreal-engine"
 fi
 
 # Resolve UE_ROOT: $UE_ROOT -> .engine-path -> the default install for the host
@@ -36,6 +39,24 @@ fi
 if [[ ! -d "$UE_ROOT" ]]; then
     echo "ERROR: Resolved UE_ROOT does not exist: $UE_ROOT" >&2
     exit 1
+fi
+
+# "5.9" from an engine's Engine/Build/Build.version, empty if it cannot be read.
+engine_version() {
+    sed -n -e 's/.*"MajorVersion"[^0-9]*\([0-9]*\).*/\1/p' -e 's/.*"MinorVersion"[^0-9]*\([0-9]*\).*/\1/p' \
+        "$1/Engine/Build/Build.version" 2>/dev/null | paste -s -d . -
+}
+
+# A UE_ROOT or .engine-path set for another engine version (the CI runner's service exports
+# UE_ROOT=/opt/unreal-engine, which is 5.8.3) gives way to the default install when that one is
+# the project's version, so 5.8 and 5.9 branches each build with their own engine.
+if [[ -n "$UE_VERSION" && "$UE_ROOT" != "$DEFAULT_UE_ROOT" && -d "$DEFAULT_UE_ROOT" ]]; then
+    UE_ROOT_VERSION="$(engine_version "$UE_ROOT")"
+    if [[ -n "$UE_ROOT_VERSION" && "$UE_ROOT_VERSION" != "$UE_VERSION" \
+          && "$(engine_version "$DEFAULT_UE_ROOT")" == "$UE_VERSION" ]]; then
+        echo "=== $UE_ROOT is Unreal Engine $UE_ROOT_VERSION and the project is on $UE_VERSION: using $DEFAULT_UE_ROOT ===" >&2
+        export UE_ROOT="$DEFAULT_UE_ROOT"
+    fi
 fi
 
 export UE_BUILD="$UE_ROOT/Engine/Build/BatchFiles/$UE_HOST_PLATFORM/Build.sh"

@@ -26,8 +26,14 @@ Do not use this for writing new tests (`kitesurf-automation-tests`) or generatin
 
 1. **Engine location.** `scripts/common.sh` resolves the engine from `$UE_ROOT`, then a
    `.engine-path` file in the repo root, then the default install for the host:
-   `/opt/unreal-engine` on Linux, `/Users/Shared/Epic Games/UE_5.8` (the Epic launcher's) on
-   macOS. The project targets Unreal Engine 5.8; CI runs on Linux with Vulkan SM6.
+   `/opt/unreal-engine-<version>` on Linux (falling back to the unversioned
+   `/opt/unreal-engine`), `/Users/Shared/Epic Games/UE_<version>` (the Epic launcher's) on
+   macOS, with `<version>` from `EngineAssociation` in `KiteSurf.uproject`. The project targets
+   Unreal Engine 5.9; CI runs on Linux with Vulkan SM6, and the runner keeps 5.8.3 at
+   `/opt/unreal-engine` next to 5.9.0 at `/opt/unreal-engine-5.9`, so a branch builds with the
+   engine its `.uproject` names. A `UE_ROOT` or `.engine-path` pointing at another version (the
+   runner's service exports `UE_ROOT=/opt/unreal-engine`) gives way to the default install when
+   that one matches, with a `=== ... using ... ===` line on stderr.
 2. **Build the editor target.**
    ```bash
    scripts/build.sh Development

@@ -2598,6 +2598,7 @@ void AKiteRiderPawn::UpdateRiderPose(float DeltaTime)
 		TiltedSpan = Span * FMath::Cos(TiltRad) + FVector::CrossProduct(LineDir, Span) * FMath::Sin(TiltRad);
 		const float BarHalfWidthCm = 25.0f;
 		Kite->SetBarEnds(BarCentre - TiltedSpan * BarHalfWidthCm, BarCentre + TiltedSpan * BarHalfWidthCm);
+		Kite->SetChickenLoop(HarnessHookPosition, Bar.bHooked);
 		if (ControlBarMesh)
 		{
 			ControlBarMesh->SetWorldLocationAndRotation(BarCentre, FRotationMatrix::MakeFromXY(LineDir, TiltedSpan).ToQuat());

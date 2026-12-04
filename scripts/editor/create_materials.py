@@ -1,9 +1,15 @@
-"""Creates the materials for the kite, board and bar and assigns them to the mesh slots.
-The riders' materials are made by import_rider_parts.py.
+"""Creates the materials for the kites, board, bar and lines and assigns them to the mesh slots.
+The kite gear's materials are in kite_materials.py; the riders' are made by import_rider_parts.py.
 
 Run after import_geometry.py:  scripts/run-python.sh scripts/editor/create_materials.py
 """
+import os
+import sys
+
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kite_materials  # noqa: E402
 
 print('=== Creating project materials ===')
 
@@ -31,44 +37,14 @@ def make_flat(name, color):
     return instance
 
 
-def make_kite_canopy(name='M_KiteCanopy', texture_name='T_KiteCanopy'):
-    """Two-sided cloth carrying the canopy texture, so the kite reads from above and from the rider's side."""
-    texture = unreal.EditorAssetLibrary.load_asset(f'/Game/Textures/{texture_name}')
-    if not texture:
-        raise RuntimeError(f'{texture_name} is missing: run import_geometry.py first')
-    material = recreate(name, unreal.Material, unreal.MaterialFactoryNew())
-    material.set_editor_property('two_sided', True)
-    sample = mel.create_material_expression(material, unreal.MaterialExpressionTextureSample, -500, 0)
-    sample.set_editor_property('texture', texture)
-    mel.connect_material_property(sample, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
-    roughness = mel.create_material_expression(material, unreal.MaterialExpressionConstant, -300, 250)
-    roughness.set_editor_property('r', 0.25)
-    mel.connect_material_property(roughness, '', unreal.MaterialProperty.MP_ROUGHNESS)
-    
-    specular = mel.create_material_expression(material, unreal.MaterialExpressionConstant, -300, 350)
-    specular.set_editor_property('r', 0.8)
-    mel.connect_material_property(specular, '', unreal.MaterialProperty.MP_SPECULAR)
-    
-    mel.recompile_material(material)
-    unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
-    print(f'Created {name}')
-    return material
-
-
 materials = {
-    'KiteCanopy': make_kite_canopy(),
-    'KiteCanopyBoost': make_kite_canopy('M_KiteCanopyBoost', 'T_KiteCanopyBoost'),
-    'KiteCanopyWave': make_kite_canopy('M_KiteCanopyWave', 'T_KiteCanopyWave'),
-    'KiteCanopyFreestyle': make_kite_canopy('M_KiteCanopyFreestyle', 'T_KiteCanopyFreestyle'),
-    'KiteTube': make_flat('M_KiteTube', unreal.LinearColor(0.9, 0.9, 0.88, 1.0)),
+    **kite_materials.create(recreate),   # kites, bar, chicken loop and lines
     'KiteBoard': make_flat('M_KiteBoard', unreal.LinearColor(0.05, 0.6, 0.8, 1.0)),
-    'ControlBar': make_flat('M_ControlBar', unreal.LinearColor(0.1, 0.1, 0.1, 1.0)),
 }
-make_flat('M_KiteLines', unreal.LinearColor(0.95, 0.95, 0.95, 1.0))
 
-# Meshes whose slots are named after the materials above; the board and bar have a single unnamed slot.
-SINGLE_SLOT = {'SM_KiteBoard': 'KiteBoard', 'SM_ControlBar': 'ControlBar'}
-for mesh_name in ['SM_Kite', 'SM_KiteBoost', 'SM_KiteWave', 'SM_KiteFreestyle', 'SM_KiteBoard', 'SM_ControlBar']:
+# Meshes whose slots are named after the materials above; the board has a single unnamed slot.
+SINGLE_SLOT = {'SM_KiteBoard': 'KiteBoard'}
+for mesh_name in kite_materials.MESHES + ['SM_KiteBoard']:
     mesh = unreal.EditorAssetLibrary.load_asset(f'/Game/Meshes/{mesh_name}')
     if not mesh:
         raise RuntimeError(f'{mesh_name} is missing: run import_geometry.py first')

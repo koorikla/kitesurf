@@ -87,6 +87,7 @@ bool AKiteSurfCinematicCamera::ParseShot(const FString& Name, EKiteSurfShot& Out
 		{ TEXT("Wide"), EKiteSurfShot::Wide },
 		{ TEXT("KiteView"), EKiteSurfShot::KiteView },
 		{ TEXT("Close"), EKiteSurfShot::Close },
+		{ TEXT("KiteClose"), EKiteSurfShot::KiteClose },
 	};
 	for (const TPair<const TCHAR*, EKiteSurfShot>& Entry : Names)
 	{
@@ -163,6 +164,15 @@ FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputeShotFrame(EKiteSurfShot InSh
 		Frame.LookAt = RiderLocation + Up * 60.0f;
 		Frame.FieldOfViewDeg = 50.0f;
 		break;
+	case EKiteSurfShot::KiteClose:
+	{
+		// Down the lines from the kite towards the rider, off to the side so the arc and the bridle show.
+		const FVector Down = -RiderToKite.GetSafeNormal();
+		Frame.Location = KiteLocation + Down * 850.0f + Axes.Heading * 300.0f + Up * 100.0f;
+		Frame.LookAt = KiteLocation + Down * 120.0f;
+		Frame.FieldOfViewDeg = 55.0f;
+		break;
+	}
 	case EKiteSurfShot::Chase:
 	default:
 		Frame.Location = OnWater - Axes.Heading * 1000.0f + Up * 300.0f;
@@ -170,7 +180,7 @@ FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputeShotFrame(EKiteSurfShot InSh
 		Frame.FieldOfViewDeg = 90.0f;
 		break;
 	}
-	if (InShot != EKiteSurfShot::KiteView && InShot != EKiteSurfShot::Close)
+	if (InShot != EKiteSurfShot::KiteView && InShot != EKiteSurfShot::Close && InShot != EKiteSurfShot::KiteClose)
 	{
 		// The rider first; then the kite too, by opening the lens as far as needed (to a point) and,
 		// if that is not enough, by standing further back. A planted shot stays where it is.

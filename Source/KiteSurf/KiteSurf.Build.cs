@@ -32,6 +32,12 @@ public class KiteSurf : ModuleRules
 			"RHI"
 		});
 
+		// KiteSurf.Assets.KiteModelsAreInflatables measures the kite canopies from their source meshes.
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "MeshDescription", "StaticMeshDescription" });
+		}
+
 		// The motion bar reads controller gyro and accelerometer through the SDL instance the
 		// engine already runs (ApplicationCore exports it). Headers only: linking the static
 		// library here would make a second, uninitialised copy of SDL.

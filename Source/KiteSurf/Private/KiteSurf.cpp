@@ -301,7 +301,7 @@ public:
 		);
 		IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("kitesurf.Kite"),
-			TEXT("Rigs the player's kite at this size (m2), or the size recommended for the current wind with 0. Usage: kitesurf.Kite <m2>"),
+			TEXT("Rigs the player's kite at this size (m2), or the size recommended for the current wind with 0, and optionally as another model. Usage: kitesurf.Kite <m2> [Loop|Boost|Wave|Freestyle]"),
 			FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 			{
 				AKiteRiderPawn* Rider = FindPlayerRider();
@@ -317,7 +317,18 @@ public:
 					SizeM2 = UKiteComponent::RecommendKiteSizeM2(KiteUnits::CmSToKnots(Wind->BaseWind.Size()));
 				}
 				Kite->SetKiteSize(SizeM2);
-				UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Kite: %.0f m2"), SizeM2);
+				if (Args.IsValidIndex(1))
+				{
+					for (int32 Index = 0; Index < static_cast<int32>(EKiteModel::Count); ++Index)
+					{
+						const EKiteModel Model = static_cast<EKiteModel>(Index);
+						if (StaticEnum<EKiteModel>()->GetNameStringByValue(Index).Equals(Args[1], ESearchCase::IgnoreCase))
+						{
+							Kite->SetKiteModel(Model);
+						}
+					}
+				}
+				UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Kite: %.0f m2, %s"), SizeM2, KiteGear::GetDisplayName(Kite->GetKiteModel()));
 			}),
 			ECVF_Default
 		);
@@ -358,7 +369,7 @@ public:
 		);
 		IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("kitesurf.Shot"),
-			TEXT("Films the player's rider with a cinematic camera, cutting to the shot. Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close>"),
+			TEXT("Films the player's rider with a cinematic camera, cutting to the shot. Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close|KiteClose>"),
 			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FKiteSurfGameModule::HandleShot),
 			ECVF_Default
 		);
@@ -780,7 +791,7 @@ private:
 		EKiteSurfShot Shot = EKiteSurfShot::Chase;
 		if (!Args.IsValidIndex(0) || !AKiteSurfCinematicCamera::ParseShot(Args[0], Shot))
 		{
-			UE_LOG(LogKiteSurf, Warning, TEXT("Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close>"));
+			UE_LOG(LogKiteSurf, Warning, TEXT("Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close|KiteClose>"));
 			return;
 		}
 		AKiteRiderPawn* Rider = FindPlayerRider();

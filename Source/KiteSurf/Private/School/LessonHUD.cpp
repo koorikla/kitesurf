@@ -1,6 +1,8 @@
 #include "School/LessonHUD.h"
 
 #include "GameFramework/HUD.h"
+#include "UI/KiteSurfHUDStyle.h"
+#include "KiteSurfHUD.h"
 #include "KiteComponent.h"
 #include "KiteRiderPawn.h"
 #include "KiteSurfUnits.h"
@@ -857,6 +859,26 @@ void FLessonHUDLayer::UpdateFromInput(const FLessonHUDInput& In, float DeltaSeco
 	LastStepIndex = In.StepIndex;
 }
 
+namespace LessonHUDStylePrivate
+{
+	/** The Canvas the HUD is drawing on (AHUD keeps it protected); null for another HUD class, which then draws no shapes. */
+	UCanvas* CanvasOf(AHUD& HUD)
+	{
+		const AKiteSurfHUD* KiteHUD = Cast<AKiteSurfHUD>(&HUD);
+		return KiteHUD ? KiteHUD->GetDrawCanvas() : nullptr;
+	}
+
+	/** A rounded progress bar in the riding HUD's colours. */
+	void DrawProgress(AHUD& HUD, float X, float Y, float W, float H, float Fraction)
+	{
+		KiteHUDDraw::RoundedRect(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), H * 0.5f, KiteHUDPalette::Track);
+		if (Fraction > 0.0f)
+		{
+			KiteHUDDraw::RoundedRect(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(X, Y), FVector2D(X + FMath::Max(W * FMath::Clamp(Fraction, 0.0f, 1.0f), H), Y + H)), H * 0.5f, KiteHUDPalette::Accent);
+		}
+	}
+}
+
 float FLessonHUDLayer::DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float Top) const
 {
 	using namespace LessonHUDPrivate;
@@ -922,8 +944,8 @@ float FLessonHUDLayer::DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float 
 	}
 	ContentH += BarH + Spacing;
 	const float BoxH = ContentH + 2.0f * Pad - Spacing;
-	HUD.DrawRect(FLinearColor(0.02f, 0.06f, 0.12f, 0.85f), BoxX, Top, BoxW, BoxH);
-	HUD.DrawRect(FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f), BoxX, Top, BoxW, 3.0f * Ui);
+	// A glass card in the riding HUD's style (UI/KiteSurfHUDStyle.h), the lesson's accent down its side.
+	KiteHUDDraw::Panel(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(BoxX - 8.0f * Ui, Top), FVector2D(BoxX + BoxW, Top + BoxH)), Ui, KiteHUDPalette::GlassStrong, FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f));
 
 	float Y = Top + Pad;
 	for (int32 I = 0; I < Lines.Num(); ++I)
@@ -931,23 +953,21 @@ float FLessonHUDLayer::DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float 
 		if (I == BarIndex)
 		{
 			// The progress bar sits above its numbers.
-			HUD.DrawRect(FLinearColor(0.15f, 0.2f, 0.25f, 0.9f), BoxX + Pad, Y, InnerW, BarH);
-			HUD.DrawRect(FLinearColor(0.2f, 0.85f, 1.0f, 1.0f), BoxX + Pad, Y, InnerW * View.ProgressFraction, BarH);
+			LessonHUDStylePrivate::DrawProgress(HUD, BoxX + Pad, Y, InnerW, BarH, View.ProgressFraction);
 			Y += BarH + Spacing;
 		}
 		const FLine& L = Lines[I];
 		if (I == DropBackIndex && View.DropBackFill > 0.0f)
 		{
 			// The hold fills the line from the left.
-			HUD.DrawRect(FLinearColor(0.2f, 0.6f, 0.9f, 0.45f), BoxX + Pad - 4.0f * Ui, Y - 1.0f * Ui, (L.W + 8.0f * Ui) * View.DropBackFill, L.H + 2.0f * Ui);
+			KiteHUDDraw::RoundedRect(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(BoxX + Pad - 4.0f * Ui, Y - 1.0f * Ui), FVector2D(BoxX + Pad - 4.0f * Ui + (L.W + 8.0f * Ui) * View.DropBackFill, Y + L.H + 1.0f * Ui)), 4.0f * Ui, FLinearColor(0.2f, 0.6f, 0.9f, 0.45f));
 		}
 		HUD.DrawText(L.Text, L.Ink, BoxX + Pad, Y, nullptr, L.Scale);
 		Y += L.H + Spacing;
 	}
 	if (BarIndex >= Lines.Num())
 	{
-		HUD.DrawRect(FLinearColor(0.15f, 0.2f, 0.25f, 0.9f), BoxX + Pad, Y, InnerW, BarH);
-		HUD.DrawRect(FLinearColor(0.2f, 0.85f, 1.0f, 1.0f), BoxX + Pad, Y, InnerW * View.ProgressFraction, BarH);
+		LessonHUDStylePrivate::DrawProgress(HUD, BoxX + Pad, Y, InnerW, BarH, View.ProgressFraction);
 	}
 	float Bottom = Top + BoxH;
 
@@ -962,7 +982,10 @@ float FLessonHUDLayer::DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float 
 		HUD.GetTextSize(View.Timing, W, H, nullptr, Scale);
 		const float TX = BoxX + BoxW * 0.5f - W * 0.5f;
 		const float TY = Bottom + 8.0f * Ui;
-		HUD.DrawRect(FLinearColor(0.02f, 0.05f, 0.1f, 0.7f * Alpha), TX - 14.0f * Ui, TY - 4.0f * Ui, W + 28.0f * Ui, H + 8.0f * Ui);
+		{
+			const FBox2D Pill(FVector2D(TX - 16.0f * Ui, TY - 4.0f * Ui), FVector2D(TX + W + 16.0f * Ui, TY + H + 4.0f * Ui));
+			KiteHUDDraw::RoundedRect(LessonHUDStylePrivate::CanvasOf(HUD), Pill, Pill.GetSize().Y * 0.5f, FLinearColor(0.01f, 0.035f, 0.07f, 0.66f * Alpha));
+		}
 		HUD.DrawText(View.Timing, TimingColor(View.TimingGrade, Alpha), TX, TY, nullptr, Scale);
 		Bottom = TY + H + 4.0f * Ui;
 	}
@@ -1023,8 +1046,7 @@ void FLessonHUDLayer::DrawResultCard(AHUD& HUD, float ScreenW, float ScreenH) co
 	CardW = FMath::Min(CardW, ScreenW - 2.0f * Pad - 32.0f);
 	const float Top = FMath::Max(ScreenH * 0.26f, 16.0f + Pad);
 	const float Left = ScreenW * 0.5f - CardW * 0.5f - Pad;
-	HUD.DrawRect(FLinearColor(0.01f, 0.03f, 0.08f, 0.88f), Left, Top - Pad, CardW + 2.0f * Pad, CardH + 2.0f * Pad);
-	HUD.DrawRect(FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f), Left, Top - Pad, CardW + 2.0f * Pad, 3.0f * Ui);
+	KiteHUDDraw::Panel(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(Left, Top - Pad), FVector2D(Left + CardW + 2.0f * Pad, Top + CardH + Pad)), Ui, FLinearColor(0.01f, 0.03f, 0.07f, 0.84f), FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f));
 	float Y = Top;
 	for (const FLine& L : Lines)
 	{
@@ -1119,15 +1141,15 @@ void FLessonHUDLayer::DrawSpeedBand(AHUD& HUD, float X, float Y, float Width) co
 	const float Max = HasMax(Input.Objective.Max) ? Input.Objective.Max : Min * 1.5f;
 	const float Range = FMath::Max3(Max * 1.5f, Min + 2.0f, 6.0f);
 	const float H = 58.0f;
-	HUD.DrawRect(FLinearColor(0.02f, 0.05f, 0.1f, 0.75f), X, Y, Width, H);
+	KiteHUDDraw::Panel(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(X, Y), FVector2D(X + Width, Y + H)), 0.8f, KiteHUDPalette::GlassStrong);
 	const bool bIn = Input.SpeedMS >= Min && Input.SpeedMS <= Max;
 	HUD.DrawText(FString::Printf(TEXT("TARGET SPEED  %.1f - %.1f kn"), Min / MSPerKnot, Max / MSPerKnot), FLinearColor(1.0f, 0.85f, 0.2f), X + 10.0f, Y + 5.0f, nullptr, 1.0f);
 	HUD.DrawText(FString::Printf(TEXT("%.1f kn"), Input.SpeedMS / MSPerKnot), bIn ? FLinearColor(0.4f, 1.0f, 0.5f) : FLinearColor(1.0f, 0.6f, 0.2f), X + Width - 70.0f, Y + 5.0f, nullptr, 1.0f);
 	const float TrackX = X + 10.0f;
 	const float TrackW = Width - 20.0f;
 	const float TrackY = Y + 32.0f;
-	HUD.DrawRect(FLinearColor(0.1f, 0.12f, 0.15f, 0.9f), TrackX, TrackY, TrackW, 12.0f);
-	HUD.DrawRect(FLinearColor(0.35f, 1.0f, 0.45f, 0.7f), TrackX + TrackW * Min / Range, TrackY, TrackW * (Max - Min) / Range, 12.0f);
+	KiteHUDDraw::RoundedRect(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(TrackX, TrackY), FVector2D(TrackX + TrackW, TrackY + 12.0f)), 6.0f, KiteHUDPalette::Track);
+	KiteHUDDraw::RoundedRect(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(TrackX + TrackW * Min / Range, TrackY), FVector2D(TrackX + TrackW * Max / Range, TrackY + 12.0f)), 6.0f, KiteHUDPalette::Fade(KiteHUDPalette::Good, 0.7f));
 	const float NeedleX = TrackX + TrackW * FMath::Clamp(Input.SpeedMS / Range, 0.0f, 1.0f);
-	HUD.DrawRect(FLinearColor::White, NeedleX - 2.0f, TrackY - 5.0f, 4.0f, 22.0f);
+	KiteHUDDraw::Line(LessonHUDStylePrivate::CanvasOf(HUD), FVector2D(NeedleX, TrackY - 4.0f), FVector2D(NeedleX, TrackY + 16.0f), 4.0f, KiteHUDPalette::Ink, true);
 }

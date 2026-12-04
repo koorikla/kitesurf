@@ -13,6 +13,7 @@ on `L_OpenWater`, CI is green on the self-hosted runner.
 - [x] Board hydrodynamics: `UBoardMovementComponent` buoyancy, displacement/planing drag, edge grip; owns all velocity integration (`AddExternalForce`).
 - [x] Input & camera: Enhanced Input (`IA_Steer`, `IA_Sheet`, `IA_Edge`, `IMC_Default`), `BP_KiteRider` chase camera.
 - [x] HUD: `AKiteSurfHUD` speed (knots), wind compass, wind-window arc, FPS.
+- [x] HUD polish: gauges instead of boxes (power ring with the bar, wind dial, wind window), one palette, eased motion, jump height callout, touch layout with free bottom corners; FPS and raw telemetry behind `kitesurf.HUD.Debug 1`.
 - [x] Level: `L_OpenWater` (Water plugin ocean, sun, sky atmosphere, fog, volumetric clouds) via `scripts/editor/make_open_water_level.py`.
 - [x] CI: self-hosted runner `koorikla` (`scripts/ci/`), `.github/workflows/ci.yml` builds + runs tests on push/PR.
 

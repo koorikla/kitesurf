@@ -1,0 +1,613 @@
+#include "Misc/AutomationTest.h"
+#include "UI/KiteSurfTouchInput.h"
+#include "UI/KiteSurfTouchControls.h"
+#include "UI/KiteSurfHUDStyle.h"
+#include "UI/KiteSurfGameInstance.h"
+#include "UI/KiteSurfSaveGame.h"
+#include "KiteRiderPawn.h"
+#include "KiteSurfGameMode.h"
+#include "BoardMovementComponent.h"
+#include "EnhancedPlayerInput.h"
+#include "EnhancedInputComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "GameFramework/InputSettings.h"
+#include "Engine/World.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// The phone's controls (UKiteSurfTouchControls): the tilt bar's mapping from the hold to steer and
+// power, the on-screen controls' sticks, buttons and layout, when they show, and the injection
+// into the rider's Enhanced Input actions. The tilt mapping and layout are pure; the injection test
+// runs the rider's real input component through a player controller.
+
+namespace TouchTest
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+
+	/** An iPhone 17 Pro in landscape, in points (2622 x 1206 px at 3 px per point, 460 ppi), Dynamic Island on the left. */
+	const FVector2D PhoneView(874.0f, 402.0f);
+	const FVector4f PhoneInsets(59.0f, 0.0f, 59.0f, 21.0f);
+	const float PhoneUnitsPerMm = KiteTouch::UnitsPerMm(460.0f, 3.0f);
+	const float PhonePixelsPerUnit = 3.0f;
+
+	/** A 13-inch iPad in landscape, in points (2752 x 2064 px at 2 px per point, 264 ppi). */
+	const FVector2D TabletView(1376.0f, 1032.0f);
+	const FVector4f TabletInsets(0.0f, 24.0f, 0.0f, 20.0f);
+	const float TabletUnitsPerMm = KiteTouch::UnitsPerMm(264.0f, 2.0f);
+	const float TabletPixelsPerUnit = 2.0f;
+
+	FKiteTouchLayout PhoneLayout()
+	{
+		return KiteTouch::ComputeLayout(PhoneView, PhoneInsets, PhoneUnitsPerMm);
+	}
+
+	const EKiteTouchButton AllButtons[] = { EKiteTouchButton::Jump, EKiteTouchButton::Rotate, EKiteTouchButton::Grab, EKiteTouchButton::Pause, EKiteTouchButton::Recentre };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sticks
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchStickDeadzone, "KiteSurf.Touch.StickDeadzoneAndClamp", TouchTest::Flags)
+
+bool FKiteSurfTouchStickDeadzone::RunTest(const FString& Parameters)
+{
+	const float R = 100.0f;
+	const float Dead = 0.12f;
+	TestTrue(TEXT("A thumb resting near where it landed reads nothing"), KiteTouch::StickValue(FVector2D(8.0f, -6.0f), R, Dead).IsZero());
+	TestNearlyEqual(TEXT("At the rim, full right"), static_cast<float>(KiteTouch::StickValue(FVector2D(R, 0.0f), R, Dead).X), 1.0f, 1e-4f);
+	TestNearlyEqual(TEXT("Past the rim, still full"), static_cast<float>(KiteTouch::StickValue(FVector2D(3.0f * R, 0.0f), R, Dead).Size()), 1.0f, 1e-4f);
+	TestTrue(TEXT("Thumb up the screen (y down) is stick up"), KiteTouch::StickValue(FVector2D(0.0f, -R), R, Dead).Y > 0.99f);
+	TestTrue(TEXT("Thumb down the screen is stick down"), KiteTouch::StickValue(FVector2D(0.0f, R), R, Dead).Y < -0.99f);
+	// Ramps from zero at the deadzone's edge, not from the deadzone's value.
+	const float JustOut = static_cast<float>(KiteTouch::StickValue(FVector2D(Dead * R + 1.0f, 0.0f), R, Dead).X);
+	TestTrue(FString::Printf(TEXT("Just outside the deadzone is small (%.3f)"), JustOut), JustOut > 0.0f && JustOut < 0.03f);
+	TestNearlyEqual(TEXT("Halfway past the deadzone is half"), static_cast<float>(KiteTouch::StickValue(FVector2D((Dead + 0.5f * (1.0f - Dead)) * R, 0.0f), R, Dead).X), 0.5f, 1e-3f);
+	// Radial: a diagonal keeps its direction, it is not clipped to an axis.
+	const FVector2D Diagonal = KiteTouch::StickValue(FVector2D(0.5f * R, -0.5f * R), R, Dead);
+	TestNearlyEqual(TEXT("A diagonal keeps equal parts"), static_cast<float>(Diagonal.X), static_cast<float>(Diagonal.Y), 1e-4f);
+	TestNearlyEqual(TEXT("and its length"), static_cast<float>(Diagonal.Size()), (0.70711f - Dead) / (1.0f - Dead), 1e-3f);
+	TestTrue(TEXT("A zero radius reads nothing"), KiteTouch::StickValue(FVector2D(10.0f, 10.0f), 0.0f, Dead).IsZero());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchStickFloats, "KiteSurf.Touch.FloatingStickFollowsTheThumb", TouchTest::Flags)
+
+bool FKiteSurfTouchStickFloats::RunTest(const FString& Parameters)
+{
+	FKiteTouchStick Stick;
+	Stick.Radius = 50.0f;
+	TestTrue(TEXT("Idle, it reads nothing"), Stick.GetValue().IsZero());
+	Stick.Begin(3, FVector2D(200.0f, 300.0f));
+	TestTrue(TEXT("It centres where the thumb lands"), Stick.GetValue().IsZero() && Stick.GetOrigin().Equals(FVector2D(200.0f, 300.0f)));
+	Stick.Move(FVector2D(300.0f, 300.0f));
+	TestNearlyEqual(TEXT("Dragged past the rim, full right"), static_cast<float>(Stick.GetValue().X), 1.0f, 1e-4f);
+	TestTrue(TEXT("and the base follows the thumb to stay a radius behind it"), Stick.GetOrigin().Equals(FVector2D(250.0f, 300.0f), 1e-3));
+	TestTrue(TEXT("The knob stays on the rim"), Stick.GetKnob().Equals(FVector2D(300.0f, 300.0f), 1e-3));
+	Stick.Move(FVector2D(220.0f, 300.0f));
+	TestTrue(FString::Printf(TEXT("Coming back reverses at once (%.2f)"), Stick.GetValue().X), Stick.GetValue().X < -0.5f);
+	Stick.End();
+	TestTrue(TEXT("Lifted, it reads nothing"), !Stick.IsActive() && Stick.GetValue().IsZero());
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Layout
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchLayoutSafeArea, "KiteSurf.Touch.LayoutStaysInTheSafeArea", TouchTest::Flags)
+
+bool FKiteSurfTouchLayoutSafeArea::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	for (int32 Case = 0; Case < 3; ++Case)
+	{
+		// The Dynamic Island on the left, on the right, and an iPad.
+		const FVector2D View = Case == 2 ? TabletView : PhoneView;
+		const FVector4f Insets = Case == 0 ? PhoneInsets : (Case == 1 ? FVector4f(0.0f, 0.0f, 59.0f, 21.0f) : TabletInsets);
+		const float U = Case == 2 ? TabletUnitsPerMm : PhoneUnitsPerMm;
+		const FKiteTouchLayout L = KiteTouch::ComputeLayout(View, Insets, U);
+		const FString Name = Case == 0 ? TEXT("phone, island left") : (Case == 1 ? TEXT("phone, island right") : TEXT("tablet"));
+
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the safe area starts after the left inset"), *Name), static_cast<float>(L.Safe.Min.X), Insets.X, 1e-3f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: and ends above the home indicator"), *Name), static_cast<float>(L.Safe.Max.Y), static_cast<float>(View.Y) - Insets.W, 1e-3f);
+		for (int32 A = 0; A < UE_ARRAY_COUNT(AllButtons); ++A)
+		{
+			const EKiteTouchButton Button = AllButtons[A];
+			const FVector2D C = L.Centre(Button);
+			const float R = L.Radius(Button);
+			const bool bInside = C.X - R >= L.Safe.Min.X - 1e-3 && C.X + R <= L.Safe.Max.X + 1e-3 && C.Y - R >= L.Safe.Min.Y - 1e-3 && C.Y + R <= L.Safe.Max.Y + 1e-3;
+			TestTrue(*FString::Printf(TEXT("%s: button %d is inside the safe area"), *Name, A), bInside);
+			TestTrue(*FString::Printf(TEXT("%s: button %d is at least Apple's 44 pt target (%.1f mm)"), *Name, A, 2.0f * R / U), 2.0f * R / U >= KiteTouchSizes::MinTargetMm - 1e-3f);
+			for (int32 B = A + 1; B < UE_ARRAY_COUNT(AllButtons); ++B)
+			{
+				const float Apart = static_cast<float>(FVector2D::Distance(C, L.Centre(AllButtons[B])));
+				TestTrue(*FString::Printf(TEXT("%s: buttons %d and %d do not overlap"), *Name, A, B), Apart >= R + L.Radius(AllButtons[B]));
+			}
+		}
+		const FVector2D Jump = L.Centre(EKiteTouchButton::Jump);
+		TestTrue(*FString::Printf(TEXT("%s: JUMP is under the right thumb"), *Name), Jump.X > 0.75 * View.X && Jump.Y > 0.6 * View.Y);
+		for (const EKiteTouchButton Top : { EKiteTouchButton::Pause, EKiteTouchButton::Recentre })
+		{
+			const FVector2D C = L.Centre(Top);
+			TestTrue(*FString::Printf(TEXT("%s: pause and recentre sit at the top edge, in the middle"), *Name), FMath::Abs(C.X - 0.5 * View.X) < 0.15 * View.X && C.Y < 0.3 * View.Y);
+		}
+		TestTrue(*FString::Printf(TEXT("%s: the board stick's home is under the left thumb, its ring inside the safe area"), *Name),
+			L.BoardStickHome.X - L.StickRadius >= L.Safe.Min.X && L.BoardStickHome.X < 0.35 * View.X && L.BoardStickHome.Y + L.StickRadius <= L.Safe.Max.Y);
+		TestTrue(*FString::Printf(TEXT("%s: the thumb zones split the screen below the top buttons"), *Name),
+			L.LeftZone.Max.X == L.RightZone.Min.X && L.LeftZone.Min.Y > L.Centre(EKiteTouchButton::Pause).Y + L.Radius(EKiteTouchButton::Pause));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchLayoutPhysical, "KiteSurf.Touch.LayoutSamePhysicalSizeOnPhoneAndTablet", TouchTest::Flags)
+
+bool FKiteSurfTouchLayoutPhysical::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	const FKiteTouchLayout Phone = PhoneLayout();
+	const FKiteTouchLayout Tablet = KiteTouch::ComputeLayout(TabletView, TabletInsets, TabletUnitsPerMm);
+	TestTrue(TEXT("A point is a different size on the two screens"), FMath::Abs(PhoneUnitsPerMm - TabletUnitsPerMm) > 0.5f);
+	TestNearlyEqual(TEXT("JUMP is 18 mm across on the phone"), 2.0f * Phone.Radius(EKiteTouchButton::Jump) / PhoneUnitsPerMm, 2.0f * KiteTouchSizes::JumpRadiusMm, 0.01f);
+	TestNearlyEqual(TEXT("and on the tablet"), 2.0f * Tablet.Radius(EKiteTouchButton::Jump) / TabletUnitsPerMm, 2.0f * KiteTouchSizes::JumpRadiusMm, 0.01f);
+	TestNearlyEqual(TEXT("The stick's throw is the same on both (mm)"), Phone.StickRadius / PhoneUnitsPerMm, Tablet.StickRadius / TabletUnitsPerMm, 0.01f);
+	TestNearlyEqual(TEXT("and the hit slop (mm)"), Phone.HitSlop / PhoneUnitsPerMm, Tablet.HitSlop / TabletUnitsPerMm, 0.01f);
+
+	// A view too small for them: they shrink together, but never below the minimum target.
+	const FKiteTouchLayout Tiny = KiteTouch::ComputeLayout(FVector2D(300.0f, 150.0f), FVector4f(0.0f, 0.0f, 0.0f, 0.0f), PhoneUnitsPerMm);
+	TestTrue(TEXT("In a tiny view JUMP shrinks"), Tiny.Radius(EKiteTouchButton::Jump) < Phone.Radius(EKiteTouchButton::Jump));
+	for (const EKiteTouchButton Button : AllButtons)
+	{
+		TestTrue(TEXT("but no button goes below 44 pt"), 2.0f * Tiny.Radius(Button) / PhoneUnitsPerMm >= KiteTouchSizes::MinTargetMm - 1e-3f);
+	}
+	TestNearlyEqual(TEXT("Units per mm: 460 ppi at 3 px a point"), KiteTouch::UnitsPerMm(460.0f, 3.0f), 460.0f / 25.4f / 3.0f, 1e-4f);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The model: fingers on controls
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchModelControls, "KiteSurf.Touch.FingersPressButtonsAndSticks", TouchTest::Flags)
+
+bool FKiteSurfTouchModelControls::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	TestFalse(TEXT("With no layout yet, a touch is not taken"), Model.PointerDown(0, FVector2D(10.0f, 10.0f)));
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+
+	// The left thumb on the board and the right on JUMP, at once.
+	TestTrue(TEXT("A thumb in the left zone takes the board stick"), Model.PointerDown(0, L.BoardStickHome));
+	TestTrue(TEXT("Another thumb on JUMP holds it"), Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump)));
+	Model.PointerMove(0, L.BoardStickHome + FVector2D(L.StickRadius, -L.StickRadius));
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("JUMP is held"), Frame.bJump);
+	TestTrue(FString::Printf(TEXT("The board stick reads right and nose (%.2f, %.2f)"), Frame.BoardStick.X, Frame.BoardStick.Y), Frame.BoardStick.X > 0.5f && Frame.BoardStick.Y > 0.5f);
+	TestEqual(TEXT("Tilt mode: the touch leaves the kite alone"), Frame.Steer, 0.0f);
+
+	// Sliding off JUMP keeps it held; lifting releases it.
+	Model.PointerMove(1, L.Centre(EKiteTouchButton::Jump) + FVector2D(-5.0f * L.Radius(EKiteTouchButton::Jump), 0.0f));
+	TestTrue(TEXT("A thumb that slides off JUMP keeps the load"), Model.ConsumeFrame().bJump);
+	TestTrue(TEXT("Lifting it is taken"), Model.PointerUp(1, FVector2D::ZeroVector));
+	TestFalse(TEXT("and lets go of JUMP"), Model.ConsumeFrame().bJump);
+
+	// Hit slop: just past the drawn edge still counts.
+	const FVector2D NearJump = L.Centre(EKiteTouchButton::Jump) + FVector2D(0.0f, -(L.Radius(EKiteTouchButton::Jump) + 0.8f * L.HitSlop));
+	TestEqual(TEXT("A touch just outside JUMP's ring still presses it"), Model.HitButton(NearJump), EKiteTouchButton::Jump);
+	const FVector2D FarJump = L.Centre(EKiteTouchButton::Jump) + FVector2D(0.0f, -(L.Radius(EKiteTouchButton::Jump) + 3.0f * L.HitSlop));
+	TestNotEqual(TEXT("one well outside does not"), Model.HitButton(FarJump), EKiteTouchButton::Jump);
+
+	// Pause and recentre are one-shots.
+	TestTrue(TEXT("Pause is pressed"), Model.PointerDown(2, L.Centre(EKiteTouchButton::Pause)));
+	TestTrue(TEXT("Pause reports once"), Model.ConsumeFrame().bPausePressed);
+	TestFalse(TEXT("and only once"), Model.ConsumeFrame().bPausePressed);
+	Model.PointerUp(2, FVector2D::ZeroVector);
+	TestTrue(TEXT("Recentre shows with the tilt bar"), Model.IsButtonShown(EKiteTouchButton::Recentre));
+	Model.PointerDown(3, L.Centre(EKiteTouchButton::Recentre));
+	TestTrue(TEXT("and reports a press"), Model.ConsumeFrame().bRecentrePressed);
+	Model.PointerUp(3, FVector2D::ZeroVector);
+
+	// The trick buttons wait for the follow-up.
+	TestFalse(TEXT("Rotate is hidden by default"), Model.IsButtonShown(EKiteTouchButton::Rotate));
+	TestNotEqual(TEXT("and does not take touches"), Model.HitButton(L.Centre(EKiteTouchButton::Rotate)), EKiteTouchButton::Rotate);
+	Model.bTrickButtons = true;
+	TestTrue(TEXT("Shown, rotate takes a touch"), Model.PointerDown(4, L.Centre(EKiteTouchButton::Rotate)));
+	TestTrue(TEXT("and holds the modifier"), Model.ConsumeFrame().bRotate);
+	Model.PointerUp(4, FVector2D::ZeroVector);
+
+	// The right half in tilt mode is free; in drag mode it is the kite stick.
+	const FVector2D RightFree(L.ViewSize.X * 0.6, L.ViewSize.Y * 0.6);
+	TestFalse(TEXT("Tilt mode: an empty spot on the right is not taken"), Model.PointerDown(5, RightFree));
+	Model.SetKiteMode(EKiteTouchKiteMode::Drag);
+	TestFalse(TEXT("Drag mode hides recentre"), Model.IsButtonShown(EKiteTouchButton::Recentre));
+	TestTrue(TEXT("Drag mode: it takes the kite stick"), Model.PointerDown(5, RightFree));
+	Model.PointerMove(5, RightFree + FVector2D(0.6f * L.StickRadius, 0.8f * L.StickRadius));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Right steers right (%.2f)"), Frame.Steer), Frame.Steer > 0.4f);
+	TestTrue(FString::Printf(TEXT("Down pulls the bar in, as the right stick pulled back (%.2f)"), Frame.Sheet), Frame.Sheet > 0.6f);
+
+	Model.ReleaseAll();
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Released, nothing is asked for"), Frame.BoardStick.IsZero() && Frame.Steer == 0.0f && Frame.Sheet == 0.0f && !Frame.bJump);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchShowHide, "KiteSurf.Touch.ShowsUntilAGamepadIsUsed", TouchTest::Flags)
+
+bool FKiteSurfTouchShowHide::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("A touch screen shows them before anything is pressed"), KiteTouch::ShouldShowControls(true, EKiteInputDevice::Unknown, 0));
+	TestTrue(TEXT("and after a touch"), KiteTouch::ShouldShowControls(true, EKiteInputDevice::Touch, 0));
+	TestFalse(TEXT("A gamepad used hides them"), KiteTouch::ShouldShowControls(true, EKiteInputDevice::Gamepad, 0));
+	TestTrue(TEXT("A keyboard (an iPad's) leaves them"), KiteTouch::ShouldShowControls(true, EKiteInputDevice::KeyboardMouse, 0));
+	TestFalse(TEXT("A desktop without mouse-as-touch never shows them"), KiteTouch::ShouldShowControls(false, EKiteInputDevice::Touch, 0));
+	TestTrue(TEXT("Forced on, they show"), KiteTouch::ShouldShowControls(false, EKiteInputDevice::Gamepad, 1));
+	TestFalse(TEXT("Forced off, they hide"), KiteTouch::ShouldShowControls(true, EKiteInputDevice::Touch, 2));
+
+	TestEqual(TEXT("The pad's A button is the gamepad"), KiteTouch::DeviceForKey(EKeys::Gamepad_FaceButton_Bottom), EKiteInputDevice::Gamepad);
+	TestEqual(TEXT("A stick is the gamepad"), KiteTouch::DeviceForKey(EKeys::Gamepad_LeftX), EKiteInputDevice::Gamepad);
+	TestEqual(TEXT("A finger is touch"), KiteTouch::DeviceForKey(EKeys::TouchKeys[0]), EKiteInputDevice::Touch);
+	TestEqual(TEXT("Space is the keyboard"), KiteTouch::DeviceForKey(EKeys::SpaceBar), EKiteInputDevice::KeyboardMouse);
+
+	// The engine's own virtual joysticks would come up on iOS on top of these.
+	TestTrue(TEXT("The engine's default touch interface is off (Config/DefaultInput.ini)"), GetDefault<UInputSettings>()->DefaultTouchInterface.IsNull());
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tilt bar
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTiltAngles, "KiteSurf.Tilt.HoldAnglesRoundTrip", TouchTest::Flags)
+
+bool FKiteSurfTiltAngles::RunTest(const FString& Parameters)
+{
+	TestNearlyEqual(TEXT("Upright facing you: no pitch"), KiteTilt::PitchDeg(FVector(0.0f, 1.0f, 0.0f)), 0.0f, 1e-3f);
+	TestNearlyEqual(TEXT("Tipped back 40 deg to look at it: -40"), KiteTilt::PitchDeg(FVector(0.0f, FMath::Cos(FMath::DegreesToRadians(40.0f)), FMath::Sin(FMath::DegreesToRadians(40.0f)))), -40.0f, 1e-2f);
+	TestTrue(TEXT("Right end down is a positive roll"), KiteTilt::RollDeg(FVector(-0.3f, 0.95f, 0.0f)) > 0.0f);
+	for (float Roll : { -50.0f, -12.0f, 0.0f, 7.0f, 35.0f })
+	{
+		for (float Pitch : { -70.0f, -40.0f, 0.0f, 25.0f })
+		{
+			const FVector Up = KiteTilt::ScreenUpFor(Roll, Pitch);
+			TestNearlyEqual(*FString::Printf(TEXT("Roll %.0f pitch %.0f: roll reads back"), Roll, Pitch), KiteTilt::RollDeg(Up), Roll, 1e-2f);
+			TestNearlyEqual(*FString::Printf(TEXT("Roll %.0f pitch %.0f: pitch reads back"), Roll, Pitch), KiteTilt::PitchDeg(Up), Pitch, 1e-2f);
+			for (int32 Space = 0; Space <= 2; ++Space)
+			{
+				const FVector Gravity = KiteTilt::EngineGravityFromScreenUp(Up, Space);
+				TestTrue(*FString::Printf(TEXT("Motion space %d round trips"), Space), KiteTilt::ScreenUpFromEngineGravity(Gravity, Space).Equals(Up, 1e-4));
+			}
+		}
+	}
+	// Unreal's motion space: an upright phone's gravity points down Z.
+	TestTrue(TEXT("Space 1: upright, gravity is -Z"), KiteTilt::EngineGravityFromScreenUp(FVector(0.0f, 1.0f, 0.0f), 1).Equals(FVector(0.0f, 0.0f, -1.0f), 1e-5));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTiltCalibration, "KiteSurf.Tilt.CalibratedHoldIsNeutral", TouchTest::Flags)
+
+bool FKiteSurfTiltCalibration::RunTest(const FString& Parameters)
+{
+	FKiteTiltBar Bar;
+	const FVector Hold = KiteTilt::ScreenUpFor(9.0f, -33.0f);
+	TestEqual(TEXT("Before calibrating, it asks for nothing"), Bar.GetSteer(KiteTilt::ScreenUpFor(30.0f, 0.0f)), 0.0f);
+	Bar.Calibrate(Hold);
+	TestTrue(TEXT("Calibrated"), Bar.IsCalibrated());
+	TestEqual(TEXT("However it was held is level"), Bar.GetSteer(Hold), 0.0f);
+	TestEqual(TEXT("with the bar in the middle"), Bar.GetSheet(Hold), 0.0f);
+	TestTrue(TEXT("Rolled right from there, it steers right"), Bar.GetSteer(KiteTilt::ScreenUpFor(9.0f + 14.0f, -33.0f)) > 0.3f);
+	TestTrue(TEXT("Back to the hold, level again"), Bar.GetSteer(KiteTilt::ScreenUpFor(9.0f, -33.0f)) == 0.0f);
+	// Recalibrating somewhere else moves the level.
+	const FVector NewHold = KiteTilt::ScreenUpFor(-5.0f, -60.0f);
+	Bar.Calibrate(NewHold);
+	TestEqual(TEXT("A new level after recentring"), Bar.GetSteer(NewHold), 0.0f);
+	TestEqual(TEXT("and the bar in the middle there"), Bar.GetSheet(NewHold), 0.0f);
+	TestTrue(TEXT("The old hold is now a right turn and power"), Bar.GetSteer(Hold) > 0.3f && Bar.GetSheet(Hold) > 0.9f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTiltDeadzone, "KiteSurf.Tilt.DeadzoneClampAndSymmetry", TouchTest::Flags)
+
+bool FKiteSurfTiltDeadzone::RunTest(const FString& Parameters)
+{
+	FKiteTiltBar Bar;
+	const float HoldPitch = KiteTilt::DefaultHoldPitchDeg;
+	Bar.Calibrate(KiteTilt::ScreenUpFor(0.0f, HoldPitch));
+	auto Steer = [&Bar, HoldPitch](float Roll) { return Bar.GetSteer(KiteTilt::ScreenUpFor(Roll, HoldPitch)); };
+	auto Sheet = [&Bar, HoldPitch](float Pitch) { return Bar.GetSheet(KiteTilt::ScreenUpFor(0.0f, HoldPitch + Pitch)); };
+
+	TestEqual(TEXT("A hand's tremor (2 deg) does not steer"), Steer(2.0f), 0.0f);
+	TestEqual(TEXT("or move the bar"), Sheet(2.0f), 0.0f);
+	TestNearlyEqual(TEXT("28 deg of roll is full lock"), Steer(FKiteTiltBar::BaseSteerFullDeg), 1.0f, 1e-3f);
+	TestNearlyEqual(TEXT("past it, still full"), Steer(70.0f), 1.0f, 1e-4f);
+	TestNearlyEqual(TEXT("20 deg towards you is the bar fully in"), Sheet(FKiteTiltBar::BaseSheetFullDeg), 1.0f, 1e-3f);
+	TestNearlyEqual(TEXT("20 deg away, fully out"), Sheet(-FKiteTiltBar::BaseSheetFullDeg), -1.0f, 1e-3f);
+	TestNearlyEqual(TEXT("past it, clamped"), Sheet(-45.0f), -1.0f, 1e-4f);
+	for (float Roll : { 4.0f, 9.0f, 15.5f, 27.0f, 40.0f })
+	{
+		TestNearlyEqual(*FString::Printf(TEXT("Left and right are mirror images at %.1f deg"), Roll), Steer(-Roll), -Steer(Roll), 1e-4f);
+		TestNearlyEqual(*FString::Printf(TEXT("In and out are mirror images at %.1f deg"), Roll * 0.5f), Sheet(-Roll * 0.5f), -Sheet(Roll * 0.5f), 1e-4f);
+	}
+	TestTrue(TEXT("Steering grows with the roll"), Steer(6.0f) < Steer(12.0f) && Steer(12.0f) < Steer(20.0f));
+	TestTrue(TEXT("Right end down steers right"), Steer(10.0f) > 0.0f);
+	TestTrue(TEXT("Top edge towards you pulls the bar in"), Sheet(10.0f) > 0.0f);
+	// Rolled, the power still reads from the pitch, and the other way round.
+	TestNearlyEqual(TEXT("Rolled 20 deg, no power change"), Bar.GetSheet(KiteTilt::ScreenUpFor(20.0f, HoldPitch)), 0.0f, 1e-4f);
+	TestNearlyEqual(TEXT("Pitched 15 deg, no steering"), Bar.GetSteer(KiteTilt::ScreenUpFor(0.0f, HoldPitch + 15.0f)), 0.0f, 1e-4f);
+
+	Bar.Sensitivity = 2.0f;
+	TestNearlyEqual(TEXT("Twice as sensitive: full lock at half the roll"), Steer(FKiteTiltBar::BaseSteerFullDeg * 0.5f), 1.0f, 1e-3f);
+	TestNearlyEqual(TEXT("and the bar fully in at half the pitch"), Sheet(FKiteTiltBar::BaseSheetFullDeg * 0.5f), 1.0f, 1e-3f);
+	TestEqual(TEXT("The deadzone is not scaled"), Steer(2.0f), 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTiltOrientationFlip, "KiteSurf.Tilt.LandscapeLeftAndRightSteerTheSame", TouchTest::Flags)
+
+bool FKiteSurfTiltOrientationFlip::RunTest(const FString& Parameters)
+{
+	// The device's own gravity (Core Motion: X right, Y top, Z out of the screen, portrait) for a
+	// hold given in the screen's axes, in each landscape orientation as Apple defines it: interface
+	// landscape right has the home edge on the right (the device's top on the left).
+	auto DeviceGravity = [](const FVector& ScreenUp, bool bLandscapeRight)
+	{
+		const FVector DeviceUp = bLandscapeRight ? FVector(ScreenUp.Y, -ScreenUp.X, ScreenUp.Z) : FVector(-ScreenUp.Y, ScreenUp.X, ScreenUp.Z);
+		return -DeviceUp;
+	};
+	// What the engine hands the game for it (IOSInputInterface.cpp, UE 5.8): the legacy space
+	// (ModifyVectorByOrientation) and the unified one (ReorientLandscapeRight / Left).
+	auto EngineGravity = [](const FVector& D, bool bLandscapeRight, int32 Space)
+	{
+		if (Space == 0)
+		{
+			return bLandscapeRight ? FVector(-D.Y, D.X, D.Z) : FVector(D.Y, -D.X, D.Z);
+		}
+		return bLandscapeRight ? FVector(-D.Z, D.Y, -D.X) : FVector(-D.Z, -D.Y, D.X);
+	};
+
+	const float HoldPitch = KiteTilt::DefaultHoldPitchDeg;
+	for (int32 Space = 0; Space <= 1; ++Space)
+	{
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const bool bRight = Side == 1;
+			FKiteTiltOrientation Orientation;
+			FKiteTiltBar Bar;
+			auto Read = [&](float Roll, float Pitch)
+			{
+				FVector Up = KiteTilt::ScreenUpFromEngineGravity(EngineGravity(DeviceGravity(KiteTilt::ScreenUpFor(Roll, Pitch), bRight), bRight, Space), Space);
+				Orientation.Apply(Up);
+				return Up;
+			};
+			Bar.Calibrate(Read(0.0f, HoldPitch));
+			const FString Name = FString::Printf(TEXT("Motion space %d, landscape %s"), Space, bRight ? TEXT("right") : TEXT("left"));
+			const float RightTurn = Bar.GetSteer(Read(15.0f, HoldPitch));
+			const float LeftTurn = Bar.GetSteer(Read(-15.0f, HoldPitch));
+			const float In = Bar.GetSheet(Read(0.0f, HoldPitch + 10.0f));
+			TestTrue(*FString::Printf(TEXT("%s: right end down steers right (%.2f)"), *Name, RightTurn), RightTurn > 0.3f);
+			TestNearlyEqual(*FString::Printf(TEXT("%s: and left is its mirror"), *Name), LeftTurn, -RightTurn, 1e-3f);
+			TestTrue(*FString::Printf(TEXT("%s: top edge towards you pulls the bar in (%.2f)"), *Name, In), In > 0.3f);
+			TestTrue(*FString::Printf(TEXT("%s: after the guard, gravity points down the screen"), *Name), Read(0.0f, HoldPitch).Y > 0.5f);
+		}
+	}
+
+	// The guard alone: an upside-down reading is turned half a turn, once, and stays turned.
+	FKiteTiltOrientation Guard;
+	FVector Upside = FVector(0.2f, -0.8f, 0.5f);
+	Guard.Apply(Upside);
+	TestTrue(TEXT("A reading with gravity up the screen is flipped"), Guard.IsFlipped() && Upside.Equals(FVector(-0.2f, 0.8f, 0.5f), 1e-5));
+	FVector Next = FVector(0.1f, -0.7f, 0.6f);
+	Guard.Apply(Next);
+	TestTrue(TEXT("and the next one in the same axes is too"), Guard.IsFlipped() && Next.Y > 0.0f);
+	FVector Flat = FVector(0.0f, 0.1f, 1.0f);
+	Guard.Apply(Flat);
+	TestTrue(TEXT("Lying flat does not toggle it"), Guard.IsFlipped());
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Injection: the touch frame reaches the rider through its own Enhanced Input actions
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchInjection, "KiteSurf.Touch.JumpHoldLoadsReleasePopsThroughEnhancedInput", TouchTest::Flags)
+
+bool FKiteSurfTouchInjection::RunTest(const FString& Parameters)
+{
+	UClass* RiderClass = StaticLoadClass(AKiteRiderPawn::StaticClass(), nullptr, TEXT("/Game/Blueprints/BP_KiteRider.BP_KiteRider_C"));
+	if (!TestNotNull(TEXT("BP_KiteRider loads (it carries the input actions)"), RiderClass))
+	{
+		return false;
+	}
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	AKiteRiderPawn* Pawn = World ? World->SpawnActor<AKiteRiderPawn>(RiderClass) : nullptr;
+	APlayerController* PC = World ? World->SpawnActor<APlayerController>() : nullptr;
+	if (!TestTrue(TEXT("Pawn and controller spawned"), Pawn && PC))
+	{
+		if (World)
+		{
+			World->DestroyWorld(false);
+		}
+		return false;
+	}
+	Pawn->bStepSimulation = false;
+	// On the water, riding: where JUMP loads the edge (in the air it is the tuck) and the stick carves.
+	AKiteSurfGameMode::InitializeRide(Pawn, 600.0f);
+	PC->SetPlayerState(World->SpawnActor<APlayerState>());
+	PC->InitInputSystem();
+	PC->Possess(Pawn);
+	if (!Pawn->InputComponent)
+	{
+		// A controller with no local player is not "local", so possessing does not build the rider's
+		// input component: build it as APawn::PawnClientRestart does, with the rider's own bindings.
+		UEnhancedInputComponent* Input = NewObject<UEnhancedInputComponent>(Pawn, TEXT("TouchTestInput"));
+		Input->RegisterComponent();
+		Pawn->InputComponent = Input;
+		Pawn->SetupPlayerInputComponent(Input);
+	}
+	UEnhancedPlayerInput* PlayerInput = Cast<UEnhancedPlayerInput>(PC->PlayerInput);
+	UBoardMovementComponent* Board = Pawn->GetBoardMovement();
+	if (!TestNotNull(TEXT("The controller's input is Enhanced Input"), PlayerInput) || !TestNotNull(TEXT("Board"), Board) || !TestNotNull(TEXT("The rider has its input component"), Pawn->InputComponent.Get()))
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+	TestNotEqual(TEXT("The rider is on the water"), Board->GetBoardState(), EBoardState::Airborne);
+	constexpr float Frame = 1.0f / 60.0f;
+	auto Step = [&](const FKiteTouchFrame& Touch)
+	{
+		KiteTouch::InjectFrame(*PlayerInput, *Pawn, Touch);
+		PC->PlayerTick(Frame);
+	};
+
+	// The board stick drives IA_Edge and IA_WeightShift.
+	TestNotNull(TEXT("BP_KiteRider has IA_Edge"), Pawn->GetEdgeAction());
+	TestNotNull(TEXT("and IA_WeightShift"), Pawn->GetWeightShiftAction());
+	FKiteTouchFrame Carve;
+	Carve.BoardStick = FVector2D(0.7f, -0.4f);
+	Step(Carve);
+	TestNearlyEqual(TEXT("The stick turns the board"), Board->GetEdgeInput(), 0.7f, 1e-3f);
+	TestNearlyEqual(TEXT("and puts weight on the tail"), Board->GetWeightShift(), -0.4f, 1e-3f);
+	Step(FKiteTouchFrame());
+	TestNearlyEqual(TEXT("Released, the board straightens"), Board->GetEdgeInput(), 0.0f, 1e-3f);
+
+
+	FKiteTouchFrame Held;
+	Held.bJump = true;
+	Step(Held);
+	TestTrue(TEXT("JUMP pressed: the rider loads the edge"), Board->IsLoadHeld());
+	for (int32 Index = 0; Index < 20; ++Index)
+	{
+		Step(Held);
+	}
+	TestTrue(TEXT("Held, the load stays"), Board->IsLoadHeld());
+	Step(FKiteTouchFrame());
+	TestFalse(TEXT("Let go: the load is released (the pop)"), Board->IsLoadHeld());
+
+	// The tilt's values go into the steer and sheet actions like the right stick's.
+	FKiteTouchFrame Tilted;
+	Tilted.Steer = 0.6f;
+	Tilted.Sheet = 0.5f;
+	Step(Tilted);
+	TestNearlyEqual(TEXT("IA_Steer reaches the kite's steering"), Pawn->GetCurrentSteerInput(), 0.6f, 1e-3f);
+	TestNearlyEqual(TEXT("IA_Sheet reaches the bar input"), Pawn->GetSheetRateInput(), 0.5f, 1e-3f);
+	Step(FKiteTouchFrame());
+	TestNearlyEqual(TEXT("Level again: no steering"), Pawn->GetCurrentSteerInput(), 0.0f, 1e-3f);
+	TestNearlyEqual(TEXT("and the bar input let go"), Pawn->GetSheetRateInput(), 0.0f, 1e-3f);
+
+	World->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchSettingsSaved, "KiteSurf.Touch.SettingsSaveAndLoad", TouchTest::Flags)
+
+bool FKiteSurfTouchSettingsSaved::RunTest(const FString& Parameters)
+{
+	UKiteSurfGameInstance* GI = NewObject<UKiteSurfGameInstance>();
+	TestEqual(TEXT("The tilt bar flies the kite by default"), GI->TouchKiteMode, EKiteTouchKiteMode::Tilt);
+	TestEqual(TEXT("at sensitivity 1"), GI->TiltSensitivity, 1.0f);
+	GI->SetTouchKiteMode(EKiteTouchKiteMode::Drag);
+	GI->SetTiltSensitivity(1.6f);
+	UKiteSurfSaveGame* Save = NewObject<UKiteSurfSaveGame>();
+	TestEqual(TEXT("A save from before the setting loads at sensitivity 1"), Save->TiltSensitivity, 1.0f);
+	GI->WriteToSaveGame(*Save);
+	UKiteSurfGameInstance* Loaded = NewObject<UKiteSurfGameInstance>();
+	Loaded->ApplySaveGame(*Save);
+	TestEqual(TEXT("The kite mode comes back"), Loaded->TouchKiteMode, EKiteTouchKiteMode::Drag);
+	TestEqual(TEXT("and the sensitivity"), Loaded->TiltSensitivity, 1.6f);
+	Save->TiltSensitivity = 0.0f;
+	Loaded->ApplySaveGame(*Save);
+	TestEqual(TEXT("A zero sensitivity reads as the default"), Loaded->TiltSensitivity, 1.0f);
+	TestTrue(TEXT("The settings screen's steps include 1"), UKiteSurfGameInstance::GetTiltSensitivitySteps().Contains(1.0f));
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchClearsHUD, "KiteSurf.Touch.ButtonsClearTheHUDGauges", TouchTest::Flags)
+
+bool FKiteSurfTouchClearsHUD::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	// The riding HUD's touch layout is drawn on the Canvas in pixels, which on a phone or tablet the
+	// engine shrinks to the platform's safe zone; the touch controls are laid out in Slate units over the
+	// whole view. Pause and recentre go on the top edge between the HUD's corner gauges, and no button
+	// may sit on the speed readout, the wind dial, the wind window or the power ring.
+	struct FCase { const TCHAR* Name; FVector2D View; FVector4f Insets; float UnitsPerMm; float PixelsPerUnit; bool bPlatformSafeZone; };
+	const FCase Cases[] = {
+		{ TEXT("phone, island left"), PhoneView, PhoneInsets, PhoneUnitsPerMm, PhonePixelsPerUnit, true },
+		{ TEXT("phone, island right"), PhoneView, FVector4f(0.0f, 0.0f, 59.0f, 21.0f), PhoneUnitsPerMm, PhonePixelsPerUnit, true },
+		{ TEXT("tablet"), TabletView, TabletInsets, TabletUnitsPerMm, TabletPixelsPerUnit, true },
+		// The desktop check at 1311x603 with kitesurf.Touch.SafeInsetsMm 10 0 10 3.5: the HUD gets no safe zone.
+		{ TEXT("desktop at 1311x603"), FVector2D(1311.0, 603.0), FVector4f(90.0f, 0.0f, 90.0f, 32.0f), 1311.0f / 145.0f, 1.0f, false },
+	};
+	for (const FCase& Case : Cases)
+	{
+		const float P = Case.PixelsPerUnit;
+		const FVector4f& In = Case.Insets;
+		const FMargin SafePx = Case.bPlatformSafeZone ? FMargin(In.X * P, In.Y * P, In.Z * P, In.W * P) : FMargin(0.0f);
+		const FVector2D Canvas = Case.View * P - FVector2D(SafePx.Left + SafePx.Right, SafePx.Top + SafePx.Bottom);
+		const FKiteHUDLayout HUD = FKiteHUDLayout::Compute(Canvas, SafePx, true);
+		auto ToView = [&](const FVector2D& CanvasPoint) { return KiteTouch::HUDCanvasToView(CanvasPoint, Canvas, Case.View, In, P); };
+
+		const FVector2D Band(ToView(FVector2D(HUD.CentreLeft, 0.0)).X, ToView(FVector2D(HUD.CentreRight, 0.0)).X);
+		const FKiteTouchLayout L = KiteTouch::ComputeLayout(Case.View, In, Case.UnitsPerMm, Band);
+		const FVector2D Pause = L.Centre(EKiteTouchButton::Pause);
+		const FVector2D Level = L.Centre(EKiteTouchButton::Recentre);
+		const float TopR = L.Radius(EKiteTouchButton::Pause);
+		TestTrue(*FString::Printf(TEXT("%s: pause and recentre are inside the HUD's top band (%.0f..%.0f; %.0f, %.0f)"), Case.Name, Band.X, Band.Y, Pause.X, Level.X),
+			Pause.X - TopR >= Band.X - 1e-3 && Level.X + TopR <= Band.Y + 1e-3);
+		const double Middle = 0.5 * (Band.X + Band.Y);
+		const double Quarter = 0.25 * (Band.Y - Band.X);
+		TestTrue(*FString::Printf(TEXT("%s: the middle half of the band stays free for the HUD's centred cards"), Case.Name),
+			Pause.X + TopR <= Middle - Quarter + 1e-3 && Level.X - TopR >= Middle + Quarter - 1e-3);
+
+		const TCHAR* GaugeNames[] = { TEXT("speed"), TEXT("wind dial"), TEXT("wind window"), TEXT("power ring") };
+		const TArray<FBox2D> Gauges = HUD.GetGaugeBoxes();
+		for (int32 A = 0; A < UE_ARRAY_COUNT(AllButtons); ++A)
+		{
+			const FVector2D C = L.Centre(AllButtons[A]);
+			const float R = L.Radius(AllButtons[A]);
+			for (int32 G = 0; G < Gauges.Num(); ++G)
+			{
+				const FBox2D Box(ToView(Gauges[G].Min), ToView(Gauges[G].Max));
+				const FVector2D Nearest(FMath::Clamp(C.X, Box.Min.X, Box.Max.X), FMath::Clamp(C.Y, Box.Min.Y, Box.Max.Y));
+				TestTrue(*FString::Printf(TEXT("%s: button %d is clear of the %s"), Case.Name, A, GaugeNames[G]), FVector2D::Distance(C, Nearest) >= R);
+			}
+		}
+	}
+
+	// The Canvas offset: a safe zone of 59 pt left and nothing right puts the HUD's origin 59 pt in.
+	const FVector2D Origin = KiteTouch::HUDCanvasToView(FVector2D::ZeroVector, (PhoneView - FVector2D(59.0, 21.0)) * 3.0, PhoneView, FVector4f(59.0f, 0.0f, 0.0f, 21.0f), 3.0f);
+	TestTrue(FString::Printf(TEXT("The HUD's origin is after the left inset (%.1f, %.1f)"), Origin.X, Origin.Y), Origin.Equals(FVector2D(59.0, 0.0), 1e-3));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchBoardStickCentres, "KiteSurf.Touch.BoardStickCentresWhereTheThumbLands", TouchTest::Flags)
+
+bool FKiteSurfTouchBoardStickCentres::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	// The board stick has no fixed base: wherever the left thumb first touches in the left zone is
+	// its centre, deflection is measured from there, and lifting the thumb clears it.
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	const double R = L.StickRadius;
+	const FVector2D Points[] = {
+		FVector2D(L.LeftZone.Min.X + 0.75 * L.LeftZone.GetSize().X, L.LeftZone.Min.Y + 0.3 * L.LeftZone.GetSize().Y),
+		FVector2D(L.LeftZone.Min.X + 0.1 * L.LeftZone.GetSize().X, L.LeftZone.Max.Y - 0.1 * L.LeftZone.GetSize().Y),
+	};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Points); ++Index)
+	{
+		const FVector2D At = Points[Index];
+		TestTrue(*FString::Printf(TEXT("Touch %d at (%.0f, %.0f), away from the drawn home, takes the board stick"), Index, At.X, At.Y), Model.PointerDown(5, At));
+		TestTrue(*FString::Printf(TEXT("Touch %d: the stick's centre is where the thumb landed"), Index), Model.GetBoardStick().GetOrigin().Equals(At, 1e-3));
+		TestTrue(*FString::Printf(TEXT("Touch %d: touching down reads nothing"), Index), Model.ConsumeFrame().BoardStick.IsZero());
+		Model.PointerMove(5, At + FVector2D(0.5 * R, 0.0));
+		const FKiteTouchFrame Half = Model.ConsumeFrame();
+		TestTrue(*FString::Printf(TEXT("Touch %d: half a radius right of that point reads about half right (%.2f, %.2f)"), Index, Half.BoardStick.X, Half.BoardStick.Y),
+			Half.BoardStick.X > 0.3f && Half.BoardStick.X < 0.6f && FMath::Abs(Half.BoardStick.Y) < 1e-3f);
+		Model.PointerUp(5, At + FVector2D(0.5 * R, 0.0));
+		TestTrue(*FString::Printf(TEXT("Touch %d: lifted, the stick is idle and reads nothing"), Index), !Model.GetBoardStick().IsActive() && Model.ConsumeFrame().BoardStick.IsZero());
+	}
+	return true;
+}
+
+#endif

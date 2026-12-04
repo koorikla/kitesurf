@@ -1,0 +1,516 @@
+#include "UI/KiteSurfTouchInput.h"
+#include "InputCoreTypes.h"
+
+// ---------------------------------------------------------------------------------------------
+// Layout
+
+FKiteTouchLayout::FKiteTouchLayout()
+{
+	for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
+	{
+		ButtonCentre[Index] = FVector2D::ZeroVector;
+		ButtonRadius[Index] = 0.0f;
+	}
+}
+
+namespace
+{
+	/** A direction at this angle (deg, counter-clockwise from right, y up) in local units (y down). */
+	FVector2D LocalDirection(float AngleDeg)
+	{
+		const float Radians = FMath::DegreesToRadians(AngleDeg);
+		return FVector2D(FMath::Cos(Radians), -FMath::Sin(Radians));
+	}
+}
+
+float KiteTouch::UnitsPerMm(float PixelsPerInch, float PixelsPerUnit)
+{
+	return FMath::Max(PixelsPerInch, 1.0f) / 25.4f / FMath::Max(PixelsPerUnit, 0.01f);
+}
+
+FVector2D KiteTouch::HUDCanvasToView(const FVector2D& CanvasPoint, const FVector2D& CanvasSize, const FVector2D& ViewSize, const FVector4f& SafeInsets, float PixelsPerUnit)
+{
+	const float P = FMath::Max(PixelsPerUnit, 0.01f);
+	// What the safe zone took off each axis, split between the two sides as the insets are.
+	auto Offset = [](double Missing, float Before, float After)
+	{
+		if (Missing <= 0.5)
+		{
+			return 0.0;
+		}
+		const float Sum = Before + After;
+		return Sum > KINDA_SMALL_NUMBER ? Missing * Before / Sum : 0.5 * Missing;
+	};
+	const FVector2D Missing = ViewSize - CanvasSize / P;
+	return CanvasPoint / P + FVector2D(Offset(Missing.X, SafeInsets.X, SafeInsets.Z), Offset(Missing.Y, SafeInsets.Y, SafeInsets.W));
+}
+
+FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMmIn, const TOptional<FVector2D>& TopBand)
+{
+	using namespace KiteTouchSizes;
+	FKiteTouchLayout Layout;
+	Layout.ViewSize = ViewSize;
+	const float U = FMath::Max(UnitsPerMmIn, 0.01f);
+	Layout.UnitsPerMm = U;
+
+	const float Left = FMath::Clamp(SafeInsets.X, 0.0f, static_cast<float>(ViewSize.X) * 0.4f);
+	const float Top = FMath::Clamp(SafeInsets.Y, 0.0f, static_cast<float>(ViewSize.Y) * 0.4f);
+	const float Right = FMath::Clamp(SafeInsets.Z, 0.0f, static_cast<float>(ViewSize.X) * 0.4f);
+	const float Bottom = FMath::Clamp(SafeInsets.W, 0.0f, static_cast<float>(ViewSize.Y) * 0.4f);
+	Layout.Safe = FBox2D(FVector2D(Left, Top), FVector2D(ViewSize.X - Right, ViewSize.Y - Bottom));
+	const FVector2D SafeSize = Layout.Safe.GetSize();
+
+	// The right thumb's column, top to bottom: the top buttons, then the grab above the rotate and
+	// jump. If the safe height cannot take it at full size, everything shrinks together, but no
+	// button below Apple's minimum target.
+	const float NeededHeightMm = 2.0f * EdgeMarginMm + 2.0f * TopRadiusMm + 2.0f * GapMm + 2.0f * JumpRadiusMm + 2.0f * SmallRadiusMm + GapMm;
+	const float NeededWidthMm = 2.0f * (2.0f * EdgeMarginMm + 2.6f * StickRadiusMm) + 2.0f * JumpRadiusMm + 4.0f * SmallRadiusMm;
+	const float Fit = FMath::Min3(1.0f, static_cast<float>(SafeSize.Y) / (NeededHeightMm * U), static_cast<float>(SafeSize.X) / (NeededWidthMm * U));
+	const float MinRadius = 0.5f * MinTargetMm * U;
+	auto Size = [U, Fit](float Mm) { return Mm * U * FMath::Max(Fit, 0.0f); };
+
+	const float Margin = Size(EdgeMarginMm);
+	const float Gap = Size(GapMm);
+	const float JumpR = FMath::Max(Size(JumpRadiusMm), MinRadius);
+	const float SmallR = FMath::Max(Size(SmallRadiusMm), MinRadius);
+	const float TopR = FMath::Max(Size(TopRadiusMm), MinRadius);
+	Layout.StickRadius = FMath::Max(Size(StickRadiusMm), 2.0f * MinRadius);
+	Layout.HitSlop = HitSlopMm * U;
+
+	auto Set = [&Layout](EKiteTouchButton Button, const FVector2D& Centre, float Radius)
+	{
+		Layout.ButtonCentre[static_cast<int32>(Button)] = Centre;
+		Layout.ButtonRadius[static_cast<int32>(Button)] = Radius;
+	};
+
+	const FVector2D Jump(Layout.Safe.Max.X - Margin - JumpR, Layout.Safe.Max.Y - Margin - JumpR);
+	Set(EKiteTouchButton::Jump, Jump, JumpR);
+	// The small buttons sit on an arc round the jump button, where the right thumb rolls to them.
+	const float ArcRadius = JumpR + Gap + SmallR;
+	Set(EKiteTouchButton::Rotate, Jump + LocalDirection(165.0f) * ArcRadius, SmallR);
+	Set(EKiteTouchButton::Grab, Jump + LocalDirection(100.0f) * ArcRadius, SmallR);
+	// Pause and recentre on the top edge, between the riding HUD's corner gauges (speed and wind dial
+	// top left, power ring top right): at the two ends of the free band when the HUD gives one, so its
+	// centred cards stay clear; side by side in the middle otherwise.
+	const float TopY = Layout.Safe.Min.Y + Margin + TopR;
+	const float SafeMiddle = static_cast<float>(Layout.Safe.GetCenter().X);
+	const float TopSpread = TopR + 0.5f * Gap;
+	float PauseX = SafeMiddle - TopSpread;
+	float RecentreX = SafeMiddle + TopSpread;
+	if (TopBand.IsSet())
+	{
+		const float BandLeft = FMath::Max(static_cast<float>(TopBand->X), static_cast<float>(Layout.Safe.Min.X) + Margin);
+		const float BandRight = FMath::Min(static_cast<float>(TopBand->Y), static_cast<float>(Layout.Safe.Max.X) - Margin);
+		if (BandRight - BandLeft >= 4.0f * TopR + Gap)
+		{
+			PauseX = BandLeft + TopR;
+			RecentreX = BandRight - TopR;
+		}
+	}
+	Set(EKiteTouchButton::Pause, FVector2D(PauseX, TopY), TopR);
+	Set(EKiteTouchButton::Recentre, FVector2D(RecentreX, TopY), TopR);
+
+	// The thumbs' zones: each half of the screen below the top buttons. They reach the screen's
+	// edges: a thumb that lands under the rounded corner still counts.
+	const float ZoneTop = FMath::Min(Layout.Safe.Min.Y + 2.0f * Margin + 2.0f * TopR, static_cast<float>(ViewSize.Y) * 0.5f);
+	const float Middle = static_cast<float>(ViewSize.X) * 0.5f;
+	Layout.LeftZone = FBox2D(FVector2D(0.0f, ZoneTop), FVector2D(Middle, ViewSize.Y));
+	Layout.RightZone = FBox2D(FVector2D(Middle, ZoneTop), FVector2D(ViewSize.X, ViewSize.Y));
+
+	const float StickInset = Margin + 1.3f * Layout.StickRadius;
+	Layout.BoardStickHome = FVector2D(Layout.Safe.Min.X + StickInset, Layout.Safe.Max.Y - StickInset);
+	const float ClusterLeft = static_cast<float>(Layout.Centre(EKiteTouchButton::Rotate).X) - SmallR;
+	Layout.KiteStickHome = FVector2D(FMath::Max(ClusterLeft - Gap - 1.3f * Layout.StickRadius, Middle + 1.3f * Layout.StickRadius), Layout.Safe.Max.Y - StickInset);
+	return Layout;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sticks and hits
+
+FVector2D KiteTouch::StickValue(const FVector2D& Offset, float Radius, float DeadzoneFraction)
+{
+	if (Radius <= KINDA_SMALL_NUMBER)
+	{
+		return FVector2D::ZeroVector;
+	}
+	// Screen y grows downwards; a stick's Y is up.
+	const FVector2D Stick(Offset.X / Radius, -Offset.Y / Radius);
+	const float Magnitude = static_cast<float>(Stick.Size());
+	const float Dead = FMath::Clamp(DeadzoneFraction, 0.0f, 0.95f);
+	if (Magnitude <= Dead)
+	{
+		return FVector2D::ZeroVector;
+	}
+	// Radial: the direction is kept, the length ramps from 0 at the deadzone's edge to 1 at the rim.
+	const float Scaled = FMath::Clamp((Magnitude - Dead) / (1.0f - Dead), 0.0f, 1.0f);
+	return Stick / Magnitude * Scaled;
+}
+
+bool KiteTouch::HitCircle(const FVector2D& Point, const FVector2D& Centre, float Radius)
+{
+	return FVector2D::DistSquared(Point, Centre) <= FMath::Square(FMath::Max(Radius, 0.0f));
+}
+
+void FKiteTouchStick::Begin(int32 InPointerIndex, const FVector2D& At)
+{
+	PointerIndex = InPointerIndex;
+	Origin = At;
+	Finger = At;
+}
+
+void FKiteTouchStick::Move(const FVector2D& At)
+{
+	if (!IsActive())
+	{
+		return;
+	}
+	Finger = At;
+	const FVector2D Offset = Finger - Origin;
+	const double Distance = Offset.Size();
+	if (bFollow && Distance > Radius && Radius > 0.0f)
+	{
+		// Dragged past the rim: the base comes along, so pulling back starts to reverse at once.
+		Origin = Finger - Offset / Distance * Radius;
+	}
+}
+
+void FKiteTouchStick::End()
+{
+	PointerIndex = INDEX_NONE;
+}
+
+FVector2D FKiteTouchStick::GetValue() const
+{
+	return IsActive() ? KiteTouch::StickValue(Finger - Origin, Radius, DeadzoneFraction) : FVector2D::ZeroVector;
+}
+
+FVector2D FKiteTouchStick::GetKnob() const
+{
+	const FVector2D Offset = Finger - Origin;
+	const double Distance = Offset.Size();
+	return Distance > Radius && Distance > 0.0 ? Origin + Offset / Distance * Radius : Finger;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Model
+
+FKiteTouchModel::FKiteTouchModel()
+{
+	for (int32& Pointer : ButtonPointer)
+	{
+		Pointer = INDEX_NONE;
+	}
+	// The kite stick springs the bar back to the middle like the right stick: it does not follow.
+	KiteStick.bFollow = false;
+}
+
+void FKiteTouchModel::SetLayout(const FKiteTouchLayout& InLayout)
+{
+	Layout = InLayout;
+	BoardStick.Radius = Layout.StickRadius;
+	KiteStick.Radius = Layout.StickRadius;
+}
+
+void FKiteTouchModel::SetKiteMode(EKiteTouchKiteMode InMode)
+{
+	if (KiteMode != InMode)
+	{
+		KiteMode = InMode;
+		KiteStick.End();
+		ButtonPointer[static_cast<int32>(EKiteTouchButton::Recentre)] = INDEX_NONE;
+	}
+}
+
+bool FKiteTouchModel::IsButtonShown(EKiteTouchButton Button) const
+{
+	switch (Button)
+	{
+	case EKiteTouchButton::Recentre:
+		return KiteMode == EKiteTouchKiteMode::Tilt;
+	case EKiteTouchButton::Rotate:
+	case EKiteTouchButton::Grab:
+		return bTrickButtons;
+	default:
+		return Button != EKiteTouchButton::Count;
+	}
+}
+
+EKiteTouchButton FKiteTouchModel::HitButton(const FVector2D& At) const
+{
+	EKiteTouchButton Best = EKiteTouchButton::Count;
+	float BestOver = TNumericLimits<float>::Max();
+	for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
+	{
+		const EKiteTouchButton Button = static_cast<EKiteTouchButton>(Index);
+		if (!IsButtonShown(Button) || Layout.ButtonRadius[Index] <= 0.0f)
+		{
+			continue;
+		}
+		const float Distance = static_cast<float>(FVector2D::Distance(At, Layout.ButtonCentre[Index]));
+		const float Over = Distance - Layout.ButtonRadius[Index];
+		if (Over <= Layout.HitSlop && Over < BestOver)
+		{
+			Best = Button;
+			BestOver = Over;
+		}
+	}
+	return Best;
+}
+
+bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
+{
+	if (!Layout.IsValid())
+	{
+		return false;
+	}
+	if (BoardStick.GetPointerIndex() == PointerIndex || KiteStick.GetPointerIndex() == PointerIndex)
+	{
+		return true;
+	}
+	for (const int32 Pointer : ButtonPointer)
+	{
+		if (Pointer == PointerIndex)
+		{
+			return true;
+		}
+	}
+
+	const EKiteTouchButton Button = HitButton(At);
+	if (Button != EKiteTouchButton::Count)
+	{
+		int32& Holder = ButtonPointer[static_cast<int32>(Button)];
+		if (Holder == INDEX_NONE)
+		{
+			Holder = PointerIndex;
+			bPausePending |= Button == EKiteTouchButton::Pause;
+			bRecentrePending |= Button == EKiteTouchButton::Recentre;
+		}
+		return true;
+	}
+	if (Layout.LeftZone.IsInsideOrOn(At) && !BoardStick.IsActive())
+	{
+		BoardStick.Begin(PointerIndex, At);
+		return true;
+	}
+	if (KiteMode == EKiteTouchKiteMode::Drag && Layout.RightZone.IsInsideOrOn(At) && !KiteStick.IsActive())
+	{
+		KiteStick.Begin(PointerIndex, At);
+		return true;
+	}
+	return false;
+}
+
+bool FKiteTouchModel::PointerMove(int32 PointerIndex, const FVector2D& At)
+{
+	if (BoardStick.GetPointerIndex() == PointerIndex)
+	{
+		BoardStick.Move(At);
+		return true;
+	}
+	if (KiteStick.GetPointerIndex() == PointerIndex)
+	{
+		KiteStick.Move(At);
+		return true;
+	}
+	// A thumb that slides off a button keeps holding it: a load is not popped by a wobble.
+	for (const int32 Pointer : ButtonPointer)
+	{
+		if (Pointer == PointerIndex)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FKiteTouchModel::PointerUp(int32 PointerIndex, const FVector2D& At)
+{
+	bool bTaken = false;
+	if (BoardStick.GetPointerIndex() == PointerIndex)
+	{
+		BoardStick.End();
+		bTaken = true;
+	}
+	if (KiteStick.GetPointerIndex() == PointerIndex)
+	{
+		KiteStick.End();
+		bTaken = true;
+	}
+	for (int32& Pointer : ButtonPointer)
+	{
+		if (Pointer == PointerIndex)
+		{
+			Pointer = INDEX_NONE;
+			bTaken = true;
+		}
+	}
+	return bTaken;
+}
+
+void FKiteTouchModel::ReleaseAll()
+{
+	BoardStick.End();
+	KiteStick.End();
+	for (int32& Pointer : ButtonPointer)
+	{
+		Pointer = INDEX_NONE;
+	}
+	bPausePending = false;
+	bRecentrePending = false;
+}
+
+FKiteTouchFrame FKiteTouchModel::ConsumeFrame()
+{
+	FKiteTouchFrame Frame;
+	Frame.BoardStick = BoardStick.GetValue();
+	if (KiteMode == EKiteTouchKiteMode::Drag)
+	{
+		const FVector2D Kite = KiteStick.GetValue();
+		Frame.Steer = static_cast<float>(Kite.X);
+		// Thumb down is the stick pulled back: the bar in.
+		Frame.Sheet = static_cast<float>(-Kite.Y);
+	}
+	Frame.bJump = IsHeld(EKiteTouchButton::Jump);
+	Frame.bRotate = IsHeld(EKiteTouchButton::Rotate);
+	Frame.bGrab = IsHeld(EKiteTouchButton::Grab);
+	Frame.bPausePressed = bPausePending;
+	Frame.bRecentrePressed = bRecentrePending;
+	bPausePending = false;
+	bRecentrePending = false;
+	return Frame;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Device policy
+
+bool KiteTouch::ShouldShowControls(bool bTouchCapable, EKiteInputDevice LastDevice, int32 ForceMode)
+{
+	if (ForceMode == 1)
+	{
+		return true;
+	}
+	if (ForceMode == 2)
+	{
+		return false;
+	}
+	return bTouchCapable && LastDevice != EKiteInputDevice::Gamepad;
+}
+
+EKiteInputDevice KiteTouch::DeviceForKey(const FKey& Key)
+{
+	if (Key.IsGamepadKey())
+	{
+		return EKiteInputDevice::Gamepad;
+	}
+	if (Key.IsTouch() || Key.IsGesture())
+	{
+		return EKiteInputDevice::Touch;
+	}
+	return Key.IsValid() ? EKiteInputDevice::KeyboardMouse : EKiteInputDevice::Unknown;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tilt
+
+FVector KiteTilt::ScreenUpFromEngineGravity(const FVector& Gravity, int32 UnifyMotionSpace)
+{
+	if (UnifyMotionSpace == 0)
+	{
+		// Legacy: the engine has already turned the device's axes to the screen's.
+		return (-Gravity).GetSafeNormal();
+	}
+	FVector Unreal = Gravity;
+	if (UnifyMotionSpace == 2)
+	{
+		Unreal = FVector(Gravity.Y, Gravity.X, Gravity.Z);
+	}
+	// Unreal's space: X into the screen, Y to its right, Z up it.
+	const FVector Up = -Unreal;
+	return FVector(Up.Y, Up.Z, -Up.X).GetSafeNormal();
+}
+
+FVector KiteTilt::EngineGravityFromScreenUp(const FVector& ScreenUp, int32 UnifyMotionSpace)
+{
+	if (UnifyMotionSpace == 0)
+	{
+		return -ScreenUp;
+	}
+	const FVector Up(-ScreenUp.Z, ScreenUp.X, ScreenUp.Y);
+	const FVector Unreal = -Up;
+	return UnifyMotionSpace == 2 ? FVector(Unreal.Y, Unreal.X, Unreal.Z) : Unreal;
+}
+
+float KiteTilt::RollDeg(const FVector& ScreenUp)
+{
+	// One end down: the screen's right axis points below the horizon, so "up" leans to the left.
+	const FVector Up = ScreenUp.GetSafeNormal();
+	return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(static_cast<float>(-Up.X), -1.0f, 1.0f)));
+}
+
+float KiteTilt::PitchDeg(const FVector& ScreenUp)
+{
+	// Upright and facing the player, up is along the screen: 0. Tipped back to look at, up gains a
+	// part out of the screen (negative); tipped towards the player, into it (positive).
+	const FVector Up = ScreenUp.GetSafeNormal();
+	return FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(-Up.Z), static_cast<float>(Up.Y)));
+}
+
+FVector KiteTilt::ScreenUpFor(float InRollDeg, float InPitchDeg)
+{
+	const float Roll = FMath::DegreesToRadians(InRollDeg);
+	const float Pitch = FMath::DegreesToRadians(InPitchDeg);
+	return FVector(-FMath::Sin(Roll), FMath::Cos(Roll) * FMath::Cos(Pitch), -FMath::Cos(Roll) * FMath::Sin(Pitch)).GetSafeNormal();
+}
+
+void FKiteTiltOrientation::Apply(FVector& InOutScreenUp)
+{
+	if (bFlipped)
+	{
+		InOutScreenUp.X = -InOutScreenUp.X;
+		InOutScreenUp.Y = -InOutScreenUp.Y;
+	}
+	if (InOutScreenUp.Y < -FlipThreshold)
+	{
+		// Gravity towards the top edge of an upright interface: the axes are for the other landscape.
+		bFlipped = !bFlipped;
+		InOutScreenUp.X = -InOutScreenUp.X;
+		InOutScreenUp.Y = -InOutScreenUp.Y;
+	}
+}
+
+FKiteTiltBar::FKiteTiltBar()
+{
+	Mapping.SteerFullDeg = BaseSteerFullDeg;
+	Mapping.SteerDeadzoneDeg = BaseSteerDeadzoneDeg;
+	SheetFullDeg = BaseSheetFullDeg;
+}
+
+void FKiteTiltBar::Calibrate(const FVector& ScreenUp)
+{
+	// However the phone is held now is the bar level and in the middle.
+	Mapping.Calibrate(KiteTilt::RollDeg(ScreenUp), KiteTilt::PitchDeg(ScreenUp), 0.5f);
+	bCalibrated = true;
+}
+
+float FKiteTiltBar::GetSteer(const FVector& ScreenUp) const
+{
+	if (!bCalibrated)
+	{
+		return 0.0f;
+	}
+	FMotionBarMapping Scaled = Mapping;
+	Scaled.SteerFullDeg = FMath::Max(Mapping.SteerFullDeg / FMath::Max(Sensitivity, 0.1f), Mapping.SteerDeadzoneDeg + 1.0f);
+	return Scaled.GetSteer(KiteTilt::RollDeg(ScreenUp));
+}
+
+float FKiteTiltBar::GetSheet(const FVector& ScreenUp) const
+{
+	if (!bCalibrated)
+	{
+		return 0.0f;
+	}
+	const float Off = FMath::FindDeltaAngleDegrees(Mapping.NeutralPitchDeg, KiteTilt::PitchDeg(ScreenUp));
+	const float Beyond = FMath::Max(FMath::Abs(Off) - SheetDeadzoneDeg, 0.0f);
+	const float Full = FMath::Max(SheetFullDeg / FMath::Max(Sensitivity, 0.1f), SheetDeadzoneDeg + 1.0f);
+	return FMath::Clamp(Beyond / (Full - SheetDeadzoneDeg), 0.0f, 1.0f) * FMath::Sign(Off);
+}

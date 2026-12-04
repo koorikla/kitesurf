@@ -6,6 +6,7 @@
 #include "GenericPlatform/GenericWindow.h"
 #include "RiderCharacter.h"
 #include "KiteMotionBar.h"
+#include "UI/KiteSurfTouchInput.h"
 #include "KiteSurfSettingsWidget.generated.h"
 
 class USlider;
@@ -127,6 +128,20 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleMotionSheetMode();
+
+	/** How the kite is flown with touch controls: the phone as the bar (Tilt) or a stick under the right thumb (Drag). */
+	UPROPERTY(BlueprintReadOnly, Category = "Settings")
+	EKiteTouchKiteMode TouchKiteMode = EKiteTouchKiteMode::Tilt;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ToggleTouchKiteMode();
+
+	/** How much a tilt of the phone does: steps through UKiteSurfGameInstance::GetTiltSensitivitySteps. */
+	UPROPERTY(BlueprintReadOnly, Category = "Settings")
+	float TiltSensitivity = 1.0f;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void CycleTiltSensitivity(int32 Direction = 1);
 
 	/** The bar springs back to the middle when the power keys, stick or triggers are let go. */
 	UPROPERTY(BlueprintReadOnly, Category = "Settings")
@@ -262,6 +277,11 @@ private:
 	TSharedPtr<SButton> SlateMotionBarButton;
 	TSharedPtr<STextBlock> SlateMotionBarText;
 	TSharedPtr<STextBlock> SlateMotionBarNote;
+
+	TSharedPtr<SButton> SlateTouchKiteButton;
+	TSharedPtr<STextBlock> SlateTouchKiteText;
+	TSharedPtr<SButton> SlateTiltSensitivityButton;
+	TSharedPtr<STextBlock> SlateTiltSensitivityText;
 
 	TSharedPtr<SButton> SlateMotionSheetModeButton;
 	TSharedPtr<STextBlock> SlateMotionSheetModeText;

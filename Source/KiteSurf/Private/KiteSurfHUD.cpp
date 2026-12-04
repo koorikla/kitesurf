@@ -25,6 +25,7 @@
 #include "School/LessonDirector.h"
 #include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
+#include "UI/KiteSurfTouchControls.h"
 #include "HAL/IConsoleManager.h"
 
 namespace KiteSurfHUDPrivate
@@ -519,6 +520,11 @@ void AKiteSurfHUD::DrawHUD()
 	const float ScreenH = Canvas->ClipY;
 	const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.0f;
 	Layout = ComputeLayout(ScreenW, ScreenH);
+	// The touch controls' buttons and idle sticks, drawn over the HUD: the centred cards keep out of them.
+	if (const UKiteSurfTouchControls* TouchControls = UKiteSurfTouchControls::Find(GetWorld()))
+	{
+		Layout.Reserved = TouchControls->GetHUDReservedBoxes(Layout.Screen);
+	}
 
 	// The kite school's lesson layer, while a lesson runs.
 	UpdateLessonLayer(DeltaTime);
@@ -555,7 +561,7 @@ void AKiteSurfHUD::DrawHUD()
 	if (bLesson)
 	{
 		const float Margin = Layout.TopY;
-		const float PanelBottom = LessonLayer.DrawPanel(*this, ScreenW, ScreenH, Margin);
+		const float PanelBottom = LessonLayer.DrawPanel(*this, Layout, Margin);
 		if (PanelBottom > Margin)
 		{
 			ReadoutTop = PanelBottom + Layout.Px(12.0f);
@@ -590,8 +596,11 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 {
 	using namespace KiteHUDPalette;
 	const FKiteHUDLayout& L = Layout;
-	const float CX = L.Screen.X * 0.5f;
-	const float MaxW = FMath::Max(L.CentreRight - L.CentreLeft, L.Px(200.0f));
+	// The free band from the readout down (clear of the touch buttons), centred on it.
+	const FVector2D Band = L.CentreBand(ReadoutTop, ReadoutTop + L.Px(220.0f));
+	const float CX = FMath::Clamp(L.Screen.X * 0.5f, Band.X + 1.0f, FMath::Max(Band.Y - 1.0f, Band.X + 1.0f));
+	const float BandHalf = FMath::Max(FMath::Min(CX - Band.X, Band.Y - CX), 1.0f);
+	const float MaxW = FMath::Max(2.0f * BandHalf - L.Px(48.0f), L.Px(200.0f));
 	float Y = ReadoutTop;
 
 	// How high and how far the jump is going, then what it came to: the height is the number that matters.
@@ -704,8 +713,22 @@ void AKiteSurfHUD::DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime)
 	// One pill per message, stacked upwards; each fades out over its last moments instead of blinking off.
 	auto Push = [&](const FString& Label, const FLinearColor& Color, float Alpha)
 	{
-		const float Height = KiteHUDDraw::TextSize(Label, Size, EKiteHUDFont::Bold).Y + 0.36f * Size;
-		const FBox2D Box = KiteHUDDraw::Chip(Canvas, Label, CX, Bottom - Height, Size, Fade(Color, Alpha), Fade(GlassStrong, Alpha), L.Scale);
+		// Centred under the rider, but clear of the touch controls' BOARD stick and JUMP: moved along, and
+		// shrunk if the free band at its height is narrower than the pill.
+		float LabelSize = Size;
+		FVector2D Text = KiteHUDDraw::TextSize(Label, LabelSize, EKiteHUDFont::Bold);
+		const float Height = Text.Y + 0.36f * LabelSize;
+		const FVector2D Band = L.CentreBand(Bottom - Height, Bottom);
+		const float PadX = 0.9f * LabelSize;
+		const float Room = static_cast<float>(Band.Y - Band.X) - 2.0f * PadX;
+		if (Text.X > Room && Room > 0.0f)
+		{
+			LabelSize = FMath::Max(FMath::FloorToFloat(LabelSize * Room / static_cast<float>(Text.X)), 8.0f);
+			Text = KiteHUDDraw::TextSize(Label, LabelSize, EKiteHUDFont::Bold);
+		}
+		const float HalfW = 0.5f * static_cast<float>(Text.X) + PadX;
+		const float PillX = FMath::Clamp(CX, static_cast<float>(Band.X) + HalfW, FMath::Max(static_cast<float>(Band.Y) - HalfW, static_cast<float>(Band.X) + HalfW));
+		const FBox2D Box = KiteHUDDraw::Chip(Canvas, Label, PillX, Bottom - Height, LabelSize, Fade(Color, Alpha), Fade(GlassStrong, Alpha), L.Scale);
 		Bottom = Box.Min.Y - L.Px(8.0f);
 	};
 
@@ -1413,36 +1436,47 @@ float AKiteSurfHUD::DrawTutorialHint(float ScreenW, float ScreenH, float Top)
 	const float Ui = FMath::Max(Layout.Scale, 0.85f);
 	const float Pad = 12.0f * Ui;
 	const float Spacing = 4.0f * Ui;
-	const float LeftLimit = Layout.CentreLeft;
-	const float RightLimit = FMath::Max(Layout.CentreRight, LeftLimit + 200.0f);
-	const float MaxInnerW = FMath::Min(760.0f * Ui, RightLimit - LeftLimit) - 2.0f * Pad;
+	const float Stripe = 8.0f * Ui;
 	TArray<float> Scales;
 	TArray<FVector2D> Sizes;
 	float InnerW = 0.0f;
 	float InnerH = 0.0f;
-	for (int32 I = 0; I < TutorialHintLines.Num(); ++I)
+	// Measured for a text column MaxInnerW wide: lines that would not fit are shrunk.
+	auto Measure = [&](float MaxInnerW)
 	{
-		// The first line is the title: larger.
-		float Scale = (I == 0 ? 1.25f : 1.05f) * Ui;
-		float W = 0.0f;
-		float H = 0.0f;
-		GetTextSize(TutorialHintLines[I], W, H, nullptr, Scale);
-		if (W > MaxInnerW && W > 0.0f)
+		Scales.Reset();
+		Sizes.Reset();
+		InnerW = 0.0f;
+		InnerH = 0.0f;
+		for (int32 I = 0; I < TutorialHintLines.Num(); ++I)
 		{
-			Scale *= MaxInnerW / W;
+			// The first line is the title: larger.
+			float Scale = (I == 0 ? 1.25f : 1.05f) * Ui;
+			float W = 0.0f;
+			float H = 0.0f;
 			GetTextSize(TutorialHintLines[I], W, H, nullptr, Scale);
+			if (W > MaxInnerW && W > 0.0f)
+			{
+				Scale *= MaxInnerW / W;
+				GetTextSize(TutorialHintLines[I], W, H, nullptr, Scale);
+			}
+			Scales.Add(Scale);
+			Sizes.Add(FVector2D(W, H));
+			InnerW = FMath::Max(InnerW, W);
+			InnerH += H + Spacing;
 		}
-		Scales.Add(Scale);
-		Sizes.Add(FVector2D(W, H));
-		InnerW = FMath::Max(InnerW, W);
-		InnerH += H + Spacing;
-	}
-	InnerH -= Spacing;
+		InnerH -= Spacing;
+	};
+	// Centred between the gauge columns and clear of the touch buttons (below them if it does not fit beside).
+	Measure(760.0f * Ui - 2.0f * Pad);
+	const FBox2D Placed = Layout.PlaceCentred(Top, InnerW + 2.0f * Pad + Stripe, InnerH + 2.0f * Pad, 360.0f * Ui);
+	Measure(FMath::Max(static_cast<float>(Placed.GetSize().X) - Stripe - 2.0f * Pad, 1.0f));
 	const float BoxW = InnerW + 2.0f * Pad;
 	const float BoxH = InnerH + 2.0f * Pad;
-	const float BoxX = FMath::Clamp(ScreenW * 0.5f - BoxW * 0.5f, LeftLimit, FMath::Max(RightLimit - BoxW, LeftLimit));
+	Top = static_cast<float>(Placed.Min.Y);
+	const float BoxX = FMath::Clamp(ScreenW * 0.5f - (BoxW - Stripe) * 0.5f, static_cast<float>(Placed.Min.X) + Stripe, FMath::Max(static_cast<float>(Placed.Max.X) - BoxW, static_cast<float>(Placed.Min.X) + Stripe));
 	const FLinearColor Green = KiteHUDPalette::Good;
-	KiteHUDDraw::Panel(Canvas, FBox2D(FVector2D(BoxX - 8.0f * Ui, Top), FVector2D(BoxX + BoxW, Top + BoxH)), Ui, KiteHUDPalette::GlassStrong, Green);
+	KiteHUDDraw::Panel(Canvas, FBox2D(FVector2D(BoxX - Stripe, Top), FVector2D(BoxX + BoxW, Top + BoxH)), Ui, KiteHUDPalette::GlassStrong, Green);
 	float Y = Top + Pad;
 	for (int32 I = 0; I < TutorialHintLines.Num(); ++I)
 	{

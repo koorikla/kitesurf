@@ -274,6 +274,16 @@ namespace KiteTouch
 	 */
 	KITESURF_API FVector2D HUDCanvasToView(const FVector2D& CanvasPoint, const FVector2D& CanvasSize, const FVector2D& ViewSize, const FVector4f& SafeInsets, float PixelsPerUnit);
 
+	/** The inverse of HUDCanvasToView: a point in the touch controls' local units on the riding HUD's Canvas (pixels). */
+	KITESURF_API FVector2D ViewToHUDCanvas(const FVector2D& ViewPoint, const FVector2D& CanvasSize, const FVector2D& ViewSize, const FVector4f& SafeInsets, float PixelsPerUnit);
+
+	/**
+	 * What the controls draw over the screen while idle, in local units: the box round each button shown for
+	 * the model's mode, and round the idle board stick (and the kite stick in Drag mode), with a millimetre
+	 * of air. The riding HUD keeps its centred cards out of these (FKiteHUDLayout::Reserved).
+	 */
+	KITESURF_API TArray<FBox2D> ReservedBoxes(const FKiteTouchModel& Model);
+
 	/**
 	 * The steer action's value that AKiteRiderPawn::ShapeStickSteer (the right stick's dead zone and
 	 * early full bar, same DeadZone and FullBarAt) turns back into Steer. The tilt bar and the drag
@@ -287,6 +297,12 @@ namespace KiteTouch
 
 	/** Whether the on-screen controls show: on a touch screen until a gamepad is used, or when forced. ForceMode: 0 auto, 1 on, 2 off. */
 	KITESURF_API bool ShouldShowControls(bool bTouchCapable, EKiteInputDevice LastDevice, int32 ForceMode);
+
+	/**
+	 * The device the hints name: LastDevice once the player has used one; before that the touch screen when
+	 * the controls would show (ShouldShowControls), otherwise Unknown (the hints then name keys and pad both).
+	 */
+	KITESURF_API EKiteInputDevice ActiveInputDevice(bool bTouchCapable, EKiteInputDevice LastDevice, int32 ForceMode);
 
 	/** The device a key belongs to: gamepad buttons and sticks, touch, or the keyboard and mouse. */
 	KITESURF_API EKiteInputDevice DeviceForKey(const FKey& Key);

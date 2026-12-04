@@ -397,6 +397,28 @@ void UKiteSurfTouchControls::NoteInputDevice(EKiteInputDevice Device)
 	}
 }
 
+EKiteInputDevice UKiteSurfTouchControls::GetActiveInputDevice() const
+{
+	return KiteTouch::ActiveInputDevice(IsTouchCapable(), LastDevice, CVarTouchShow.GetValueOnGameThread());
+}
+
+TArray<FBox2D> UKiteSurfTouchControls::GetHUDReservedBoxes(const FVector2D& CanvasSize) const
+{
+	TArray<FBox2D> Boxes;
+	const FKiteTouchLayout& Layout = Model.GetLayout();
+	if (!bShown || !Layout.IsValid() || CanvasSize.X < 1.0 || CanvasSize.Y < 1.0)
+	{
+		return Boxes;
+	}
+	for (const FBox2D& Box : KiteTouch::ReservedBoxes(Model))
+	{
+		Boxes.Add(FBox2D(
+			KiteTouch::ViewToHUDCanvas(Box.Min, CanvasSize, Layout.ViewSize, LayoutInsets, LayoutPixelsPerUnit),
+			KiteTouch::ViewToHUDCanvas(Box.Max, CanvasSize, Layout.ViewSize, LayoutInsets, LayoutPixelsPerUnit)));
+	}
+	return Boxes;
+}
+
 void UKiteSurfTouchControls::SetKiteMode(EKiteTouchKiteMode Mode)
 {
 	Model.SetKiteMode(Mode);
@@ -484,6 +506,8 @@ void UKiteSurfTouchControls::UpdateLayout(const FVector2D& LocalSize, float Pixe
 		}
 	}
 	Model.SetLayout(KiteTouch::ComputeLayout(LocalSize, Insets, UnitsPerMm, TopBand));
+	LayoutInsets = Insets;
+	LayoutPixelsPerUnit = Scale;
 }
 
 void UKiteSurfTouchControls::EnsureOverlay()
@@ -742,6 +766,25 @@ namespace
 			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump held %d, board stick %s"),
 				*FString::Join(Args, TEXT(" ")), At.X, At.Y, View.X, View.Y, *Route, bHandled ? 1 : 0,
 				Model.IsHeld(EKiteTouchButton::Jump) ? 1 : 0, Model.GetBoardStick().IsActive() ? TEXT("active") : TEXT("idle"));
+		}));
+
+	FAutoConsoleCommand TouchDeviceCommand(
+		TEXT("kitesurf.Touch.Device"),
+		TEXT("Sets the device the player used last, as touching, a key or a gamepad button would (gamepad hides the touch controls; the lesson hints follow it). Usage: kitesurf.Touch.Device <touch|gamepad|keyboard>"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			UKiteSurfTouchControls* Controls = FindGameTouchControls();
+			const FString Name = Args.IsValidIndex(0) ? Args[0] : FString();
+			const EKiteInputDevice Device = Name.StartsWith(TEXT("t"), ESearchCase::IgnoreCase) ? EKiteInputDevice::Touch
+				: Name.StartsWith(TEXT("g"), ESearchCase::IgnoreCase) || Name.StartsWith(TEXT("p"), ESearchCase::IgnoreCase) ? EKiteInputDevice::Gamepad
+				: Name.StartsWith(TEXT("k"), ESearchCase::IgnoreCase) ? EKiteInputDevice::KeyboardMouse : EKiteInputDevice::Unknown;
+			if (!Controls || Device == EKiteInputDevice::Unknown)
+			{
+				UE_LOG(LogKiteSurf, Warning, TEXT("kitesurf.Touch.Device: needs touch controls and touch, gamepad or keyboard"));
+				return;
+			}
+			Controls->NoteInputDevice(Device);
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch.Device %s"), *Name);
 		}));
 
 	FAutoConsoleCommand TouchKiteCommand(

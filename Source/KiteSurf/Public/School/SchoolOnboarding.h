@@ -7,6 +7,7 @@
 class ALessonDirector;
 class ULessonSubsystem;
 class UKiteSurfGameInstance;
+struct FKiteInputHintContext;
 
 /**
  * The first-run tutorial (docs/tutorials.md 3.1, S7): kite school lessons A1 to A3 in place of the
@@ -101,6 +102,9 @@ public:
 	 *   where jumps start) and free ride.
 	 */
 	TArray<FString> GetHintLines(const ALessonDirector* Director) const;
+
+	/** The same for the controls of Hints (the one above uses the player's active device, KiteInputHints::Get). */
+	TArray<FString> GetHintLines(const ALessonDirector* Director, const FKiteInputHintContext& Hints) const;
 
 	/** ULessonSubsystem::OnLessonResultRecorded: a pass of A3 completes the tutorial. */
 	void HandleLessonResult(FName LessonId, bool bPassed);

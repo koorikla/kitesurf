@@ -50,6 +50,20 @@ public:
 	void NoteInputDevice(EKiteInputDevice Device);
 	EKiteInputDevice GetLastInputDevice() const { return LastDevice; }
 
+	/**
+	 * The device the on-screen hints should name: the one the player used last, or, before any input, the
+	 * touch screen when the controls would show on it (KiteTouch::ActiveInputDevice). The single source of
+	 * truth for input-aware hints (KiteInputHints::Get), the same tracker that shows and hides the controls.
+	 */
+	EKiteInputDevice GetActiveInputDevice() const;
+
+	/**
+	 * The areas the controls draw over the riding HUD, on its Canvas (pixels, CanvasSize as the HUD sees it):
+	 * KiteTouch::ReservedBoxes turned from the overlay's units into the Canvas's. Empty while the controls are
+	 * hidden. AKiteSurfHUD puts them in FKiteHUDLayout::Reserved so its centred cards keep clear.
+	 */
+	TArray<FBox2D> GetHUDReservedBoxes(const FVector2D& CanvasSize) const;
+
 	void SetKiteMode(EKiteTouchKiteMode Mode);
 	EKiteTouchKiteMode GetKiteMode() const { return Model.GetKiteMode(); }
 	void SetTiltSensitivity(float Sensitivity);
@@ -110,6 +124,9 @@ private:
 	bool bSettingsApplied = false;
 	FGeometry OverlayGeometry;
 	bool bHaveOverlayGeometry = false;
+	/** The safe insets (local units) and pixels per local unit of the last layout, to map it onto the HUD's Canvas. */
+	FVector4f LayoutInsets = FVector4f(0.0f, 0.0f, 0.0f, 0.0f);
+	float LayoutPixelsPerUnit = 1.0f;
 };
 
 namespace KiteTouch

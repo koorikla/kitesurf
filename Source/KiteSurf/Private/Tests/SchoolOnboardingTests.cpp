@@ -314,6 +314,10 @@ bool FKiteSurfSchoolOnboardingSkipGoesToFreeRide::RunTest(const FString& Paramet
 		const TArray<FString>& Hint = HUD->GetTutorialHintLines();
 		TestTrue(TEXT("The HUD welcomes the player"), Hint.Num() == 2 && Hint[0] == TEXT("Welcome to kite school: lesson 1 of the basics."));
 		TestTrue(TEXT("and says how to skip"), TutorialLineContains(Hint, TEXT("Skip tutorial: [Esc | Start], then SKIP TUTORIAL")));
+		// The same lines for the device in use: the touch controls' pause button, or the pad's or the keyboard's only.
+		TestTrue(TEXT("On touch: tap II"), TutorialLineContains(T.Onboarding->GetHintLines(Director, FKiteInputHintContext(EKiteInputDevice::Touch)), TEXT("Skip tutorial: tap II, then SKIP TUTORIAL")));
+		TestTrue(TEXT("On a pad: Start"), TutorialLineContains(T.Onboarding->GetHintLines(Director, FKiteInputHintContext(EKiteInputDevice::Gamepad)), TEXT("Skip tutorial: [Start], then SKIP TUTORIAL")));
+		TestTrue(TEXT("On a keyboard: Esc"), TutorialLineContains(T.Onboarding->GetHintLines(Director, FKiteInputHintContext(EKiteInputDevice::KeyboardMouse)), TEXT("Skip tutorial: [Esc], then SKIP TUTORIAL")));
 
 		HUD->ShowPauseMenu();
 		UKiteSurfPauseMenuWidget* Pause = HUD->GetActivePauseMenuWidget();

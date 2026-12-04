@@ -1,11 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/Function.h"
 #include "School/LessonDirector.h"
 #include "School/LessonTiming.h"
 #include "School/LessonTypes.h"
+#include "UI/KiteSurfInputHints.h"
 
 class AHUD;
+struct FKiteHUDLayout;
 
 /**
  * The HUD lesson layer (docs/tutorials.md 3.4 and S4): what AKiteSurfHUD draws while an
@@ -110,6 +113,9 @@ struct KITESURF_API FLessonHUDInput
 	float KiteElevationDeg = 90.0f;
 	float SpeedMS = 0.0f;
 
+	/** Which controls the hints name: the player's active device (KiteInputHints::Get). Unknown names keys and pad both. */
+	FKiteInputHintContext Hints;
+
 	bool IsRunning() const { return Phase != ELessonPhase::Idle; }
 	/** A pass or a Failed result: the result card is up and waits for Retry, Next or the menu. */
 	bool IsResultCardUp() const { return Phase == ELessonPhase::Result && (Outcome == ELessonOutcome::Passed || Outcome == ELessonOutcome::Failed); }
@@ -205,8 +211,12 @@ namespace LessonHUD
 	inline constexpr float CruiseMinDeg = 35.0f;
 	inline constexpr float CruiseMaxDeg = 55.0f;
 
-	/** The input's key and stick in brackets: IA_Sheet "[Up/Down | R stick]"; empty for None or an unknown action. */
-	KITESURF_API FString GlyphText(FName InputAction);
+	/**
+	 * The input's control in brackets for the device in Hints (KiteInputHints::Glyph): IA_Sheet
+	 * "[Up/Down | R stick]" with no device known, "[Up/Down]" on a keyboard, "[R stick up/down]" on a pad,
+	 * "[tip the phone towards you or away]" on touch with the tilt bar; empty for None or an unknown action.
+	 */
+	KITESURF_API FString GlyphText(FName InputAction, const FKiteInputHintContext& Hints = FKiteInputHintContext());
 
 	/** A metric's value in its unit: m, s, kn (speeds are shown in knots), deg, g, a grade name, a count. */
 	KITESURF_API FString FormatMetricValue(ELessonMetric Metric, ELessonChannel Channel, float Value);
@@ -223,7 +233,9 @@ namespace LessonHUD
 	/**
 	 * The drop-back offer with its key and a fill for the hold, HoldFraction 0..1:
 	 * "Too hard? Hold [R | B] to drop back to step 1  [##########]" or "... to drop back to A2  [----------]".
-	 * Empty when nothing is offered or there is nowhere to go.
+	 * On touch, which has no reset button, the pause menu's way: "Too hard? Tap II, then RETRY LESSON to start
+	 * over" or "Too hard? Tap II, then LESSON MENU and try A2". Empty when nothing is offered or there is
+	 * nowhere to go.
 	 */
 	KITESURF_API FString FormatDropBack(const FLessonHUDInput& In, float HoldFraction = 0.0f);
 
@@ -236,8 +248,11 @@ namespace LessonHUD
 	/** "STARS 2/3". */
 	KITESURF_API FString FormatStars(int32 Stars);
 
-	/** The result card's actions with their keys: Next (when there is one, after a pass), Retry, Lesson menu. */
-	KITESURF_API FString FormatCardActions(bool bPassed, FName NextLessonId);
+	/**
+	 * The result card's actions with their controls for the device in Hints: Next (when there is one, after a
+	 * pass), Retry, Lesson menu. Touch has no reset button: II opens the lesson menu, where the lesson is retried.
+	 */
+	KITESURF_API FString FormatCardActions(bool bPassed, FName NextLessonId, const FKiteInputHintContext& Hints = FKiteInputHintContext());
 
 	/**
 	 * The hint for a held objective out of band: the feedback of the lesson's highest-priority fault
@@ -314,8 +329,16 @@ public:
 	const FLessonHUDView& GetView() const { return View; }
 	bool IsVisible() const { return View.bVisible; }
 
-	/** The panel at the top centre, from Top; returns its bottom (Top when nothing is drawn). */
-	float DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float Top) const;
+	/**
+	 * Where the panel goes: from Top, centred and inside Layout's free centre band, clear of the touch
+	 * controls' buttons (FKiteHUDLayout::Reserved; below them when the band beside them is too narrow).
+	 * Measure gives a line's size at a text scale (AHUD::GetTextSize when drawing; an estimate in tests).
+	 * Invalid box when there is no panel. Lines that would not fit the box are shrunk, so the box is final.
+	 */
+	FBox2D ComputePanelBox(const FKiteHUDLayout& Layout, float Top, TFunctionRef<FVector2D(const FString&, float)> Measure) const;
+
+	/** The panel at the top centre, from Top, placed by ComputePanelBox; returns its bottom (Top when nothing is drawn). */
+	float DrawPanel(AHUD& HUD, const FKiteHUDLayout& Layout, float Top) const;
 
 	/** The result card, centred. */
 	void DrawResultCard(AHUD& HUD, float ScreenW, float ScreenH) const;

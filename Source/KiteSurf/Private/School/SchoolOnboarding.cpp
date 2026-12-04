@@ -192,6 +192,11 @@ void USchoolOnboardingSubsystem::HandleLessonResult(FName LessonId, bool bPassed
 
 TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* Director) const
 {
+	return GetHintLines(Director, KiteInputHints::Get(Director ? Director->GetWorld() : nullptr));
+}
+
+TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* Director, const FKiteInputHintContext& Hints) const
+{
 	using namespace SchoolOnboardingPrivate;
 	TArray<FString> Lines;
 	if (!Director || !Director->IsRunning())
@@ -201,7 +206,7 @@ TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* 
 	const FName LessonId = Director->GetLessonId();
 	const bool bCard = Director->GetPhase() == ELessonPhase::Result
 		&& (Director->GetOutcome() == ELessonOutcome::Passed || Director->GetOutcome() == ELessonOutcome::Failed);
-	const FString Pause = LessonHUD::GlyphText(TEXT("IA_Pause"));
+	const FString Pause = KiteInputHints::Control(TEXT("IA_Pause"), Hints);
 
 	if (bCompletedThisSession && LessonId == LastLessonId && bCard && Director->GetOutcome() == ELessonOutcome::Passed)
 	{
@@ -209,7 +214,7 @@ TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* 
 		const FName NextId = Director->GetNextLessonId();
 		if (!NextId.IsNone())
 		{
-			Lines.Add(FString::Printf(TEXT("Continue the school: %s next lesson, %s"), *LessonHUD::GlyphText(TEXT("IA_Jump")), *LessonName(NextId)));
+			Lines.Add(FString::Printf(TEXT("Continue the school: %s next lesson, %s"), *KiteInputHints::Control(TEXT("IA_Jump"), Hints), *LessonName(NextId)));
 		}
 		const ULessonSubsystem* Lessons = Director->GetLessonSubsystem();
 		if (Lessons && Lessons->IsUnlocked(FirstJumpLessonId))
@@ -230,7 +235,7 @@ TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* 
 		Lines.Add(Number == 1
 			? FString(TEXT("Welcome to kite school: lesson 1 of the basics."))
 			: FString::Printf(TEXT("Kite school: lesson %d of the basics."), Number));
-		Lines.Add(FString::Printf(TEXT("Skip tutorial: %s, then SKIP TUTORIAL"), *Pause));
+		Lines.Add(FString::Printf(TEXT("Skip tutorial: %s"), *KiteInputHints::ThroughPauseMenu(TEXT("SKIP TUTORIAL"), Hints)));
 	}
 	return Lines;
 }

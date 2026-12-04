@@ -164,6 +164,7 @@ FLessonHUDInput FLessonHUDInput::FromDirector(const ALessonDirector& Director)
 		In.bSheetInStep = LessonTiming::IsSheetInStep(Step);
 	}
 	In.Glyph = Director.GetInputGlyph();
+	In.Hints = KiteInputHints::Get(Director.GetWorld());
 	In.Cue = Director.GetCue();
 	if (const FLessonObjective* Objective = Director.GetCurrentObjective())
 	{
@@ -265,19 +266,9 @@ bool FLessonHintTimer::Update(bool bHeldObjective, bool bInBand, float DeltaSeco
 	return OutOfBandSeconds > LessonHUD::HintAfterSeconds;
 }
 
-FString LessonHUD::GlyphText(FName InputAction)
+FString LessonHUD::GlyphText(FName InputAction, const FKiteInputHintContext& Hints)
 {
-	static const TMap<FName, FString> Glyphs = {
-		{ TEXT("IA_Steer"), TEXT("[Left/Right | R stick]") },
-		{ TEXT("IA_Sheet"), TEXT("[Up/Down | R stick]") },
-		{ TEXT("IA_Edge"), TEXT("[A/D | L stick]") },
-		{ TEXT("IA_WeightShift"), TEXT("[W/S | L stick]") },
-		{ TEXT("IA_Jump"), TEXT("[Space | A]") },
-		{ TEXT("IA_Reset"), TEXT("[R | B]") },
-		{ TEXT("IA_Pause"), TEXT("[Esc | Start]") },
-	};
-	const FString* Found = Glyphs.Find(InputAction);
-	return Found ? *Found : FString();
+	return KiteInputHints::Glyph(InputAction, Hints);
 }
 
 FString LessonHUD::FormatMetricValue(ELessonMetric Metric, ELessonChannel Channel, float Value)
@@ -423,8 +414,16 @@ FString LessonHUD::FormatDropBack(const FLessonHUDInput& In, float HoldFraction)
 	{
 		return FString();
 	}
+	const FString Reset = KiteInputHints::Control(TEXT("IA_Reset"), In.Hints);
+	if (Reset.IsEmpty())
+	{
+		// No reset button (touch): the pause menu restarts the lesson or opens the lesson menu.
+		return In.StepIndex > 0
+			? FString(TEXT("Too hard? Tap II, then RETRY LESSON to start over"))
+			: FString::Printf(TEXT("Too hard? Tap II, then LESSON MENU and try %s"), *Where);
+	}
 	// Held, not tapped: the same button resets the rider after a crash.
-	return FString::Printf(TEXT("Too hard? Hold %s to drop back to %s  %s"), *GlyphText(TEXT("IA_Reset")), *Where, *FillText(HoldFraction));
+	return FString::Printf(TEXT("Too hard? Hold %s to drop back to %s  %s"), *Reset, *Where, *FillText(HoldFraction));
 }
 
 FString LessonHUD::FormatNextStar(int32 Stars, bool bPassedHigherBar, const FText& HigherBarText, int32 AssistsOn)
@@ -451,15 +450,24 @@ FString LessonHUD::FormatStars(int32 Stars)
 	return FString::Printf(TEXT("STARS %d/%d"), FMath::Clamp(Stars, 0, FLessonProgressBook::MaxStars), FLessonProgressBook::MaxStars);
 }
 
-FString LessonHUD::FormatCardActions(bool bPassed, FName NextLessonId)
+FString LessonHUD::FormatCardActions(bool bPassed, FName NextLessonId, const FKiteInputHintContext& Hints)
 {
 	TArray<FString> Parts;
 	if (bPassed && !NextLessonId.IsNone())
 	{
-		Parts.Add(FString::Printf(TEXT("%s Next: %s"), *GlyphText(TEXT("IA_Jump")), *NextLessonId.ToString()));
+		Parts.Add(FString::Printf(TEXT("%s Next: %s"), *KiteInputHints::Control(TEXT("IA_Jump"), Hints), *NextLessonId.ToString()));
 	}
-	Parts.Add(FString::Printf(TEXT("%s Retry"), *GlyphText(TEXT("IA_Reset"))));
-	Parts.Add(FString::Printf(TEXT("%s Lesson menu"), *GlyphText(TEXT("IA_Pause"))));
+	const FString Reset = KiteInputHints::Control(TEXT("IA_Reset"), Hints);
+	if (!Reset.IsEmpty())
+	{
+		Parts.Add(FString::Printf(TEXT("%s Retry"), *Reset));
+		Parts.Add(FString::Printf(TEXT("%s Lesson menu"), *KiteInputHints::Control(TEXT("IA_Pause"), Hints)));
+	}
+	else
+	{
+		// No reset button (touch): the lesson menu is where the lesson is started again.
+		Parts.Add(FString::Printf(TEXT("%s Lesson menu (retry from there)"), *KiteInputHints::Control(TEXT("IA_Pause"), Hints)));
+	}
 	return FString::Join(Parts, TEXT("    "));
 }
 
@@ -548,7 +556,7 @@ FLessonHUDView LessonHUD::BuildView(const FLessonHUDInput& In, const FLessonHUDT
 			V.CardBest = TEXT("Best  --");
 		}
 		V.CardNextStar = V.bPassed ? FormatNextStar(In.Stars, In.bPassedHigherBar, In.HigherBarText, In.AssistsOn) : FString();
-		V.CardActions = FormatCardActions(V.bPassed, In.NextLessonId);
+		V.CardActions = FormatCardActions(V.bPassed, In.NextLessonId, In.Hints);
 		return V;
 	}
 
@@ -564,7 +572,7 @@ FLessonHUDView LessonHUD::BuildView(const FLessonHUDInput& In, const FLessonHUDT
 
 	// A step, or the moment after a missed attempt (the step goes on underneath).
 	V.Prompt = In.StepPrompt.ToString();
-	V.Glyph = GlyphText(In.Glyph);
+	V.Glyph = GlyphText(In.Glyph, In.Hints);
 	if (In.bHasObjective)
 	{
 		const ELessonChannel Channel = LessonEval::GetMetricSource(In.Objective.Metric) == ELessonMetricSource::Held
@@ -879,73 +887,162 @@ namespace LessonHUDStylePrivate
 	}
 }
 
-float FLessonHUDLayer::DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float Top) const
+namespace LessonHUDPrivate
+{
+	struct FPanelLine
+	{
+		FString Text;
+		FLinearColor Ink;
+		float Scale = 1.0f;
+		float W = 0.0f;
+		float H = 0.0f;
+	};
+
+	/** The panel's box and lines, measured: everything DrawPanel needs, and all ComputePanelBox returns. */
+	struct FPanelPlan
+	{
+		/** The whole card, its accent stripe included. */
+		FBox2D Box = FBox2D(ForceInit);
+		float Ui = 1.0f;
+		float Pad = 0.0f;
+		float Spacing = 0.0f;
+		float BarH = 0.0f;
+		/** Where the text column's card starts (right of the stripe) and its width. */
+		float BoxX = 0.0f;
+		float BoxW = 0.0f;
+		float InnerW = 0.0f;
+		FLinearColor Accent = FLinearColor::White;
+		TArray<FPanelLine> Lines;
+		int32 BarIndex = 0;
+		int32 DropBackIndex = INDEX_NONE;
+	};
+
+	/** The panel's design width and the narrowest it may get beside the touch buttons before it moves below them. */
+	constexpr float PanelDesignW = 760.0f;
+	constexpr float PanelMinDesignW = 380.0f;
+	/** The accent stripe sticks out left of the card by this much (design px). */
+	constexpr float PanelStripe = 8.0f;
+
+	/** Fills Plan.Lines for a text column Plan.InnerW wide; returns the card's height. */
+	float MeasurePanelLines(const FLessonHUDView& View, FPanelPlan& Plan, TFunctionRef<FVector2D(const FString&, float)> Measure)
+	{
+		Plan.Lines.Reset();
+		const float Ui = Plan.Ui;
+		auto Add = [&](const FString& Text, const FLinearColor& Ink, float Scale)
+		{
+			if (Text.IsEmpty())
+			{
+				return;
+			}
+			FPanelLine& L = Plan.Lines.AddDefaulted_GetRef();
+			L.Text = Text;
+			L.Ink = Ink;
+			L.Scale = Scale * Ui;
+			FVector2D Size = Measure(L.Text, L.Scale);
+			// Shrink a line that would overflow the box rather than spill out of it.
+			if (Size.X > Plan.InnerW && Size.X > 0.0)
+			{
+				L.Scale *= Plan.InnerW / static_cast<float>(Size.X);
+				Size = Measure(L.Text, L.Scale);
+			}
+			L.W = static_cast<float>(Size.X);
+			L.H = static_cast<float>(Size.Y);
+		};
+		const bool bFault = !View.Fault.IsEmpty();
+		Plan.Accent = bFault ? FLinearColor(1.0f, 0.35f, 0.35f) : (View.Glyph.IsEmpty() ? FLinearColor(1.0f, 0.85f, 0.2f) : FLinearColor(0.2f, 0.85f, 1.0f));
+		Add(View.Header, Plan.Accent, 0.95f);
+		if (View.bSlowMotion)
+		{
+			// The decision point's one prompt, large and gold while time is slowed.
+			Add(View.Prompt, FLinearColor(1.0f, 0.82f, 0.2f), 2.0f);
+		}
+		else
+		{
+			Add(View.Prompt, bFault ? FLinearColor(0.75f, 0.8f, 0.85f) : FLinearColor::White, 1.4f);
+		}
+		Add(View.Glyph, FLinearColor(1.0f, 0.85f, 0.2f), 1.05f);
+		Add(View.Fault, FLinearColor(1.0f, 0.45f, 0.35f), 1.3f);
+		Plan.BarIndex = Plan.Lines.Num();
+		Add(View.Progress, FLinearColor(0.8f, 0.9f, 1.0f), 0.95f);
+		Add(View.Hint, FLinearColor(1.0f, 0.7f, 0.25f), 1.1f);
+		Plan.DropBackIndex = View.DropBack.IsEmpty() ? INDEX_NONE : Plan.Lines.Num();
+		Add(View.DropBack, FLinearColor(0.55f, 0.9f, 1.0f), 1.05f);
+
+		float ContentH = 0.0f;
+		for (const FPanelLine& L : Plan.Lines)
+		{
+			ContentH += L.H + Plan.Spacing;
+		}
+		ContentH += Plan.BarH + Plan.Spacing;
+		return ContentH + 2.0f * Plan.Pad - Plan.Spacing;
+	}
+
+	/** Places and measures the panel; false when there is none. */
+	bool PlanPanel(const FLessonHUDView& View, const FKiteHUDLayout& Layout, float Top, TFunctionRef<FVector2D(const FString&, float)> Measure, FPanelPlan& Plan)
+	{
+		if (!View.bPanel)
+		{
+			return false;
+		}
+		Plan.Ui = UiScale(static_cast<float>(Layout.Screen.Y));
+		const float Ui = Plan.Ui;
+		Plan.Pad = 14.0f * Ui;
+		Plan.Spacing = 6.0f * Ui;
+		Plan.BarH = 7.0f * Ui;
+		const float Stripe = PanelStripe * Ui;
+		const float DesiredW = PanelDesignW * Ui + Stripe;
+
+		// Measured at the full width first; then placed in the free band between the HUD's gauge columns,
+		// clear of the touch buttons, and measured again at the width it got (lines only shrink, so the
+		// height can only drop and the box stays inside the span it was placed for).
+		Plan.InnerW = DesiredW - Stripe - 2.0f * Plan.Pad;
+		const float FullH = MeasurePanelLines(View, Plan, Measure);
+		Plan.Box = Layout.PlaceCentred(Top, DesiredW, FullH, PanelMinDesignW * Ui + Stripe);
+		Plan.BoxX = static_cast<float>(Plan.Box.Min.X) + Stripe;
+		Plan.BoxW = static_cast<float>(Plan.Box.Max.X) - Plan.BoxX;
+		Plan.InnerW = FMath::Max(Plan.BoxW - 2.0f * Plan.Pad, 1.0f);
+		const float H = MeasurePanelLines(View, Plan, Measure);
+		Plan.Box.Max.Y = Plan.Box.Min.Y + H;
+		return true;
+	}
+}
+
+FBox2D FLessonHUDLayer::ComputePanelBox(const FKiteHUDLayout& Layout, float Top, TFunctionRef<FVector2D(const FString&, float)> Measure) const
+{
+	LessonHUDPrivate::FPanelPlan Plan;
+	return LessonHUDPrivate::PlanPanel(View, Layout, Top, Measure, Plan) ? Plan.Box : FBox2D(ForceInit);
+}
+
+float FLessonHUDLayer::DrawPanel(AHUD& HUD, const FKiteHUDLayout& Layout, float Top) const
 {
 	using namespace LessonHUDPrivate;
-	if (!View.bPanel)
+	FPanelPlan Plan;
+	auto Measure = [&HUD](const FString& Text, float Scale)
+	{
+		float W = 0.0f;
+		float H = 0.0f;
+		HUD.GetTextSize(Text, W, H, nullptr, Scale);
+		return FVector2D(W, H);
+	};
+	if (!PlanPanel(View, Layout, Top, Measure, Plan))
 	{
 		return Top;
 	}
-	const float Ui = UiScale(ScreenH);
-	const float Pad = 14.0f * Ui;
-	// Centred, clear of the telemetry panel on the left and the wind flag on the right.
-	const float LeftLimit = 365.0f;
-	const float RightLimit = FMath::Max(ScreenW - 185.0f, LeftLimit + 200.0f);
-	const float BoxW = FMath::Min(760.0f * Ui, RightLimit - LeftLimit);
-	const float BoxX = FMath::Clamp(ScreenW * 0.5f - BoxW * 0.5f, LeftLimit, RightLimit - BoxW);
-	const float InnerW = BoxW - 2.0f * Pad;
-
-	struct FLine { FString Text; FLinearColor Ink; float Scale; float W = 0.0f; float H = 0.0f; bool bBar = false; };
-	TArray<FLine> Lines;
-	auto Add = [&](const FString& Text, const FLinearColor& Ink, float Scale)
-	{
-		if (Text.IsEmpty())
-		{
-			return;
-		}
-		FLine& L = Lines.AddDefaulted_GetRef();
-		L.Text = Text;
-		L.Ink = Ink;
-		L.Scale = Scale * Ui;
-		HUD.GetTextSize(L.Text, L.W, L.H, nullptr, L.Scale);
-		// Shrink a line that would overflow the box rather than spill out of it.
-		if (L.W > InnerW && L.W > 0.0f)
-		{
-			L.Scale *= InnerW / L.W;
-			HUD.GetTextSize(L.Text, L.W, L.H, nullptr, L.Scale);
-		}
-	};
-	const bool bFault = !View.Fault.IsEmpty();
-	const FLinearColor Accent = bFault ? FLinearColor(1.0f, 0.35f, 0.35f) : (View.Glyph.IsEmpty() ? FLinearColor(1.0f, 0.85f, 0.2f) : FLinearColor(0.2f, 0.85f, 1.0f));
-	Add(View.Header, Accent, 0.95f);
-	if (View.bSlowMotion)
-	{
-		// The decision point's one prompt, large and gold while time is slowed.
-		Add(View.Prompt, FLinearColor(1.0f, 0.82f, 0.2f), 2.0f);
-	}
-	else
-	{
-		Add(View.Prompt, bFault ? FLinearColor(0.75f, 0.8f, 0.85f) : FLinearColor::White, 1.4f);
-	}
-	Add(View.Glyph, FLinearColor(1.0f, 0.85f, 0.2f), 1.05f);
-	Add(View.Fault, FLinearColor(1.0f, 0.45f, 0.35f), 1.3f);
-	const int32 BarIndex = Lines.Num();
-	Add(View.Progress, FLinearColor(0.8f, 0.9f, 1.0f), 0.95f);
-	Add(View.Hint, FLinearColor(1.0f, 0.7f, 0.25f), 1.1f);
-	const int32 DropBackIndex = View.DropBack.IsEmpty() ? INDEX_NONE : Lines.Num();
-	Add(View.DropBack, FLinearColor(0.55f, 0.9f, 1.0f), 1.05f);
-
-	const float Spacing = 6.0f * Ui;
-	const float BarH = 7.0f * Ui;
-	float ContentH = 0.0f;
-	for (const FLine& L : Lines)
-	{
-		ContentH += L.H + Spacing;
-	}
-	ContentH += BarH + Spacing;
-	const float BoxH = ContentH + 2.0f * Pad - Spacing;
+	const float Ui = Plan.Ui;
+	const float Pad = Plan.Pad;
+	const float Spacing = Plan.Spacing;
+	const float BarH = Plan.BarH;
+	const float BoxX = Plan.BoxX;
+	const float BoxW = Plan.BoxW;
+	const float InnerW = Plan.InnerW;
+	const FLinearColor Accent = Plan.Accent;
+	const TArray<FPanelLine>& Lines = Plan.Lines;
+	const int32 BarIndex = Plan.BarIndex;
+	const int32 DropBackIndex = Plan.DropBackIndex;
+	Top = static_cast<float>(Plan.Box.Min.Y);
+	const float BoxH = static_cast<float>(Plan.Box.GetSize().Y);
 	// A glass card in the riding HUD's style (UI/KiteSurfHUDStyle.h), the lesson's accent down its side.
-	KiteHUDDraw::Panel(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(BoxX - 8.0f * Ui, Top), FVector2D(BoxX + BoxW, Top + BoxH)), Ui, KiteHUDPalette::GlassStrong, FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f));
+	KiteHUDDraw::Panel(LessonHUDStylePrivate::CanvasOf(HUD), Plan.Box, Ui, KiteHUDPalette::GlassStrong, FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f));
 
 	float Y = Top + Pad;
 	for (int32 I = 0; I < Lines.Num(); ++I)
@@ -956,7 +1053,7 @@ float FLessonHUDLayer::DrawPanel(AHUD& HUD, float ScreenW, float ScreenH, float 
 			LessonHUDStylePrivate::DrawProgress(HUD, BoxX + Pad, Y, InnerW, BarH, View.ProgressFraction);
 			Y += BarH + Spacing;
 		}
-		const FLine& L = Lines[I];
+		const FPanelLine& L = Lines[I];
 		if (I == DropBackIndex && View.DropBackFill > 0.0f)
 		{
 			// The hold fills the line from the left.

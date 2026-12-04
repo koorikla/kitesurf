@@ -820,7 +820,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	{
 		// Thumb-sized: the toggles and drop-downs padded to the touch target, the sliders given a
 		// thumb a finger can find.
-		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 		{
 			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
 		}

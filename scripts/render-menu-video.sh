@@ -3,6 +3,7 @@
 #
 #   Content/Movies/MenuLoop.webm   the main menu background, a seamless loop of cinematic shots
 #   Content/Movies/Intro.webm      the startup intro: a shot of the rider with the title coming in
+#   Content/Movies/*.mp4           1080p H.264 copies of both for iOS, which cannot decode VP9 in hardware
 #   Saved/MenuVideo/keyframe.png   one frame of the loop, which make_splash.sh uses for the stills
 #
 # The ride is scripted with console commands on a fixed 30 fps timestep (-benchmark -fps=30), so
@@ -228,8 +229,17 @@ ffmpeg -y -hide_banner -loglevel warning -framerate $FPS -i "$OUT_DIR/intro/fram
         fade=t=out:st=$(seconds $((INTRO_FRAMES - 18))):d=0.6:color=white,format=yuv420p[out]" \
     -map '[out]' "${VP9[@]}" "$MOVIES_DIR/Intro.webm"
 
+# iOS has no VP9 hardware decoder and decodes the 4K WebM at a few frames a second, so it plays a
+# 1080p H.264 copy instead (UKiteSurfMenuVideoSubsystem picks the file per platform).
+echo "=== Encoding the iOS copies ==="
+for name in MenuLoop Intro; do
+    ffmpeg -y -hide_banner -loglevel warning -i "$MOVIES_DIR/$name.webm" -vf scale=1920:1080:flags=lanczos \
+        -c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p -crf 20 -preset slow -movflags +faststart -an \
+        "$MOVIES_DIR/$name.mp4"
+done
+
 # A frame from the jump for the splash and the still menu background.
 cp "$OUT_DIR/intro/frame_$(printf %05d 100).png" "$OUT_DIR/keyframe.png"
 
-ls -la "$MOVIES_DIR"/MenuLoop.webm "$MOVIES_DIR"/Intro.webm
+ls -la "$MOVIES_DIR"/MenuLoop.webm "$MOVIES_DIR"/Intro.webm "$MOVIES_DIR"/MenuLoop.mp4 "$MOVIES_DIR"/Intro.mp4
 echo "Loop $(seconds $((LOOP_FRAMES - FADE_FRAMES)))s, intro ${INTRO_SECONDS}s"

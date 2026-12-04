@@ -14,6 +14,7 @@
 
 class UStaticMeshComponent;
 class USkeletalMeshComponent;
+class UPoseableMeshComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UWindComponent;
@@ -780,11 +781,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Rider")
 	ERiderCharacter GetRiderCharacter() const { return RiderCharacter; }
 
-	/** The jointed rider's torso (pelvis to head). */
-	UStaticMeshComponent* GetRiderStaticMesh() const { return RiderTorso.Get(); }
+	/** The rider: one skinned mesh (SK_Rider<Outfit>) whose bones UpdateRiderPose puts on the rig's pose. */
+	UPoseableMeshComponent* GetRiderBody() const { return RiderBody.Get(); }
 
-	/** The jointed rider's limb parts: thigh, shin, upper arm and forearm for the left side, then the same for the right. */
-	const TArray<TObjectPtr<UStaticMeshComponent>>& GetRiderLimbs() const { return RiderLimbs; }
+	/** Where a bone of the rider is drawn now (world), as UpdateRiderPose last set it. */
+	FTransform GetRiderBoneWorldTransform(ERiderBone Bone) const;
 
 	/** How the jointed rider is posed now: where the pelvis, knees, feet, elbows and hands are. */
 	const FRiderRigPose& GetRiderRigPose() const { return RiderPose; }
@@ -995,12 +996,22 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> BoardVisual;
 
-	/** The jointed riders (Santa, wetsuit): a torso and eight limb parts, posed every frame by RiderRig. */
+	/**
+	 * The rider: one skinned mesh per outfit, its bones put on the rig's pose every frame
+	 * (RiderRig::PartTransforms), so the body bends at every joint as one surface.
+	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	TObjectPtr<UStaticMeshComponent> RiderTorso;
+	TObjectPtr<UPoseableMeshComponent> RiderBody;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	TArray<TObjectPtr<UStaticMeshComponent>> RiderLimbs;
+	/**
+	 * Per bone, from its rig part frame to the bone (component space): the bone's bind transform
+	 * in the mesh times the inverse of the part's frame in the bind pose (RiderRig::BindPartTransforms).
+	 * Identity when the mesh was built as the rig expects; taken from the mesh in SetRiderCharacter.
+	 */
+	FTransform RiderPartToBone[RiderRig::BoneCount];
+
+	/** The rider's bones as last drawn (world). */
+	FTransform RiderBoneWorld[RiderRig::BoneCount];
 
 	FRiderRigPose RiderPose;
 
@@ -1242,6 +1253,9 @@ private:
 	bool bAboveYankTension = false;
 	void UpdateCamera(float DeltaTime);
 	void UpdateRiderPose(float DeltaTime);
+
+	/** Puts the rider's skin on RiderPose: the component on the rig's root, each bone on its part. */
+	void DrawRiderBody();
 
 	/**
 	 * The riding lean of the body: away from the pull, back in the water while floating, back over

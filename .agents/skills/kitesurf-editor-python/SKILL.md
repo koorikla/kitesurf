@@ -41,12 +41,16 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      stills use a frame of the film, so run that first, then this.
    - `scripts/editor/import_spot_assets.py` generates and imports the island, sandbar and shark
      meshes and their materials. Their sand shapes are mirrored in `KiteSurfSpot.cpp`.
-   - `scripts/editor/import_rider_parts.py` generates and imports the jointed riders' parts (torso,
-     thigh, shin, upper arm, forearm per rider) that the ride poses every frame. Their lengths are
-     mirrored in `RiderRig.h`. The one-piece rider meshes from `import_geometry.py` are only for
-     the gear screen's preview.
+   - `scripts/editor/import_rider_parts.py` generates (`rider_meshes.py`) and imports everything
+     rider: one skinned mesh per outfit (`SK_Rider<Outfit>` and its skeleton, written as glTF and
+     imported through Interchange under `/Game/Characters/Riders/`, in the folders it lays out) that
+     the ride poses every frame, the one-piece preview riders (the same skin posed), the palette
+     texture `T_RiderPalette` and the four rider materials. Their lengths and the bind pose are
+     mirrored in `RiderRig.h` (`BindPartTransforms`). Colour a part by its palette swatch in `rider_meshes.py` (a `paint` function per
+     loft), not with a new material. `python3 scripts/editor/rider_meshes.py` prints each outfit's
+     triangle count without the editor.
    - `scripts/editor/import_geometry.py` generates and imports the kite (`SM_Kite`, and the
-     five-strut `SM_KiteBoost`), board, bar and rider meshes (`generate_mesh_objs.py`) and one
+     five-strut `SM_KiteBoost`), board and bar meshes (`generate_mesh_objs.py`) and one
      canopy texture per kite model (`make_kite_texture.sh <out> loop|boost`, needs ImageMagick);
      run `scripts/editor/create_materials.py` after it to assign materials. The board's strap loops
      sit at `STRAP_HALF_SPACING_CM`, mirrored from `RiderRig::StrapHalfSpacingCm`, and its outline

@@ -118,12 +118,35 @@ struct FRiderRigPose
 	FQuat Hips = FQuat::Identity;
 	FRiderLimbPose Legs[2];
 	FRiderLimbPose Arms[2];
+	/**
+	 * Each foot's orientation, at its leg's End (the ankle): X towards the toes, Z up from the sole.
+	 * In its strap a foot is flat on the deck with the toes across the board towards the way the
+	 * body faces; out of it (FRiderFootInput::AnkleTarget, or a leg that cannot reach) it turns with
+	 * its shin, the toes towards the knee's pole. See RiderRig::FootInStrapWeight.
+	 */
+	FQuat Feet[2] = { FQuat::Identity, FQuat::Identity };
+};
+
+/**
+ * The skinned rider's bones (SK_Rider<Outfit>, made by scripts/editor/rider_meshes.py), parents
+ * before children. Each bone carries one frame of FRiderRigPose: see RiderRig::PartTransforms.
+ */
+enum class ERiderBone : uint8
+{
+	Root,       // under the pelvis on the body's own Up, BindPelvisHeightCm below it; no skin
+	Pelvis,     // FRiderRigPose::Hips at the pelvis
+	Spine,      // FRiderRigPose::Torso at the pelvis
+	ThighL, ShinL, FootL,
+	ThighR, ShinR, FootR,
+	UpperArmL, ForearmL,
+	UpperArmR, ForearmR,
+	Count
 };
 
 /**
  * Poses the jointed rider: the feet stay in the straps and the hands go to the bar, and the knees
  * and elbows bend to make that fit. The lengths and joint positions are those of the meshes built
- * by scripts/editor/generate_mesh_objs.py (RIDER_* and build_rider_torso): change them together.
+ * by scripts/editor/rider_meshes.py (the rig contract at its top): change them together.
  */
 namespace RiderRig
 {
@@ -147,6 +170,17 @@ namespace RiderRig
 	 */
 	constexpr float StrapHalfSpacingCm = 30.0f;
 	constexpr float AnkleHeightCm = 7.0f;
+
+	/**
+	 * How far an ankle is from its strap (cm) when its foot starts to turn from flat on the deck to
+	 * following its shin, and when it has turned all the way: a foot held in its strap stays flat,
+	 * one lifted out for a one-footer or a board-off goes with the leg.
+	 */
+	constexpr float FootReleaseStartCm = 3.0f;
+	constexpr float FootReleaseEndCm = 18.0f;
+
+	/** 1 for an ankle in its strap, falling to 0 as it moves FootReleaseStartCm to FootReleaseEndCm away. */
+	KITESURF_API float FootInStrapWeight(float AnkleFromStrapCm);
 
 	/**
 	 * Where a two-bone limb bends. The end is put at Target, or as near as the limb reaches; the
@@ -202,4 +236,31 @@ namespace RiderRig
 
 	/** Where to draw a limb part: at Start, with its bone (+X) along the line to End and its bend side (+Z) towards Pole. */
 	KITESURF_API FTransform SegmentTransform(const FVector& Start, const FVector& End, const FVector& Pole);
+
+	constexpr int32 BoneCount = static_cast<int32>(ERiderBone::Count);
+
+	/** The bone's name in the skinned rider's skeleton (rider_meshes.py BONES). */
+	KITESURF_API FName BoneName(ERiderBone Bone);
+
+	/** The bone's parent, or Count for the root. */
+	KITESURF_API ERiderBone BoneParent(ERiderBone Bone);
+
+	/**
+	 * Each bone's part frame in the pose (world): the hips and the torso at the pelvis, each limb
+	 * bone at its upper joint along SegmentTransform (the thigh from the hip with the knee's pole,
+	 * the shin from the knee, the upper arm from the shoulder, the forearm from the elbow), each
+	 * foot at its ankle turned by FRiderRigPose::Feet, and the root under the pelvis on the hips'
+	 * Up, BindPelvisHeightCm below it. The skin around each bone is built in that bone's frame.
+	 */
+	KITESURF_API void PartTransforms(const FRiderRigPose& Pose, FTransform (&OutParts)[BoneCount]);
+
+	/**
+	 * The bind pose the skin is built in (rider_meshes.py bind_frames, which must match): standing
+	 * with the legs straight down from the hips, the pelvis BindPelvisHeightCm above the root, and
+	 * the arms straight along BindArmDirection with the elbows' points towards BindElbowPole.
+	 */
+	constexpr float BindPelvisHeightCm = 94.0f;
+	const FVector BindArmDirection(0.5f, 0.25f, -0.83f);   // Y times the side: forwards, out and down
+	const FVector BindElbowPole(0.0f, 0.6f, -1.0f);        // Y times the side
+	KITESURF_API void BindPartTransforms(FTransform (&OutParts)[BoneCount]);
 }

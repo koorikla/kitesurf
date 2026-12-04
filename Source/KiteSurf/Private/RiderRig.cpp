@@ -28,6 +28,11 @@ FVector RiderRig::SolveTwoBone(const FVector& Root, const FVector& Target, const
 	return Root + Direction * Along + Bend * Out;
 }
 
+float RiderRig::FootInStrapWeight(float AnkleFromStrapCm)
+{
+	return 1.0f - FMath::SmoothStep(FootReleaseStartCm, FootReleaseEndCm, AnkleFromStrapCm);
+}
+
 FTransform RiderRig::SegmentTransform(const FVector& Start, const FVector& End, const FVector& Pole)
 {
 	const FVector Along = (End - Start).GetSafeNormal();
@@ -123,6 +128,10 @@ FRiderRigPose RiderRig::SolveBody(const FRiderRigInput& Input)
 		Pose.Pelvis = Input.PelvisAnchor.GetValue();
 	}
 
+	// In its strap a foot is flat on the deck, the toes across the board on the side the body faces.
+	const FVector BoardAcross = Input.Board.GetUnitAxis(EAxis::Y);
+	const FVector ToesInStrap = FVector::DotProduct(BoardAcross, Facing) >= 0.0f ? BoardAcross : -BoardAcross;
+	const FQuat FootInStrap = FRotationMatrix::MakeFromZX(BoardUp, ToesInStrap).ToQuat();
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const float SideSign = Side == 0 ? -1.0f : 1.0f;
@@ -131,6 +140,12 @@ FRiderRigPose RiderRig::SolveBody(const FRiderRigInput& Input)
 		// Knees forwards and a little apart.
 		Leg.Pole = Facing + Right * (0.35f * SideSign);
 		Leg.Joint = SolveTwoBone(Leg.Root, Ankles[Side], Leg.Pole, ThighLengthCm, ShinLengthCm, Leg.End);
+
+		// Out of its strap the foot goes with its shin, toes towards the knee's pole.
+		const FVector StrapAnkle = BoardCentre + BoardAlong * (StrapHalfSpacingCm * SideSign * RightStrapSign) + BoardUp * AnkleHeightCm;
+		const FVector ShinUp = (Leg.Joint - Leg.End).GetSafeNormal();
+		const FQuat FootWithShin = ShinUp.IsNearlyZero() ? FootInStrap : FRotationMatrix::MakeFromZX(ShinUp, Leg.Pole).ToQuat();
+		Pose.Feet[Side] = FQuat::Slerp(FootWithShin, FootInStrap, FootInStrapWeight(FVector::Dist(Leg.End, StrapAnkle))).GetNormalized();
 	}
 
 	// The twist over the hips (riding toeside): about the body's Up, so the legs are untouched and the
@@ -243,4 +258,80 @@ void RiderRig::SolveArmsPerHand(FRiderRigPose& Pose, const FRiderRigInput& Input
 	{
 		SolveArm(Pose, Side, HandTarget(Pose, Input, Side, Side == 0 ? BarLeft : BarRight), HandElbowPole(Pose, Input, Side));
 	}
+}
+
+FName RiderRig::BoneName(ERiderBone Bone)
+{
+	static const FName Names[BoneCount] =
+	{
+		TEXT("root"), TEXT("pelvis"), TEXT("spine"),
+		TEXT("thigh_l"), TEXT("shin_l"), TEXT("foot_l"),
+		TEXT("thigh_r"), TEXT("shin_r"), TEXT("foot_r"),
+		TEXT("upperarm_l"), TEXT("forearm_l"),
+		TEXT("upperarm_r"), TEXT("forearm_r"),
+	};
+	const int32 Index = static_cast<int32>(Bone);
+	return Index >= 0 && Index < BoneCount ? Names[Index] : NAME_None;
+}
+
+ERiderBone RiderRig::BoneParent(ERiderBone Bone)
+{
+	switch (Bone)
+	{
+	case ERiderBone::Pelvis: return ERiderBone::Root;
+	case ERiderBone::Spine: return ERiderBone::Pelvis;
+	case ERiderBone::ThighL: return ERiderBone::Pelvis;
+	case ERiderBone::ShinL: return ERiderBone::ThighL;
+	case ERiderBone::FootL: return ERiderBone::ShinL;
+	case ERiderBone::ThighR: return ERiderBone::Pelvis;
+	case ERiderBone::ShinR: return ERiderBone::ThighR;
+	case ERiderBone::FootR: return ERiderBone::ShinR;
+	case ERiderBone::UpperArmL: return ERiderBone::Spine;
+	case ERiderBone::ForearmL: return ERiderBone::UpperArmL;
+	case ERiderBone::UpperArmR: return ERiderBone::Spine;
+	case ERiderBone::ForearmR: return ERiderBone::UpperArmR;
+	default: return ERiderBone::Count;
+	}
+}
+
+void RiderRig::PartTransforms(const FRiderRigPose& Pose, FTransform (&OutParts)[BoneCount])
+{
+	auto Set = [&OutParts](ERiderBone Bone, const FTransform& Transform) { OutParts[static_cast<int32>(Bone)] = Transform; };
+	Set(ERiderBone::Root, FTransform(Pose.Hips, Pose.Pelvis - Pose.Hips.RotateVector(FVector(0.0f, 0.0f, BindPelvisHeightCm))));
+	Set(ERiderBone::Pelvis, FTransform(Pose.Hips, Pose.Pelvis));
+	Set(ERiderBone::Spine, FTransform(Pose.Torso, Pose.Pelvis));
+	const ERiderBone Legs[2][3] = { { ERiderBone::ThighL, ERiderBone::ShinL, ERiderBone::FootL }, { ERiderBone::ThighR, ERiderBone::ShinR, ERiderBone::FootR } };
+	const ERiderBone Arms[2][2] = { { ERiderBone::UpperArmL, ERiderBone::ForearmL }, { ERiderBone::UpperArmR, ERiderBone::ForearmR } };
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const FRiderLimbPose& Leg = Pose.Legs[Side];
+		const FRiderLimbPose& Arm = Pose.Arms[Side];
+		Set(Legs[Side][0], SegmentTransform(Leg.Root, Leg.Joint, Leg.Pole));
+		Set(Legs[Side][1], SegmentTransform(Leg.Joint, Leg.End, Leg.Pole));
+		Set(Legs[Side][2], FTransform(Pose.Feet[Side], Leg.End));
+		Set(Arms[Side][0], SegmentTransform(Arm.Root, Arm.Joint, Arm.Pole));
+		Set(Arms[Side][1], SegmentTransform(Arm.Joint, Arm.End, Arm.Pole));
+	}
+}
+
+void RiderRig::BindPartTransforms(FTransform (&OutParts)[BoneCount])
+{
+	FRiderRigPose Bind;
+	Bind.Pelvis = FVector(0.0f, 0.0f, BindPelvisHeightCm);
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const float SideSign = Side == 0 ? -1.0f : 1.0f;
+		FRiderLimbPose& Leg = Bind.Legs[Side];
+		Leg.Root = Bind.Pelvis + FVector(0.0f, HipHalfWidthCm * SideSign, 0.0f);
+		Leg.Joint = Leg.Root - FVector(0.0f, 0.0f, ThighLengthCm);
+		Leg.End = Leg.Joint - FVector(0.0f, 0.0f, ShinLengthCm);
+		Leg.Pole = FVector::ForwardVector;
+		FRiderLimbPose& Arm = Bind.Arms[Side];
+		const FVector Direction = FVector(BindArmDirection.X, BindArmDirection.Y * SideSign, BindArmDirection.Z).GetSafeNormal();
+		Arm.Root = Bind.Pelvis + FVector(ShoulderOffsetCm.X, ShoulderOffsetCm.Y * SideSign, ShoulderOffsetCm.Z);
+		Arm.Joint = Arm.Root + Direction * UpperArmLengthCm;
+		Arm.End = Arm.Joint + Direction * ForearmLengthCm;
+		Arm.Pole = FVector(BindElbowPole.X, BindElbowPole.Y * SideSign, BindElbowPole.Z);
+	}
+	PartTransforms(Bind, OutParts);
 }

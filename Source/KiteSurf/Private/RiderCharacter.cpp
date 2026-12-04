@@ -39,6 +39,19 @@ const TCHAR* RiderCharacter::GetStaticMeshPath(ERiderCharacter Character)
 	}
 }
 
+const TCHAR* RiderCharacter::GetSkeletalMeshPath(ERiderCharacter Character)
+{
+	switch (Character)
+	{
+	case ERiderCharacter::Wetsuit:
+		return TEXT("/Game/Characters/Riders/SK_RiderWetsuit/SkeletalMeshes/SK_RiderWetsuit.SK_RiderWetsuit");
+	case ERiderCharacter::Robot:
+		return TEXT("/Game/Characters/Riders/SK_RiderRobot/SkeletalMeshes/SK_RiderRobot.SK_RiderRobot");
+	default:
+		return TEXT("/Game/Characters/Riders/SK_RiderSanta/SkeletalMeshes/SK_RiderSanta.SK_RiderSanta");
+	}
+}
+
 ERiderCharacter RiderCharacter::Next(ERiderCharacter Character)
 {
 	return FromIndex((static_cast<int32>(Character) + 1) % static_cast<int32>(ERiderCharacter::Count));

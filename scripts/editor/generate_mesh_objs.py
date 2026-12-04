@@ -1,11 +1,11 @@
-"""Procedural geometry for the kite, the board, the control bar and the riders.
+"""Procedural geometry for the kite, the board, the control bar, the spot and the gear preview.
+The riders are in rider_meshes.py.
 
 Pure Python (no Unreal imports), so it runs under the editor's Python and under a plain
 interpreter. scripts/editor/import_geometry.py calls generate_all() and imports the results.
 
 Mesh frames, in centimetres:
   Kite:   X towards the leading edge, Y along the span, Z out along the lines (away from the rider).
-  Riders: X is the way the rider faces (towards the kite), Y to their right, Z up, origin between the feet.
 """
 import math
 import os
@@ -231,272 +231,6 @@ def build_kite(strut_positions=KITE_STRUT_POSITIONS, canopy_material='KiteCanopy
             strut_radii.append(5.5 - 3.0 * v)
         add_tube(mesh, 'KiteTube', white, strut_path, strut_radii, segments=8)
     return mesh
-
-
-# ----------------------------------------------------------------------------------------------
-# Riders: posed in a kitesurfing stance from simple rounded parts.
-# ----------------------------------------------------------------------------------------------
-
-SKIN = (0.93, 0.68, 0.55)
-RED = (0.78, 0.05, 0.06)
-WHITE = (0.96, 0.96, 0.96)
-BLACK = (0.03, 0.03, 0.03)
-WETSUIT = (0.05, 0.07, 0.10)
-ACCENT = (0.1, 0.75, 0.9)
-ROBOT_METAL = (0.6, 0.62, 0.65)
-ROBOT_DARK = (0.2, 0.2, 0.22)
-ROBOT_ACCENT = (0.0, 0.8, 1.0)
-
-
-def _limb(mesh, material, color, points, radii):
-    add_tube(mesh, material, color, points, radii, segments=24)
-
-
-def build_rider(variant):
-    """The rider as one piece in a riding pose, used where it only has to be looked at (the gear
-    screen's preview). In the ride itself the jointed parts below are posed every frame.
-
-    variant: 'santa', 'wetsuit', or 'robot'."""
-    santa = variant == 'santa'
-    robot = variant == 'robot'
-    mesh = Mesh()
-    if santa:
-        body_material, body_color = 'RiderSkin', SKIN
-    elif robot:
-        body_material, body_color = 'RiderRobotMetal', ROBOT_METAL
-    else:
-        body_material, body_color = 'RiderWetsuit', WETSUIT
-    belly = 1.0 if santa else 0.72
-
-    for side in (-1.0, 1.0):
-        # Legs: feet wide apart across the board, knees bent, hips set back.
-        foot = (4.0, side * 30.0, 5.0)
-        knee = (12.0, side * 29.0, 46.0)
-        hip = (-10.0, side * 13.0, 82.0)
-        add_ellipsoid(mesh, 'RiderSkin', SKIN, (foot[0] + 6.0, foot[1], 4.0), (13.0, 6.0, 4.5))
-        _limb(mesh, body_material, body_color, [foot, knee], [5.5, 7.5])
-        _limb(mesh, body_material, body_color, [knee, hip], [7.5, 10.5 * (0.9 + 0.1 * belly)])
-        add_ellipsoid(mesh, body_material, body_color, knee, (7.8, 7.8, 7.8), rings=6, segments=24)
-
-        # Arms: reaching forward to the bar.
-        shoulder = (-6.0, side * 23.0, 134.0)
-        elbow = (16.0, side * 27.0, 120.0)
-        hand = (37.0, side * 24.0, 104.0)
-        _limb(mesh, body_material, body_color, [shoulder, elbow], [6.5, 5.5])
-        _limb(mesh, body_material, body_color, [elbow, hand], [5.5, 4.5])
-        add_ellipsoid(mesh, body_material, body_color, shoulder, (7.5, 7.5, 7.5), rings=6, segments=24)
-        add_ellipsoid(mesh, 'RiderSkin', SKIN, hand, (5.5, 5.0, 5.0), rings=6, segments=24)
-
-        if santa:
-            # White trim on the hem of each trouser leg.
-            hem = (knee[0] + (hip[0] - knee[0]) * 0.45, knee[1] + (hip[1] - knee[1]) * 0.45, knee[2] + (hip[2] - knee[2]) * 0.45)
-            add_ellipsoid(mesh, 'RiderWhite', WHITE, hem, (10.5, 10.5, 3.2), rings=6, segments=12)
-            upper = (knee[0] + (hip[0] - knee[0]) * 0.72, knee[1] + (hip[1] - knee[1]) * 0.72, knee[2] + (hip[2] - knee[2]) * 0.72)
-            add_ellipsoid(mesh, 'RiderRed', RED, upper, (11.5, 11.5, 9.0), rings=6, segments=12)
-
-    # Trunk
-    if santa:
-        add_ellipsoid(mesh, 'RiderRed', RED, (-9.0, 0.0, 86.0), (19.0, 24.0, 14.0))        # swim trunks
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, (-8.0, 0.0, 96.0), (20.5, 25.0, 3.5))     # waistband trim
-        add_ellipsoid(mesh, 'RiderBlack', BLACK, (-7.0, 0.0, 91.0), (20.2, 25.2, 2.2))     # belt
-        add_ellipsoid(mesh, 'RiderSkin', SKIN, (-2.0, 0.0, 109.0), (24.0, 25.0, 21.0))     # belly
-    elif robot:
-        add_ellipsoid(mesh, 'RiderRobotDark', ROBOT_DARK, (-9.0, 0.0, 87.0), (15.0, 19.0, 14.0), rings=12, segments=16)
-        add_ellipsoid(mesh, 'RiderRobotMetal', ROBOT_METAL, (-6.0, 0.0, 107.0), (14.0, 18.0, 19.0), rings=12, segments=16)
-        add_ellipsoid(mesh, 'RiderRobotAccent', ROBOT_ACCENT, (-6.0, 0.0, 99.0), (15.6, 19.6, 4.0), rings=8, segments=16)   # harness
-        add_ellipsoid(mesh, 'RiderRobotDark', ROBOT_DARK, (-6.0, 0.0, 129.0), (16.0, 22.0, 15.0), rings=12, segments=16)  # chest
-    else:
-        add_ellipsoid(mesh, body_material, body_color, (-9.0, 0.0, 87.0), (16.0, 20.0, 14.0))
-        add_ellipsoid(mesh, body_material, body_color, (-6.0, 0.0, 107.0), (15.0, 19.0, 19.0))
-        add_ellipsoid(mesh, 'RiderAccent', ACCENT, (-6.0, 0.0, 99.0), (15.6, 19.6, 3.0))   # harness
-        add_ellipsoid(mesh, body_material, body_color, (-6.0, 0.0, 129.0), (17.0, 23.0, 15.0))  # chest
-    if not robot:
-        add_ellipsoid(mesh, body_material, body_color, (-6.0, 0.0, 129.0), (17.0, 23.0, 15.0))  # chest
-
-    _limb(mesh, 'RiderRobotDark' if robot else 'RiderSkin', ROBOT_DARK if robot else SKIN, [(-5.0, 0.0, 138.0), (-3.0, 0.0, 148.0)], [6.0, 5.5])     # neck
-
-    # Spine
-    spine_path = [(-16.0, 0.0, 87.0), (-14.0, 0.0, 107.0), (-14.0, 0.0, 129.0), (-8.0, 0.0, 138.0)]
-    add_tube(mesh, 'RiderRobotDark' if robot else body_material, ROBOT_DARK if robot else body_color, spine_path, [3.5, 4.5, 4.5, 2.5], segments=16)
-
-    # Pecs and abs
-    for side in (-1.0, 1.0):
-        add_ellipsoid(mesh, body_material, body_color, (4.0, side * 7.0, 125.0), (7.0, 10.0, 11.0), rings=12, segments=20)
-        add_ellipsoid(mesh, body_material, body_color, (3.0, side * 5.0, 107.0), (7.0, 8.0, 10.0), rings=12, segments=20)
-
-    # Shoulder deltoids and joints
-    for side in (-1.0, 1.0):
-        shoulder = (-6.0, side * 23.0, 134.0)
-        knee = (12.0, side * 29.0, 46.0)
-        elbow = (16.0, side * 27.0, 120.0)
-        add_ellipsoid(mesh, body_material, body_color, (shoulder[0] + 1.0, shoulder[1] + side * 2.0, shoulder[2] - 2.0), (5.5, 6.5, 7.5), rings=12, segments=20)
-
-
-    # Head
-    head = (-2.0, 0.0, 156.0)
-    add_ellipsoid(mesh, 'RiderSkin', SKIN, head, (11.5, 10.5, 12.5), rings=10, segments=14)
-    add_ellipsoid(mesh, 'RiderSkin', SKIN, (9.5, 0.0, 156.0), (3.0, 2.6, 2.6), rings=6, segments=8)   # nose
-    for side in (-1.0, 1.0):
-        add_ellipsoid(mesh, 'RiderBlack', BLACK, (8.0, side * 4.2, 160.0), (1.6, 1.6, 1.8), rings=6, segments=8)  # eyes
-
-    if santa:
-        # Beard, moustache, and a hat with a trim band and a pom-pom on its drooping tip.
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, (5.0, 0.0, 147.5), (9.5, 11.0, 10.5))
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, (2.0, 0.0, 140.0), (8.0, 8.5, 9.0))
-        for side in (-1.0, 1.0):
-            add_ellipsoid(mesh, 'RiderWhite', WHITE, (9.5, side * 4.0, 152.5), (2.6, 4.2, 1.8), rings=6, segments=8)
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, (-2.0, 0.0, 164.5), (13.5, 12.5, 4.0))
-        _limb(mesh, 'RiderRed', RED,
-              [(-2.0, 0.0, 165.0), (-6.0, 2.0, 176.0), (-14.0, 6.0, 184.0), (-24.0, 10.0, 184.0), (-30.0, 12.0, 176.0)],
-              [11.5, 9.0, 6.0, 3.5, 2.0])
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, (-31.0, 12.5, 172.5), (4.5, 4.5, 4.5), rings=6, segments=8)
-    else:
-        add_ellipsoid(mesh, 'RiderBlack', BLACK, (-4.0, 0.0, 160.0), (11.8, 10.9, 10.5), rings=8, segments=14)  # hair
-    return mesh
-
-
-# ----------------------------------------------------------------------------------------------
-# Jointed rider: the same figure as build_rider(), cut into parts that the game poses every frame
-# (RiderRig.cpp). The torso's origin is the pelvis, facing +X with +Z up. Each limb part's origin
-# is its upper joint, with the bone running along +X and +Z the way the joint bends (knee
-# forwards, elbow down). RiderRig.cpp has the same lengths and joint positions: change them together.
-# ----------------------------------------------------------------------------------------------
-
-RIDER_THIGH_LENGTH = 45.0
-RIDER_SHIN_LENGTH = 42.0
-RIDER_UPPER_ARM_LENGTH = 26.5
-RIDER_FOREARM_LENGTH = 27.0
-RIDER_PELVIS = (-10.0, 0.0, 82.0)   # where the pelvis is in build_rider()'s coordinates
-
-
-def build_rider_torso(variant):
-    """Pelvis, trunk, chest, neck and head: everything that is not a limb. variant: 'santa', 'wetsuit', or 'robot'."""
-    santa = variant == 'santa'
-    robot = variant == 'robot'
-    mesh = Mesh()
-    if santa:
-        body_material, body_color = 'RiderSkin', SKIN
-    elif robot:
-        body_material, body_color = 'RiderRobotMetal', ROBOT_METAL
-    else:
-        body_material, body_color = 'RiderWetsuit', WETSUIT
-    ox, oy, oz = RIDER_PELVIS
-
-    def at(point):
-        return (point[0] - ox, point[1] - oy, point[2] - oz)
-
-    if santa:
-        add_ellipsoid(mesh, 'RiderRed', RED, at((-9.0, 0.0, 86.0)), (19.0, 24.0, 14.0))        # swim trunks
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, at((-8.0, 0.0, 96.0)), (20.5, 25.0, 3.5))     # waistband trim
-        add_ellipsoid(mesh, 'RiderBlack', BLACK, at((-7.0, 0.0, 91.0)), (20.2, 25.2, 2.2))     # belt
-        add_ellipsoid(mesh, 'RiderSkin', SKIN, at((-2.0, 0.0, 109.0)), (24.0, 25.0, 21.0))     # belly
-    elif robot:
-        add_ellipsoid(mesh, 'RiderRobotDark', ROBOT_DARK, at((-9.0, 0.0, 87.0)), (15.0, 19.0, 14.0), rings=12, segments=16)
-        add_ellipsoid(mesh, 'RiderRobotMetal', ROBOT_METAL, at((-6.0, 0.0, 107.0)), (14.0, 18.0, 19.0), rings=12, segments=16)
-        add_ellipsoid(mesh, 'RiderRobotAccent', ROBOT_ACCENT, at((-6.0, 0.0, 99.0)), (15.6, 19.6, 4.0), rings=8, segments=16)   # harness
-        add_ellipsoid(mesh, 'RiderRobotDark', ROBOT_DARK, at((-6.0, 0.0, 129.0)), (16.0, 22.0, 15.0), rings=12, segments=16)  # chest
-    else:
-        add_ellipsoid(mesh, body_material, body_color, at((-9.0, 0.0, 87.0)), (16.0, 20.0, 14.0))
-        add_ellipsoid(mesh, body_material, body_color, at((-6.0, 0.0, 107.0)), (15.0, 19.0, 19.0))
-        add_ellipsoid(mesh, 'RiderAccent', ACCENT, at((-6.0, 0.0, 99.0)), (15.6, 19.6, 3.0))   # harness
-    
-    if not robot:
-        add_ellipsoid(mesh, body_material, body_color, at((-6.0, 0.0, 129.0)), (17.0, 23.0, 15.0))  # chest
-
-    _limb(mesh, 'RiderRobotDark' if robot else 'RiderSkin', ROBOT_DARK if robot else SKIN, [at((-5.0, 0.0, 138.0)), at((-3.0, 0.0, 148.0))], [6.0, 5.5])  # neck
-
-    # Spine
-    spine_path = [at((-16.0, 0.0, 87.0)), at((-14.0, 0.0, 107.0)), at((-14.0, 0.0, 129.0)), at((-8.0, 0.0, 138.0))]
-    add_tube(mesh, 'RiderRobotDark' if robot else body_material, ROBOT_DARK if robot else body_color, spine_path, [3.5, 4.5, 4.5, 2.5], segments=16)
-
-    # Pecs and abs
-    for side in (-1.0, 1.0):
-        add_ellipsoid(mesh, body_material, body_color, at((4.0, side * 7.0, 125.0)), (7.0, 10.0, 11.0), rings=12, segments=20)
-        add_ellipsoid(mesh, body_material, body_color, at((3.0, side * 5.0, 107.0)), (7.0, 8.0, 10.0), rings=12, segments=20)
-
-
-    if robot:
-        add_ellipsoid(mesh, 'RiderRobotMetal', ROBOT_METAL, at((-2.0, 0.0, 156.0)), (11.0, 10.0, 12.0), rings=12, segments=16)  # head
-        add_ellipsoid(mesh, 'RiderRobotAccent', ROBOT_ACCENT, at((9.5, 0.0, 156.0)), (3.5, 3.0, 3.0), rings=16, segments=24)       # robot nose/visor
-    else:
-        add_ellipsoid(mesh, 'RiderSkin', SKIN, at((-2.0, 0.0, 156.0)), (11.5, 10.5, 12.5), rings=10, segments=14)  # head
-        add_ellipsoid(mesh, 'RiderSkin', SKIN, at((9.5, 0.0, 156.0)), (3.0, 2.6, 2.6), rings=6, segments=8)       # nose
-        for side in (-1.0, 1.0):
-            add_ellipsoid(mesh, 'RiderBlack', BLACK, at((8.0, side * 4.2, 160.0)), (1.6, 1.6, 1.8), rings=6, segments=8)
-
-    if santa:
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, at((5.0, 0.0, 147.5)), (9.5, 11.0, 10.5))
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, at((2.0, 0.0, 140.0)), (8.0, 8.5, 9.0))
-        for side in (-1.0, 1.0):
-            add_ellipsoid(mesh, 'RiderWhite', WHITE, at((9.5, side * 4.0, 152.5)), (2.6, 4.2, 1.8), rings=6, segments=8)
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, at((-2.0, 0.0, 164.5)), (13.5, 12.5, 4.0))
-        _limb(mesh, 'RiderRed', RED,
-              [at((-2.0, 0.0, 165.0)), at((-6.0, 2.0, 176.0)), at((-14.0, 6.0, 184.0)), at((-24.0, 10.0, 184.0)), at((-30.0, 12.0, 176.0))],
-              [11.5, 9.0, 6.0, 3.5, 2.0])
-        add_ellipsoid(mesh, 'RiderWhite', WHITE, at((-31.0, 12.5, 172.5)), (4.5, 4.5, 4.5), rings=6, segments=8)
-    elif not robot:
-        add_ellipsoid(mesh, 'RiderBlack', BLACK, at((-4.0, 0.0, 160.0)), (11.8, 10.9, 10.5), rings=8, segments=14)  # hair
-    return mesh
-
-
-def build_rider_limb(variant, part):
-    """part: 'thigh', 'shin', 'upper_arm' or 'forearm'. Bone along +X from the origin."""
-    santa = variant == 'santa'
-    robot = variant == 'robot'
-    mesh = Mesh()
-    if santa:
-        body_material, body_color = 'RiderSkin', SKIN
-    elif robot:
-        body_material, body_color = 'RiderRobotMetal', ROBOT_METAL
-    else:
-        body_material, body_color = 'RiderWetsuit', WETSUIT
-    if part == 'thigh':
-        length = RIDER_THIGH_LENGTH
-        _limb(mesh, body_material, body_color, [(0.0, 0.0, 0.0), (length, 0.0, 0.0)], [10.5, 7.5])
-        add_ellipsoid(mesh, 'RiderRobotDark' if robot else body_material, ROBOT_DARK if robot else body_color, (length, 0.0, 0.0), (8.5, 8.5, 8.5), rings=16, segments=24)  # knee
-        add_ellipsoid(mesh, body_material, body_color, (length * 0.45, 0.0, 3.5), (length * 0.4, 7.0, 8.0), rings=16, segments=24)  # quad muscle
-        add_ellipsoid(mesh, body_material, body_color, (length * 0.5, 0.0, -3.0), (length * 0.35, 6.0, 7.0), rings=16, segments=24)  # hamstring
-        if santa:
-            add_ellipsoid(mesh, 'RiderRed', RED, (0.28 * length, 0.0, 0.0), (9.0, 11.5, 11.5), rings=6, segments=12)   # trouser leg
-            add_ellipsoid(mesh, 'RiderWhite', WHITE, (0.55 * length, 0.0, 0.0), (3.2, 10.5, 10.5), rings=6, segments=12)  # hem
-    elif part == 'shin':
-        length = RIDER_SHIN_LENGTH
-        _limb(mesh, body_material, body_color, [(0.0, 0.0, 0.0), (length, 0.0, 0.0)], [7.5, 5.5])
-        add_ellipsoid(mesh, body_material, body_color, (length * 0.3, 0.0, -2.5), (length * 0.25, 5.5, 6.5), rings=16, segments=24)  # calf muscle
-        # The foot, pointing the way the knee bends.
-        add_ellipsoid(mesh, 'RiderRobotDark' if robot else 'RiderSkin', ROBOT_DARK if robot else SKIN, (length + 1.0, 0.0, 6.0), (5.5, 7.0, 14.0), rings=16, segments=24)
-    elif part == 'upper_arm':
-        length = RIDER_UPPER_ARM_LENGTH
-        add_ellipsoid(mesh, 'RiderRobotDark' if robot else body_material, ROBOT_DARK if robot else body_color, (0.0, 0.0, 0.0), (8.5, 8.5, 8.5), rings=16, segments=24)  # shoulder
-        _limb(mesh, body_material, body_color, [(0.0, 0.0, 0.0), (length, 0.0, 0.0)], [6.5, 5.5])
-        add_ellipsoid(mesh, body_material, body_color, (length * 0.45, 0.0, 1.5), (length * 0.35, 5.0, 6.0), rings=16, segments=24)  # bicep
-        add_ellipsoid(mesh, body_material, body_color, (length * 0.5, 0.0, -1.5), (length * 0.35, 4.5, 5.5), rings=16, segments=24)  # tricep
-    elif part == 'forearm':
-        length = RIDER_FOREARM_LENGTH
-        add_ellipsoid(mesh, 'RiderRobotDark' if robot else body_material, ROBOT_DARK if robot else body_color, (0.0, 0.0, 0.0), (7.0, 7.0, 7.0), rings=16, segments=24)  # elbow
-        _limb(mesh, body_material, body_color, [(0.0, 0.0, 0.0), (length, 0.0, 0.0)], [5.5, 4.5])
-        add_ellipsoid(mesh, body_material, body_color, (length * 0.3, 0.0, 1.0), (length * 0.25, 4.5, 5.0), rings=16, segments=24)  # forearm muscle
-        add_ellipsoid(mesh, 'RiderRobotDark' if robot else 'RiderSkin', ROBOT_DARK if robot else SKIN, (length, 0.0, 0.0), (6.0, 5.5, 5.5), rings=16, segments=24)       # hand
-    else:
-        raise ValueError(part)
-    return mesh
-
-
-RIDER_PARTS = (('Torso', None), ('Thigh', 'thigh'), ('Shin', 'shin'), ('UpperArm', 'upper_arm'), ('Forearm', 'forearm'))
-
-
-def generate_rider_parts(output_dir):
-    """Writes the jointed riders' OBJs and returns {asset name: path}."""
-    os.makedirs(output_dir, exist_ok=True)
-    paths = {}
-    for variant, label in (('santa', 'Santa'), ('wetsuit', 'Wetsuit'), ('robot', 'Robot')):
-        for part_label, part in RIDER_PARTS:
-            name = f'SM_Rider{label}_{part_label}'
-            path = os.path.join(output_dir, f'rider_{variant}_{part_label.lower()}.obj')
-            mesh = build_rider_torso(variant) if part is None else build_rider_limb(variant, part)
-            mesh.write(path)
-            paths[name] = path
-    return paths
 
 
 # The foot straps, either side of the middle of the board along its length (cm). This is the rig's
@@ -919,9 +653,6 @@ def generate_all(output_dir):
         'SM_KiteFreestyle': os.path.join(output_dir, 'kite_freestyle.obj'),
         'SM_KiteBoard': os.path.join(output_dir, 'board.obj'),
         'SM_ControlBar': os.path.join(output_dir, 'control_bar.obj'),
-        'SM_RiderSanta': os.path.join(output_dir, 'rider_santa.obj'),
-        'SM_RiderWetsuit': os.path.join(output_dir, 'rider_wetsuit.obj'),
-        'SM_RiderRobot': os.path.join(output_dir, 'rider_robot.obj'),
     }
     build_kite().write(paths['SM_Kite'])
     build_kite(KITE_BOOST_STRUT_POSITIONS, 'KiteCanopyBoost').write(paths['SM_KiteBoost'])
@@ -929,14 +660,11 @@ def generate_all(output_dir):
     build_kite(KITE_STRUT_POSITIONS, 'KiteCanopyFreestyle').write(paths['SM_KiteFreestyle'])
     generate_board_obj(paths['SM_KiteBoard'])
     generate_bar_obj(paths['SM_ControlBar'])
-    build_rider('santa').write(paths['SM_RiderSanta'])
-    build_rider('wetsuit').write(paths['SM_RiderWetsuit'])
-    build_rider('robot').write(paths['SM_RiderRobot'])
     return paths
 
 
 if __name__ == '__main__':
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Saved', 'Geometry')
-    for name, path in {**generate_all(out), **generate_spot(out), **generate_preview(out), **generate_rider_parts(out)}.items():
+    for name, path in {**generate_all(out), **generate_spot(out), **generate_preview(out)}.items():
         print(f'{name}: {path}')

@@ -119,7 +119,9 @@ public:
 		Owner = InOwner;
 		const FLinearColor Outline(1.0f, 1.0f, 1.0f, 0.75f);
 		IdleBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.35f), Outline, 2.0f);
-		HeldBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 0.78f, 0.15f, 0.6f), FLinearColor(1.0f, 0.9f, 0.45f, 1.0f), 3.0f);
+		// Held: the HUD's glass with an accent glow, so a held JUMP reads as pressed without a
+		// saturated block of colour over the water.
+		HeldBrush = FSlateRoundedBoxBrush(KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.22f), KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), 3.0f);
 		RingBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.2f), FLinearColor(1.0f, 1.0f, 1.0f, 0.5f), 2.0f);
 		KnobBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), FLinearColor(1.0f, 1.0f, 1.0f, 0.9f), 2.0f);
 		HintBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.12f), FLinearColor(1.0f, 1.0f, 1.0f, 0.25f), 1.5f);

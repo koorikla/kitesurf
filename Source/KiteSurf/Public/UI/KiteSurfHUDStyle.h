@@ -1,0 +1,213 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Layout/Margin.h"
+
+class UCanvas;
+
+/**
+ * The riding HUD's look (AKiteSurfHUD, the lesson layer): one palette, one type scale, one layout that
+ * scales with the screen and keeps inside the safe area, eased motion, and the Canvas shapes the gauges
+ * are drawn with. Everything here is procedural: no textures, fonts or materials to generate.
+ */
+namespace KiteHUDPalette
+{
+	/** Primary text and glyphs. */
+	inline const FLinearColor Ink(0.96f, 0.98f, 1.0f, 1.0f);
+	/** Secondary text: captions, units, details. */
+	inline const FLinearColor InkDim(0.72f, 0.80f, 0.88f, 1.0f);
+	/** The glass behind a gauge or card: dark, mostly see-through. */
+	inline const FLinearColor Glass(0.01f, 0.04f, 0.08f, 0.38f);
+	/** Glass for a card that holds several lines of text (results, lesson panel). */
+	inline const FLinearColor GlassStrong(0.01f, 0.035f, 0.07f, 0.66f);
+	/** An empty gauge track. */
+	inline const FLinearColor Track(1.0f, 1.0f, 1.0f, 0.16f);
+	/** The rider's own input: the bar, the steer. */
+	inline const FLinearColor Accent(0.25f, 0.85f, 1.0f, 1.0f);
+	/** The kite: its marker, its loop. */
+	inline const FLinearColor Kite(1.0f, 0.58f, 0.16f, 1.0f);
+	/** Records: a new best, the session clock. */
+	inline const FLinearColor Gold(1.0f, 0.84f, 0.30f, 1.0f);
+	inline const FLinearColor Good(0.40f, 0.95f, 0.55f, 1.0f);
+	inline const FLinearColor Warn(1.0f, 0.64f, 0.20f, 1.0f);
+	inline const FLinearColor Danger(1.0f, 0.36f, 0.36f, 1.0f);
+	/** The red of the bar's left half, as on a real bar. */
+	inline const FLinearColor BarLeft(0.95f, 0.25f, 0.25f, 1.0f);
+
+	/** A colour with its alpha multiplied by Alpha. */
+	inline FLinearColor Fade(const FLinearColor& Color, float Alpha) { return FLinearColor(Color.R, Color.G, Color.B, Color.A * FMath::Clamp(Alpha, 0.0f, 1.0f)); }
+
+	/** The power gauge's colour for a tension fraction 0..1: green, gold at the rider's weight, orange, red at the top. */
+	KITESURF_API FLinearColor PowerColor(float Fraction);
+}
+
+/** Type sizes in design pixels (multiply by FKiteHUDLayout::Scale). */
+namespace KiteHUDType
+{
+	constexpr float Caption = 15.0f;
+	constexpr float Body = 20.0f;
+	constexpr float Title = 26.0f;
+	constexpr float Gauge = 30.0f;
+	constexpr float Big = 54.0f;
+	constexpr float Hero = 76.0f;
+}
+
+enum class EKiteHUDFont : uint8
+{
+	Regular,
+	Bold
+};
+
+enum class EKiteHUDAlign : uint8
+{
+	Left,
+	Centre,
+	Right
+};
+
+/**
+ * Where everything goes on a screen. Positions are Canvas pixels. Design sizes are for a 1080-pixel-tall
+ * 16:9 screen and multiplied by Scale. Placement is anchored to the corners of the safe rectangle, never
+ * to absolute pixels.
+ *
+ * Desktop: speed top left, wind dial top right, wind window bottom left, power and bar bottom right.
+ * Touch (iPhone, iPad, or kitesurf.HUD.TouchLayout 1): the bottom corners are left free for touch
+ * controls; the wind window and the power gauge stack in the side columns above them, shrinking if they
+ * would not fit, and everything is drawn larger for a small screen held at arm's length.
+ */
+struct KITESURF_API FKiteHUDLayout
+{
+	FVector2D Screen = FVector2D::ZeroVector;
+	/** Inside the platform's safe zone (notch, rounded corners) and the HUD's own edge margins. */
+	FBox2D Safe = FBox2D(ForceInit);
+	/** Design pixels to Canvas pixels. */
+	float Scale = 1.0f;
+	bool bTouch = false;
+	/** The bottom corners kept free for touch controls; empty boxes on desktop. */
+	FBox2D TouchLeft = FBox2D(ForceInit);
+	FBox2D TouchRight = FBox2D(ForceInit);
+
+	/** The speed readout, top left. */
+	FBox2D SpeedBox = FBox2D(ForceInit);
+	/** Where the kite school's speed band goes. */
+	FVector2D SpeedBandOrigin = FVector2D::ZeroVector;
+	float SpeedBandWidth = 0.0f;
+
+	/** The wind dial, top right. */
+	FVector2D CompassCentre = FVector2D::ZeroVector;
+	float CompassRadius = 0.0f;
+	FBox2D CompassBox = FBox2D(ForceInit);
+
+	/** The wind window: the centre of the semicircle's base (the rider), its radius, and its bounds with the caption. */
+	FVector2D WindowCentre = FVector2D::ZeroVector;
+	float WindowRadius = 0.0f;
+	FBox2D WindowBox = FBox2D(ForceInit);
+
+	/** The power ring with the bar inside it. */
+	FVector2D PowerCentre = FVector2D::ZeroVector;
+	float PowerRadius = 0.0f;
+	FBox2D PowerBox = FBox2D(ForceInit);
+
+	/** The horizontal band between the two columns, for cards centred on the screen. */
+	float CentreLeft = 0.0f;
+	float CentreRight = 0.0f;
+	/** The top of the centre stack (jump readout, trick card). */
+	float TopY = 0.0f;
+	/** The bottom of the bottom-centre stack (notices, the landing card, kite alerts), growing upwards. */
+	float AlertBottomY = 0.0f;
+
+	/** A design size in Canvas pixels. */
+	float Px(float Design) const { return Design * Scale; }
+
+	/**
+	 * The layout for a Canvas of ScreenSize, the touch layout on or off, and the player's HUD scale
+	 * (kitesurf.HUD.Scale, 0.5..2). PlatformSafePadding is the safe-zone inset the engine has already taken
+	 * off the Canvas (UCanvas::ApplySafeZoneTransform: the Canvas is drawn inside it), in Canvas pixels; the
+	 * HUD's own edge margins are measured from the screen's edge, so that much of them is not added again.
+	 */
+	static FKiteHUDLayout Compute(const FVector2D& ScreenSize, const FMargin& PlatformSafePadding, bool bTouchLayout, float UserScale = 1.0f);
+
+	/** The boxes of the always-on gauges, for overlap checks. */
+	TArray<FBox2D> GetGaugeBoxes() const { return { SpeedBox, CompassBox, WindowBox, PowerBox }; }
+};
+
+/** Eased motion for gauges and callouts. All of it is frame-rate independent. */
+namespace KiteHUDEase
+{
+	/**
+	 * Moves Current towards Target, closing half the gap every HalfLifeSeconds: the same curve at any
+	 * frame rate, never overshooting. A half-life of 0 (or less) snaps.
+	 */
+	KITESURF_API float Towards(float Current, float Target, float DeltaSeconds, float HalfLifeSeconds);
+
+	/** As Towards for an angle in degrees, the short way round; the result is in -180..180. */
+	KITESURF_API float TowardsAngleDeg(float CurrentDeg, float TargetDeg, float DeltaSeconds, float HalfLifeSeconds);
+
+	/** Ease-out with overshoot ("back"), 0 at T=0 and 1 at T=1, peaking a little above 1 on the way. */
+	KITESURF_API float OutBack(float T);
+
+	/**
+	 * The scale of a callout that pops in: from 0.6 at Age 0, overshooting to about 1.1, settled at 1 by
+	 * PopSeconds.
+	 */
+	KITESURF_API float PopScale(float AgeSeconds, float PopSeconds = 0.35f);
+
+	/** The alpha of a callout shown for LifeSeconds: fades in over 0.12 s and out over the last FadeSeconds. */
+	KITESURF_API float CalloutAlpha(float AgeSeconds, float LifeSeconds, float FadeSeconds = 0.5f);
+}
+
+/**
+ * The power surge cue: a short pulse on the power gauge when the line tension jumps (a gust, a sent kite,
+ * a pop). It fires on a rise of at least RiseThreshold of full scale within about a fifth of a second,
+ * decays over DecaySeconds, and cannot fire again for CooldownSeconds, so a tension that keeps rising or
+ * hovers high does not flicker it.
+ */
+struct KITESURF_API FKiteHUDPowerSurge
+{
+	float RiseThreshold = 0.22f;
+	float WindowSeconds = 0.2f;
+	float DecaySeconds = 0.6f;
+	float CooldownSeconds = 1.0f;
+
+	/** Feeds this frame's tension fraction (0..1); returns the pulse, 1 when it has just fired, down to 0. */
+	float Update(float TensionFraction, float DeltaSeconds);
+
+	float GetPulse() const { return Pulse; }
+	int32 GetSurgeCount() const { return SurgeCount; }
+
+private:
+	/** The lowest fraction seen over the last WindowSeconds (a decaying floor). */
+	float Floor = -1.0f;
+	float Pulse = 0.0f;
+	float Cooldown = 0.0f;
+	int32 SurgeCount = 0;
+};
+
+/** The Canvas shapes the HUD is drawn with: filled, with a feathered (anti-aliased) edge. Angles are degrees, 0 up, clockwise. */
+namespace KiteHUDDraw
+{
+	/** The point at Radius from Centre at the angle AngleDeg (0 up, 90 right). */
+	KITESURF_API FVector2D OnDial(const FVector2D& Centre, float Radius, float AngleDeg);
+
+	KITESURF_API void ConvexPolygon(UCanvas* Canvas, TConstArrayView<FVector2D> Points, const FLinearColor& Color, float Feather = 1.0f);
+	KITESURF_API void RoundedRect(UCanvas* Canvas, const FBox2D& Box, float Radius, const FLinearColor& Color, float Feather = 1.0f);
+	/** A glass card: a rounded, see-through panel, with an accent stripe down its left side when Accent has alpha. */
+	KITESURF_API void Panel(UCanvas* Canvas, const FBox2D& Box, float Scale, const FLinearColor& Fill = KiteHUDPalette::Glass, const FLinearColor& Accent = FLinearColor::Transparent);
+	KITESURF_API void Circle(UCanvas* Canvas, const FVector2D& Centre, float Radius, const FLinearColor& Color, float Feather = 1.0f);
+	/** A pie slice from StartDeg to EndDeg, InnerColor at the centre blending to OuterColor at the rim. */
+	KITESURF_API void Pie(UCanvas* Canvas, const FVector2D& Centre, float Radius, float StartDeg, float EndDeg, const FLinearColor& InnerColor, const FLinearColor& OuterColor, float Feather = 1.0f);
+	/** A stroked arc, its colour blending from StartColor to EndColor along it, with rounded ends if bRoundCaps. */
+	KITESURF_API void Arc(UCanvas* Canvas, const FVector2D& Centre, float Radius, float Thickness, float StartDeg, float EndDeg, const FLinearColor& StartColor, const FLinearColor& EndColor, bool bRoundCaps = true, float Feather = 1.0f);
+	KITESURF_API void Line(UCanvas* Canvas, const FVector2D& A, const FVector2D& B, float Thickness, const FLinearColor& Color, bool bRoundCaps = true, float Feather = 1.0f);
+
+	/** The size a string takes at SizePx (Canvas pixels); estimated when Slate is not running (tests). */
+	KITESURF_API FVector2D TextSize(const FString& Text, float SizePx, EKiteHUDFont Font = EKiteHUDFont::Regular);
+	/**
+	 * Draws a string with its top at Position.Y, aligned on Position.X, crisp at any size (the font is
+	 * rasterised at SizePx, not stretched), with a soft drop shadow that keeps it readable over sky and
+	 * spray. Returns its size.
+	 */
+	KITESURF_API FVector2D Text(UCanvas* Canvas, const FString& Text, const FVector2D& Position, float SizePx, EKiteHUDFont Font, const FLinearColor& Color, EKiteHUDAlign Align = EKiteHUDAlign::Left, bool bShadow = true);
+	/** A rounded pill with a label in it, centred on CentreX with its top at Top; returns its box. */
+	KITESURF_API FBox2D Chip(UCanvas* Canvas, const FString& Label, float CentreX, float Top, float SizePx, const FLinearColor& Ink, const FLinearColor& Fill, float Scale);
+}

@@ -5,6 +5,7 @@
 #include "BoardMovementComponent.h"
 #include "Tricks/TrickTypes.h"
 #include "School/LessonHUD.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "KiteSurfHUD.generated.h"
 
 class AKiteRiderPawn;
@@ -14,6 +15,36 @@ class FFreestyleHeat;
 class ALessonDirector;
 class UInputComponent;
 struct FJumpRecord;
+
+/**
+ * The riding HUD's gauge values, eased towards the rider's state every frame (AKiteSurfHUD::UpdateGauges) so
+ * needles and meters glide instead of jumping. The bar and the steer are eased only a little: they are the
+ * player's own input and must feel immediate.
+ */
+struct FKiteHUDGauges
+{
+	float SpeedKnots = 0.0f;
+	/** Line tension as a fraction of the power gauge's full scale (AKiteSurfHUD::PowerGaugeFullScaleN). */
+	float TensionFraction = 0.0f;
+	/** The rider's weight on the same scale: the gauge's 1 g tick. */
+	float RiderWeightFraction = 0.6f;
+	float Steer = 0.0f;
+	/** The steer that reaches the kite (assist, loops). */
+	float AppliedSteer = 0.0f;
+	float Sheet = 0.0f;
+	/** The kite's clock position (deg, + right) and how deep it is in the window (deg). */
+	float KiteClockDeg = 0.0f;
+	float KiteDepthDeg = 0.0f;
+	/** Where the wind blows towards on screen, as a dial angle (0 up the screen, 90 right). */
+	float WindScreenDeg = 0.0f;
+	float WindKnots = 0.0f;
+	/** The unhooked grip meter (AKiteSurfHUD::ComputeGripMeterFraction). */
+	float Grip = 0.0f;
+	/** The power surge pulse, 1 when it fires, decaying to 0 (FKiteHUDPowerSurge). */
+	float PowerSurge = 0.0f;
+	/** Set once the gauges have read a rider; the first read snaps instead of easing from zero. */
+	bool bValid = false;
+};
 
 UCLASS()
 class KITESURF_API AKiteSurfHUD : public AHUD
@@ -44,6 +75,51 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "UI|Jump")
 	static FString FormatLandingCard(float LandingG, bool bHot, bool bClean);
+
+	// --- Look and layout (UI/KiteSurfHUDStyle.h). ---
+
+	/** The power gauge's full scale (N): about 1.6 times a 75 kg rider's weight. */
+	static constexpr float PowerGaugeFullScaleN = 1200.0f;
+
+	/**
+	 * The debug overlay (kitesurf.HUD.Debug 1, off by default): the frame rate and the raw telemetry the
+	 * riding HUD leaves out (state, heading, tension in N, bar and steer percentages, window angles).
+	 */
+	static bool IsDebugOverlayEnabled();
+	static void SetDebugOverlayEnabled(bool bEnabled);
+
+	/** The debug overlay's lines for this rider; the frame rate alone with no rider. */
+	static TArray<FString> BuildDebugLines(const AKiteRiderPawn* RiderPawn, const UWorld* World);
+
+	/** What the debug overlay shows now: BuildDebugLines for the owning rider while it is on, else nothing. */
+	TArray<FString> GetDebugOverlayLines() const;
+
+	/** The touch layout (bottom corners free for touch controls): kitesurf.HUD.TouchLayout 1 or 0, or on iOS and Android when it is -1 (the default). */
+	static bool UseTouchLayout();
+
+	/** The layout for a Canvas this size, with the platform's safe zone when there is a Canvas. */
+	FKiteHUDLayout ComputeLayout(float ScreenW, float ScreenH) const;
+
+	/** The layout the last frame was drawn with. */
+	const FKiteHUDLayout& GetLayout() const { return Layout; }
+
+	/** The Canvas being drawn on, for the lesson layer's shapes; only valid while the HUD draws. */
+	UCanvas* GetDrawCanvas() const { return Canvas; }
+
+	/**
+	 * The kite alert under the rider, by priority: "KITE DOWN  relaunch 3 s" (crashed), "LINES SLACK"
+	 * (falling), "KITE STALLED  sheet out", "KITE LOOP x2" while flying a loop; empty when the kite just flies.
+	 * OutColor, when given, gets the alert's colour.
+	 */
+	static FString FormatKiteAlert(bool bCrashed, bool bLinesTaut, bool bStalled, float RelaunchSeconds, int32 Loops, FLinearColor* OutColor = nullptr);
+
+	/** Eases the gauge values towards the rider's state (snaps on the first call). DrawHUD calls it every frame; tests can too. */
+	void UpdateGauges(const AKiteRiderPawn* RiderPawn, float DeltaTime);
+
+	const FKiteHUDGauges& GetGauges() const { return Gauges; }
+
+	/** Seconds since the last finished jump's height callout popped up; below 0 when none is showing. */
+	float GetJumpCalloutAge() const { return JumpCalloutAge; }
 
 	/** The frame-rate readout, "FPS: 60", from a frame's real length (s). */
 	static FString FormatFPS(float RealFrameSeconds);
@@ -451,17 +527,40 @@ protected:
 	/** The pre-wind meter's fill, 0 to 1; see GetPreWindMeterFraction. */
 	float PreWindMeterFraction = 0.0f;
 
-	void DrawLandingCard(float ScreenW, float ScreenH);
+	/** The layout this frame is drawn with (DrawHUD sets it first). */
+	FKiteHUDLayout Layout;
+	FKiteHUDGauges Gauges;
+	FKiteHUDPowerSurge PowerSurge;
 
-	/** Draws the ROTATE cue and, under it, the pre-wind meter when it has a fill (review batch E). */
-	void DrawRotateCue(float ScreenX, float ScreenY);
+	/** The finished jump's height callout: its age (s, below 0 when none) and figures. */
+	float JumpCalloutAge = -1.0f;
+	float JumpCalloutApexCm = 0.0f;
+	float JumpCalloutDistanceCm = 0.0f;
+	float JumpCalloutAirSeconds = 0.0f;
+	bool bJumpCalloutClean = true;
+	/** The jump in progress, for the live readout. */
+	float LiveJumpHeightCm = 0.0f;
+	float LiveJumpDistanceCm = 0.0f;
+	float LiveJumpAirSeconds = 0.0f;
 
-	void DrawTelemetry(AKiteRiderPawn* RiderPawn);
-	void DrawWindWindowArc(AKiteRiderPawn* RiderPawn, float CenterX, float CenterY, float Radius);
-	void DrawWindFlag(AKiteRiderPawn* RiderPawn, float ScreenX, float ScreenY, float Size);
-	void DrawFPS(float ScreenX, float ScreenY);
-	void DrawPowerGauge(AKiteRiderPawn* RiderPawn, float ScreenX, float ScreenY, float Width, float Height);
-	void DrawControlBar(AKiteRiderPawn* RiderPawn, float ScreenX, float ScreenY, float Width, float Height);
+	/** Speed, top left, with the best landed height under it. */
+	void DrawSpeed(AKiteRiderPawn* RiderPawn);
+	/** The wind dial: which way the wind blows across the view, its strength, gusts. */
+	void DrawWindFlag(AKiteRiderPawn* RiderPawn);
+	/** The wind window: the kite's place in it, with the lesson's cue on the arc. */
+	void DrawWindWindowArc(AKiteRiderPawn* RiderPawn);
+	/** The power ring with the bar inside it (DrawControlBar), its 1 g tick, the surge pulse, the grip meter unhooked. */
+	void DrawPowerGauge(AKiteRiderPawn* RiderPawn);
+	/** The bar, its lines and the hook inside the power ring, and the steer track across the ring's opening. */
+	void DrawControlBar(AKiteRiderPawn* RiderPawn);
+	/** The ROTATE chip above the power ring and, under it, the pre-wind meter when it has a fill (review batch E). */
+	void DrawRotateCue();
+	/** The jump readout, the trick ticker or card, NEW TRICK and NEW BEST, from ReadoutTop down. */
+	void DrawCentreStack(float ReadoutTop);
+	/** The notice, the landing card and the kite alert, stacked up from the layout's AlertBottomY. */
+	void DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime);
+	/** The debug overlay's lines in a panel, when it is on. */
+	void DrawDebugOverlay();
 
 	TArray<FString> TutorialHintLines;
 	/** Draws GetTutorialHintLines in a box at the top centre, from Top; returns the box's bottom (Top when there is nothing). */

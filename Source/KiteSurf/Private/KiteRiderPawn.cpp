@@ -1,6 +1,9 @@
 #include "KiteRiderPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "AnimationRuntime.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "WindComponent.h"
@@ -113,23 +116,23 @@ AKiteRiderPawn::AKiteRiderPawn()
 		BoardVisual->SetStaticMesh(BoardMeshFinder.Object);
 	}
 
-	// The jointed riders: a torso and eight limb parts placed in world space every frame by
-	// UpdateRiderPose. Which rider's parts they show is set by SetRiderCharacter.
-	auto MakeRiderPart = [this](const TCHAR* Name) -> UStaticMeshComponent*
+	// The rider: one skinned mesh, placed in world space every frame by UpdateRiderPose (the
+	// component on the rig's root, each bone on its part of the pose). Which outfit it shows is set
+	// by SetRiderCharacter. The bounds are the mesh's own, fixed and grown, so they need no physics
+	// asset and still hold a limb thrown out in a grab.
+	RiderBody = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("RiderBody"));
+	RiderBody->SetupAttachment(RootComponent);
+	RiderBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RiderBody->SetGenerateOverlapEvents(false);
+	RiderBody->SetUsingAbsoluteLocation(true);
+	RiderBody->SetUsingAbsoluteRotation(true);
+	RiderBody->SetUsingAbsoluteScale(true);
+	RiderBody->bComponentUseFixedSkelBounds = true;
+	RiderBody->SetBoundsScale(1.6f);
+	RiderBody->SetCastShadow(true);
+	for (FTransform& PartToBone : RiderPartToBone)
 	{
-		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-		Part->SetupAttachment(RootComponent);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetUsingAbsoluteLocation(true);
-		Part->SetUsingAbsoluteRotation(true);
-		Part->SetUsingAbsoluteScale(true);
-		return Part;
-	};
-	RiderTorso = MakeRiderPart(TEXT("RiderTorso"));
-	static const TCHAR* LimbNames[] = { TEXT("RiderLeftThigh"), TEXT("RiderLeftShin"), TEXT("RiderLeftUpperArm"), TEXT("RiderLeftForearm"), TEXT("RiderRightThigh"), TEXT("RiderRightShin"), TEXT("RiderRightUpperArm"), TEXT("RiderRightForearm") };
-	for (const TCHAR* LimbName : LimbNames)
-	{
-		RiderLimbs.Add(MakeRiderPart(LimbName));
+		PartToBone = FTransform::Identity;
 	}
 
 	// ControlBarMesh attached to BoardMesh, positioned in front of rider chest height
@@ -2103,27 +2106,46 @@ void AKiteRiderPawn::SetRiderCharacter(ERiderCharacter InCharacter)
 {
 	RiderCharacter = RiderCharacter::FromIndex(static_cast<int32>(InCharacter));
 
-	// The jointed riders share a rig; each has its own torso and limb parts.
-	const TCHAR* RiderName = RiderCharacter == ERiderCharacter::Wetsuit ? TEXT("Wetsuit") : (RiderCharacter == ERiderCharacter::Robot ? TEXT("Robot") : TEXT("Santa"));
-	auto SetPart = [RiderName](UStaticMeshComponent* Component, const TCHAR* PartName)
+	// Every outfit is the same skeleton under its own skin.
+	if (!RiderBody)
 	{
-		if (!Component)
-		{
-			return;
-		}
-		const FString MeshPath = FString::Printf(TEXT("/Game/Meshes/SM_Rider%s_%s"), RiderName, PartName);
-		if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *MeshPath))
-		{
-			Component->SetStaticMesh(Mesh);
-		}
-		Component->SetVisibility(true);
-	};
-	SetPart(RiderTorso, TEXT("Torso"));
-	static const TCHAR* LimbPartNames[] = { TEXT("Thigh"), TEXT("Shin"), TEXT("UpperArm"), TEXT("Forearm") };
-	for (int32 Index = 0; Index < RiderLimbs.Num(); ++Index)
-	{
-		SetPart(RiderLimbs[Index], LimbPartNames[Index % 4]);
+		return;
 	}
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, RiderCharacter::GetSkeletalMeshPath(RiderCharacter));
+	if (!Mesh)
+	{
+		UE_LOG(LogKiteSurf, Warning, TEXT("SetRiderCharacter: %s did not load"), RiderCharacter::GetSkeletalMeshPath(RiderCharacter));
+		return;
+	}
+	RiderBody->SetSkinnedAssetAndUpdate(Mesh);
+	RiderBody->SetVisibility(true);
+
+	// From each part frame to its bone, through the bind pose the skin was built in: identity for a
+	// mesh built exactly as the rig expects, and a mesh imported with its bones turned or moved
+	// still lands its skin on the pose.
+	FTransform BindParts[RiderRig::BoneCount];
+	RiderRig::BindPartTransforms(BindParts);
+	const FReferenceSkeleton& RefSkeleton = Mesh->GetRefSkeleton();
+	for (int32 Index = 0; Index < RiderRig::BoneCount; ++Index)
+	{
+		const FName Name = RiderRig::BoneName(static_cast<ERiderBone>(Index));
+		const int32 BoneIndex = RefSkeleton.FindBoneIndex(Name);
+		if (BoneIndex == INDEX_NONE)
+		{
+			UE_LOG(LogKiteSurf, Warning, TEXT("SetRiderCharacter: %s has no bone %s"), *Mesh->GetName(), *Name.ToString());
+			RiderPartToBone[Index] = FTransform::Identity;
+			continue;
+		}
+		const FTransform BoneBind = FAnimationRuntime::GetComponentSpaceTransformRefPose(RefSkeleton, BoneIndex);
+		RiderPartToBone[Index] = BoneBind.GetRelativeTransform(BindParts[Index]);
+	}
+	DrawRiderBody();
+}
+
+FTransform AKiteRiderPawn::GetRiderBoneWorldTransform(ERiderBone Bone) const
+{
+	const int32 Index = static_cast<int32>(Bone);
+	return Index >= 0 && Index < RiderRig::BoneCount ? RiderBoneWorld[Index] : FTransform::Identity;
 }
 
 bool AKiteRiderPawn::HasKitePosition() const
@@ -2644,32 +2666,28 @@ void AKiteRiderPawn::UpdateRiderPose(float DeltaTime)
 		RiderRig::SolveArmsPerHand(RiderPose, RigInput, BarHands[0], BarHands[1]);
 	}
 
-	// Draw the parts where the rig put them.
-	if (RiderTorso)
+	DrawRiderBody();
+}
+
+void AKiteRiderPawn::DrawRiderBody()
+{
+	// Put the skin where the rig put the body: the component on the rig's root, each bone on its part.
+	FTransform Parts[RiderRig::BoneCount];
+	RiderRig::PartTransforms(RiderPose, Parts);
+	const FTransform& Root = Parts[static_cast<int32>(ERiderBone::Root)];
+	for (int32 Index = 0; Index < RiderRig::BoneCount; ++Index)
 	{
-		RiderTorso->SetWorldLocationAndRotation(RiderPose.Pelvis, RiderPose.Torso);
+		RiderBoneWorld[Index] = RiderPartToBone[Index] * Parts[Index];
 	}
-	if (RiderLimbs.Num() == 8)
+	if (RiderBody && RiderBody->GetSkinnedAsset())
 	{
-		for (int32 Side = 0; Side < 2; ++Side)
+		RiderBody->SetWorldLocationAndRotation(Root.GetLocation(), Root.GetRotation());
+		const FTransform ComponentToWorld(Root.GetRotation(), Root.GetLocation());
+		// Parents first: each bone is set relative to its parent as it stands.
+		for (int32 Index = 0; Index < RiderRig::BoneCount; ++Index)
 		{
-			const FRiderLimbPose& Leg = RiderPose.Legs[Side];
-			const FRiderLimbPose& Arm = RiderPose.Arms[Side];
-			const FTransform Parts[4] =
-			{
-				RiderRig::SegmentTransform(Leg.Root, Leg.Joint, Leg.Pole),
-				// The foot points the way the knee does.
-				RiderRig::SegmentTransform(Leg.Joint, Leg.End, Leg.Pole),
-				RiderRig::SegmentTransform(Arm.Root, Arm.Joint, Arm.Pole),
-				RiderRig::SegmentTransform(Arm.Joint, Arm.End, Arm.Pole),
-			};
-			for (int32 Part = 0; Part < 4; ++Part)
-			{
-				if (UStaticMeshComponent* Component = RiderLimbs[Side * 4 + Part])
-				{
-					Component->SetWorldLocationAndRotation(Parts[Part].GetLocation(), Parts[Part].GetRotation());
-				}
-			}
+			RiderBody->SetBoneTransformByName(RiderRig::BoneName(static_cast<ERiderBone>(Index)),
+				RiderBoneWorld[Index].GetRelativeTransform(ComponentToWorld), EBoneSpaces::ComponentSpace);
 		}
 	}
 }

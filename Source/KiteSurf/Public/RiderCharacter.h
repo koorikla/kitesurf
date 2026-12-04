@@ -28,6 +28,9 @@ namespace RiderCharacter
 	 */
 	KITESURF_API const TCHAR* GetStaticMeshPath(ERiderCharacter Character);
 
+	/** The skinned mesh the pawn rides with: the same rider as GetStaticMeshPath, unposed, on the rig's skeleton. */
+	KITESURF_API const TCHAR* GetSkeletalMeshPath(ERiderCharacter Character);
+
 	/** The animated mannequin and its idle, for riders without a static mesh. */
 	static constexpr const TCHAR* MannequinMeshPath = TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple");
 	static constexpr const TCHAR* MannequinIdlePath = TEXT("/Game/Characters/Mannequins/Anims/MM_Idle");

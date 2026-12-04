@@ -1,4 +1,7 @@
 #include "CoreMinimal.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "AnimationRuntime.h"
 #include "Misc/AutomationTest.h"
 #include "KiteSurfHUD.h"
 #include "KiteGear.h"
@@ -1092,34 +1095,33 @@ bool FKiteSurfPawnRiderCharacterSelection::RunTest(const FString& Parameters)
 	FStandingFixture Standing;
 	AKiteRiderPawn* Pawn = Standing.Pawn;
 	TestNotNull(TEXT("Pawn created"), Pawn);
-	if (!Pawn || !Pawn->GetRiderStaticMesh())
+	if (!Pawn || !Pawn->GetRiderBody())
 	{
 		return false;
 	}
-	const UStaticMeshComponent* Posed = Pawn->GetRiderStaticMesh();
+	const UPoseableMeshComponent* Body = Pawn->GetRiderBody();
+	auto Shows = [Body](const TCHAR* MeshName)
+	{
+		return Body->IsVisible() && Body->GetSkinnedAsset() && Body->GetSkinnedAsset()->GetName() == MeshName;
+	};
 
 	TestEqual(TEXT("Santa is the default rider"), Pawn->GetRiderCharacter(), ERiderCharacter::Santa);
-	TestTrue(TEXT("Santa is shown"), Posed->IsVisible() && Posed->GetStaticMesh() && Posed->GetStaticMesh()->GetName() == TEXT("SM_RiderSanta_Torso"));
+	TestTrue(TEXT("Santa is shown"), Shows(TEXT("SK_RiderSanta")));
 
 	Pawn->SetRiderCharacter(ERiderCharacter::Wetsuit);
-	TestTrue(TEXT("The wetsuit rider is shown"), Posed->IsVisible() && Posed->GetStaticMesh() && Posed->GetStaticMesh()->GetName() == TEXT("SM_RiderWetsuit_Torso"));
-
-	TestEqual(TEXT("The rider has eight limb parts"), Pawn->GetRiderLimbs().Num(), 8);
-	bool bLimbsAreWetsuit = Pawn->GetRiderLimbs().Num() == 8;
-	for (const UStaticMeshComponent* Limb : Pawn->GetRiderLimbs())
-	{
-		bLimbsAreWetsuit = bLimbsAreWetsuit && Limb && Limb->IsVisible() && Limb->GetStaticMesh() && Limb->GetStaticMesh()->GetName().StartsWith(TEXT("SM_RiderWetsuit_"));
-	}
-	TestTrue(TEXT("and they are the wetsuit rider's"), bLimbsAreWetsuit);
+	TestTrue(TEXT("The wetsuit rider is shown"), Shows(TEXT("SK_RiderWetsuit")));
 
 	Pawn->SetRiderCharacter(ERiderCharacter::Robot);
-	TestTrue(TEXT("The robot is shown"), Posed->IsVisible() && Posed->GetStaticMesh() && Posed->GetStaticMesh()->GetName() == TEXT("SM_RiderRobot_Torso"));
-	bool bLimbsAreRobot = Pawn->GetRiderLimbs().Num() == 8;
-	for (const UStaticMeshComponent* Limb : Pawn->GetRiderLimbs())
+	TestTrue(TEXT("The robot is shown"), Shows(TEXT("SK_RiderRobot")));
+
+	// Every outfit is on the rig's skeleton, so the same pose drives each.
+	for (int32 Index = 0; Index < RiderRig::BoneCount; ++Index)
 	{
-		bLimbsAreRobot = bLimbsAreRobot && Limb && Limb->IsVisible() && Limb->GetStaticMesh() && Limb->GetStaticMesh()->GetName().StartsWith(TEXT("SM_RiderRobot_"));
+		const FName Bone = RiderRig::BoneName(static_cast<ERiderBone>(Index));
+		TestTrue(FString::Printf(TEXT("The robot has the bone %s"), *Bone.ToString()), Body->GetBoneIndex(Bone) != INDEX_NONE);
 	}
-	TestTrue(TEXT("and they are the robot's"), bLimbsAreRobot);
+	Pawn->SetRiderCharacter(ERiderCharacter::Santa);
+	TestTrue(TEXT("and back to Santa"), Shows(TEXT("SK_RiderSanta")));
 
 	// The settings button steps through every rider and comes back round.
 	ERiderCharacter Character = ERiderCharacter::Santa;
@@ -1140,7 +1142,8 @@ bool FKiteSurfPawnRiderCharacterSelection::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Guards the output of scripts/editor/import_geometry.py, import_rider_parts.py and create_materials.py.
+// Guards the output of scripts/editor/import_geometry.py and create_materials.py. The riders (import_rider_parts.py)
+// are checked by KiteSurf.Assets.RiderMeshes.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfAssetsKiteAndRiderMeshes, "KiteSurf.Assets.KiteAndRiderMeshes", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfAssetsKiteAndRiderMeshes::RunTest(const FString& Parameters)
@@ -1149,20 +1152,6 @@ bool FKiteSurfAssetsKiteAndRiderMeshes::RunTest(const FString& Parameters)
 	const FExpectedMesh ExpectedMeshes[] =
 	{
 		{ TEXT("/Game/Meshes/SM_Kite.SM_Kite"), 2, 400.0f },                 // canopy and tubes; a 12 m2 kite spans over 4 m
-		// The one-piece riders, shown on the gear screen's preview.
-		{ TEXT("/Game/Meshes/SM_RiderSanta.SM_RiderSanta"), 4, 150.0f },     // skin, white, red, black
-		{ TEXT("/Game/Meshes/SM_RiderWetsuit.SM_RiderWetsuit"), 4, 150.0f }, // skin, wetsuit, accent, black
-		// The jointed riders' parts, posed in the ride (import_rider_parts.py). A slot count of 0 means "any".
-		{ TEXT("/Game/Meshes/SM_RiderSanta_Torso.SM_RiderSanta_Torso"), 4, 80.0f },       // skin, white, red, black
-		{ TEXT("/Game/Meshes/SM_RiderWetsuit_Torso.SM_RiderWetsuit_Torso"), 4, 80.0f },   // skin, wetsuit, accent, black
-		{ TEXT("/Game/Meshes/SM_RiderSanta_Thigh.SM_RiderSanta_Thigh"), 0, 45.0f },
-		{ TEXT("/Game/Meshes/SM_RiderSanta_Shin.SM_RiderSanta_Shin"), 0, 42.0f },
-		{ TEXT("/Game/Meshes/SM_RiderSanta_UpperArm.SM_RiderSanta_UpperArm"), 0, 26.0f },
-		{ TEXT("/Game/Meshes/SM_RiderSanta_Forearm.SM_RiderSanta_Forearm"), 0, 27.0f },
-		{ TEXT("/Game/Meshes/SM_RiderWetsuit_Thigh.SM_RiderWetsuit_Thigh"), 0, 45.0f },
-		{ TEXT("/Game/Meshes/SM_RiderWetsuit_Shin.SM_RiderWetsuit_Shin"), 0, 42.0f },
-		{ TEXT("/Game/Meshes/SM_RiderWetsuit_UpperArm.SM_RiderWetsuit_UpperArm"), 0, 26.0f },
-		{ TEXT("/Game/Meshes/SM_RiderWetsuit_Forearm.SM_RiderWetsuit_Forearm"), 0, 27.0f },
 	};
 	for (const FExpectedMesh& Expected : ExpectedMeshes)
 	{
@@ -2969,9 +2958,28 @@ bool FKiteSurfRiderRig::RunTest(const FString& Parameters)
 	}
 	Ride.Simulate(2.0f);
 	const FRiderRigPose& Riding = Ride.Pawn->GetRiderRigPose();
-	TestTrue(TEXT("The torso is drawn at the pelvis"), Ride.Pawn->GetRiderStaticMesh()->GetComponentLocation().Equals(Riding.Pelvis, 0.1f));
-	TestTrue(TEXT("The left shin is drawn from the left knee"), Ride.Pawn->GetRiderLimbs()[1]->GetComponentLocation().Equals(Riding.Legs[0].Joint, 0.1f));
-	TestTrue(TEXT("The right forearm is drawn from the right elbow"), Ride.Pawn->GetRiderLimbs()[7]->GetComponentLocation().Equals(Riding.Arms[1].Joint, 0.1f));
+	// The skinned rider's bones, as the component holds them, are on the rig's joints.
+	UPoseableMeshComponent* Body = Ride.Pawn->GetRiderBody();
+	auto BoneAt = [Body](ERiderBone Bone) { return Body->GetBoneTransformByName(RiderRig::BoneName(Bone), EBoneSpaces::WorldSpace); };
+	TestTrue(TEXT("The skinned rider has its mesh"), Body && Body->GetSkinnedAsset());
+	if (Body && Body->GetSkinnedAsset())
+	{
+		TestTrue(TEXT("The torso is drawn at the pelvis"), BoneAt(ERiderBone::Spine).GetLocation().Equals(Riding.Pelvis, 0.1f));
+		TestTrue(TEXT("The hips are drawn at the pelvis"), BoneAt(ERiderBone::Pelvis).GetLocation().Equals(Riding.Pelvis, 0.1f));
+		TestTrue(TEXT("The left thigh is drawn from the left hip"), BoneAt(ERiderBone::ThighL).GetLocation().Equals(Riding.Legs[0].Root, 0.1f));
+		TestTrue(TEXT("The left shin is drawn from the left knee"), BoneAt(ERiderBone::ShinL).GetLocation().Equals(Riding.Legs[0].Joint, 0.1f));
+		TestTrue(TEXT("The right forearm is drawn from the right elbow"), BoneAt(ERiderBone::ForearmR).GetLocation().Equals(Riding.Arms[1].Joint, 0.1f));
+		TestTrue(TEXT("The feet are drawn at the ankles"), BoneAt(ERiderBone::FootL).GetLocation().Equals(Riding.Legs[0].End, 0.1f)
+			&& BoneAt(ERiderBone::FootR).GetLocation().Equals(Riding.Legs[1].End, 0.1f));
+		// A point on the skin goes with its part: the right hand's middle (the forearm's end) is at the right hand.
+		FTransform Bind[RiderRig::BoneCount];
+		RiderRig::BindPartTransforms(Bind);
+		const int32 Forearm = static_cast<int32>(ERiderBone::ForearmR);
+		const FVector HandInBind = Bind[Forearm].TransformPosition(FVector(RiderRig::ForearmLengthCm, 0.0f, 0.0f));
+		const FTransform BoneBind = FAnimationRuntime::GetComponentSpaceTransformRefPose(Body->GetSkinnedAsset()->GetRefSkeleton(), Body->GetBoneIndex(RiderRig::BoneName(ERiderBone::ForearmR)));
+		const FVector HandDrawn = BoneAt(ERiderBone::ForearmR).TransformPosition(BoneBind.InverseTransformPosition(HandInBind));
+		TestTrue(FString::Printf(TEXT("The skin's right hand is drawn at the right hand (%.2f cm off)"), FVector::Dist(HandDrawn, Riding.Arms[1].End)), HandDrawn.Equals(Riding.Arms[1].End, 0.1f));
+	}
 	const FVector BarLeft = Ride.Kite->GetBarEndWorldPosition(true);
 	const FVector BarRight = Ride.Kite->GetBarEndWorldPosition(false);
 	for (int32 Side = 0; Side < 2; ++Side)

@@ -172,7 +172,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Kite")
 	float GetAppliedSteer() const { return AppliedSteer; }
 
-	/** How long the bar takes to reach the canopy at the current sheet (s): SteeringDeadTimeSeconds, plus DepoweredDeadTimeExtraSeconds with the bar right out. */
+	/** How long the bar takes to reach the canopy at the current sheet (s): SteeringDeadTimeSeconds, plus DepoweredDeadTimeExtraSeconds times (1 - sheet)^DepoweredDeadTimeExponent. */
 	UFUNCTION(BlueprintPure, Category = "Kite")
 	float GetSteeringDeadTimeSeconds() const;
 
@@ -468,14 +468,15 @@ public:
 
 	/**
 	 * Dead time between the bar moving and the canopy answering, with the bar right in (s).
-	 * Research: about 0.2 s at full power (Elfert, Goehlich and Schmehl 2024, docs/physics/research.md 1.4).
+	 * Research: 100 to 150 ms powered (Elfert, Goehlich and Schmehl 2024, docs/research.md "Steering").
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float SteeringDeadTimeSeconds;
 
 	/**
-	 * Extra dead time with the bar right out (s), scaled by how far out it is: a depowered kite is
-	 * slow to answer the bar. Research: the dead time grows to about 0.6 s at minimum power (Elfert 2024).
+	 * Extra dead time with the bar right out (s), scaled by how far out it is (DepoweredDeadTimeExponent):
+	 * a depowered kite is slow to answer the bar. Research: 400 to 500 ms in all at minimum power
+	 * (Elfert 2024), so 0.15 + 0.3 = 0.45 s with the bar right out.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float DepoweredDeadTimeExtraSeconds;
@@ -487,6 +488,17 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float DepoweredTurnRateFactor;
+
+	/**
+	 * How the extra dead time grows as the bar goes out: DepoweredDeadTimeExtraSeconds times
+	 * (1 - sheet) to this power. 1 is linear in the bar's throw. At 2 the bar's middle, where a rider
+	 * rests it, costs a quarter of the extra rather than half (0.225 s in all, not 0.30): the canopy
+	 * unloads, and its answer to the bar slows, mostly in the last part of the throw. The ends (bar
+	 * right in, bar right out) are the measured values whatever this is. Estimate: the research
+	 * gives the ends, not the shape in between. Linear (1) before the steering-response pass.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.5", ClampMax = "4.0"))
+	float DepoweredDeadTimeExponent;
 
 	/** Heading the assist asks for at full steering, measured from nose-out: just past along-the-edge, so the kite also dips into the window and gains power as it travels. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning")

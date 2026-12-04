@@ -1332,15 +1332,17 @@ namespace KiteScenario
 
 	/**
 	 * The same ride at any frame length: 10 s steady, a send with the bar hard left and the weight
-	 * on the tail for 1.2 s, then the bar in, a pop and the bar centred, and on to 20 s. Inputs go in
-	 * at the same simulation time whatever the frame length.
+	 * on the tail for 1.1 s, then the bar in, a pop and the bar centred, and on to 20 s. Inputs go in
+	 * at the same simulation time whatever the frame length. The send was 1.2 s until the dead time
+	 * at the start's sheet (0.7) went from 0.24 to 0.18 s (KiteSurf.Steering.*): the kite now gets
+	 * there sooner, and at 1.2 s it already lifts the rider off the plane before the pop.
 	 */
 	FScriptedRideResult RunScriptedRide(float FrameSeconds)
 	{
 		const float WindKnots = 20.0f;
 		const float KiteAreaM2 = 9.0f;
 		const float SendAtSeconds = 10.0f;
-		const float PopAtSeconds = 11.2f;
+		const float PopAtSeconds = 11.1f;
 		const float EndAtSeconds = 20.0f;
 
 		FScriptedRideResult Result;

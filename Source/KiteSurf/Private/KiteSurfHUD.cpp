@@ -1331,7 +1331,7 @@ void AKiteSurfHUD::DrawControlBar(AKiteRiderPawn* RiderPawn)
 	const float LinesTopY = C.Y - R * 0.66f;
 	FVector2D LeftEnd;
 	FVector2D RightEnd;
-	GetBarEnds(Gauges.Steer, Gauges.Sheet, ThrowTop, ThrowLength, HalfBar, 22.0f, LeftEnd, RightEnd);
+	GetBarEnds(Gauges.Steer, Gauges.Sheet, ThrowTop, ThrowLength, HalfBar, AKiteRiderPawn::FullBarTiltDeg, LeftEnd, RightEnd);
 	const FVector2D ChickenLoop(C.X, ThrowTop.Y + ThrowLength + R * 0.17f);
 
 	// Lines glow with the load in them and go dull red when slack.

@@ -84,6 +84,7 @@ UKiteComponent::UKiteComponent()
 	SteeringDeadTimeSeconds = 0.15f;
 	DepoweredDeadTimeExtraSeconds = 0.3f;
 	DepoweredTurnRateFactor = 0.45f;
+	DepoweredDeadTimeExponent = 2.0f;
 	TravelHeadingDeg = 100.0f;
 	SteerAssistGain = 2.5f;
 	ZenithDriftGain = 1.0f;
@@ -1065,7 +1066,8 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 
 float UKiteComponent::GetSteeringDeadTimeSeconds() const
 {
-	return FMath::Max(SteeringDeadTimeSeconds + DepoweredDeadTimeExtraSeconds * (1.0f - FMath::Clamp(Sheet, 0.0f, 1.0f)), 0.0f);
+	const float Out = 1.0f - FMath::Clamp(Sheet, 0.0f, 1.0f);
+	return FMath::Max(SteeringDeadTimeSeconds + DepoweredDeadTimeExtraSeconds * FMath::Pow(Out, FMath::Max(DepoweredDeadTimeExponent, KINDA_SMALL_NUMBER)), 0.0f);
 }
 
 void UKiteComponent::ResetSteerHistory(float InSteer)

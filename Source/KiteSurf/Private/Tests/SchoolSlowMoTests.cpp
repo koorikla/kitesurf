@@ -733,7 +733,9 @@ bool FKiteSurfSchoolSlowMoKeepsSimDeterministic::RunTest(const FString& Paramete
 	TestTrue(FString::Printf(TEXT("The jump took more frames slowed (%d against %d)"), Slow.AirFrames, Real.AirFrames), Slow.AirFrames >= Real.AirFrames + 10);
 
 	// The same ride in sim time: a step is 1/240 s, so 1e-4 s is far below one step.
-	TestTrue(TEXT("A real jump (over 1 m)"), A.ApexHeightCm > 100.0f);
+	// A real jump, not a hop: 0.96 m since the bar's middle answers sooner (KiteSurf.Steering.*); it
+	// was a little over 1 m. What this test checks is that both rides are the same jump.
+	TestTrue(FString::Printf(TEXT("A real jump (over 0.8 m: %.2f m)"), KiteUnits::CmToM(A.ApexHeightCm)), A.ApexHeightCm > 80.0f);
 	TestNearlyEqual(TEXT("Same take-off time (sim s)"), B.TakeoffTimeSeconds, A.TakeoffTimeSeconds, 1e-4f);
 	TestNearlyEqual(TEXT("Same apex time (sim s)"), B.ApexTimeSeconds, A.ApexTimeSeconds, 1e-4f);
 	TestNearlyEqual(TEXT("Same apex height (cm)"), B.ApexHeightCm, A.ApexHeightCm, 0.01f);

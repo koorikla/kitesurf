@@ -147,6 +147,8 @@ AKiteRiderPawn::AKiteRiderPawn()
 	BarNeutralSheet = 0.5f;
 	BarReturnRatePerSec = 1.5f; // middle from either end in a third of a second
 	MouseSteerSensitivity = 0.02f;
+	StickSteerDeadZone = 0.08f;
+	StickSteerFullBarAt = 0.9f;
 	MouseSheetSensitivity = 0.01f;
 	CameraArmLengthCm = 1000.0f;
 	CameraBoomPitchDeg = -12.0f;
@@ -738,10 +740,15 @@ void AKiteRiderPawn::UpdateMotionBar(float DeltaTime)
 	}
 
 	// The right stick is taken out of the steering: the keys and the mouse still add to the tilt.
+	// The steer action read the stick raw (Enhanced Input skips the legacy axis dead zone) and shaped
+	// it, so take it out the same way.
 	float StickSteer = 0.0f;
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
-		StickSteer = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX);
+		if (PC->PlayerInput)
+		{
+			StickSteer = ShapeStickSteer(PC->PlayerInput->GetRawKeyValue(EKeys::Gamepad_RightX), StickSteerDeadZone, StickSteerFullBarAt);
+		}
 	}
 	SteerKite(KeySteerInput - StickSteer + MouseSteerInput + MotionBarMapping.GetSteer(MotionFilter.GetRollDeg()));
 	// The bar's position is set by UpdateBarSheet, which adds the keys' trim.
@@ -811,9 +818,22 @@ void AKiteRiderPawn::UpdateBarSheet(float DeltaTime)
 	}
 }
 
+float AKiteRiderPawn::ShapeStickSteer(float Value, float DeadZone, float FullBarAt)
+{
+	const float Magnitude = FMath::Abs(Value);
+	const float Inner = FMath::Clamp(DeadZone, 0.0f, 0.95f);
+	const float Outer = FMath::Clamp(FullBarAt, Inner + 0.05f, 1.0f);
+	if (Magnitude <= Inner)
+	{
+		return 0.0f;
+	}
+	return FMath::Sign(Value) * FMath::Clamp((Magnitude - Inner) / (Outer - Inner), 0.0f, 1.0f);
+}
+
 void AKiteRiderPawn::OnSteerTriggered(const FInputActionValue& Value)
 {
-	KeySteerInput = FMath::Clamp(Value.Get<float>(), -1.0f, 1.0f);
+	// No smoothing: the bar is where the stick is, this frame. The kite's own dead time is the lag.
+	KeySteerInput = ShapeStickSteer(Value.Get<float>(), StickSteerDeadZone, StickSteerFullBarAt);
 	if (!bMotionBarActive)
 	{
 		SteerKite(KeySteerInput + MouseSteerInput);
@@ -2552,7 +2572,7 @@ void AKiteRiderPawn::UpdateRiderPose(float DeltaTime)
 		{
 			Span = RiderRight;
 		}
-		const float TiltRad = FMath::DegreesToRadians((bHandsBehind ? 0.0f : CurrentSteerInput) * 25.0f);
+		const float TiltRad = FMath::DegreesToRadians(bHandsBehind ? 0.0f : GetBarTiltDeg());
 		TiltedSpan = Span * FMath::Cos(TiltRad) + FVector::CrossProduct(LineDir, Span) * FMath::Sin(TiltRad);
 		const float BarHalfWidthCm = 25.0f;
 		Kite->SetBarEnds(BarCentre - TiltedSpan * BarHalfWidthCm, BarCentre + TiltedSpan * BarHalfWidthCm);

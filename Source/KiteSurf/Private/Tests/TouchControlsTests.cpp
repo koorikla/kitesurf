@@ -492,6 +492,26 @@ bool FKiteSurfTouchInjection::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("Level again: no steering"), Pawn->GetCurrentSteerInput(), 0.0f, 1e-3f);
 	TestNearlyEqual(TEXT("and the bar input let go"), Pawn->GetSheetRateInput(), 0.0f, 1e-3f);
 
+	// The on-screen pause button starts IA_Pause, the action Esc and Start go through: the rider binds
+	// it on Started to open the pause menu. Count its Started events next to the rider's own binding.
+	UInputAction* PauseAction = Pawn->GetPauseAction();
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(Pawn->InputComponent.Get());
+	if (TestNotNull(TEXT("BP_KiteRider has IA_Pause"), PauseAction) && TestNotNull(TEXT("The rider's input component is Enhanced Input"), Input))
+	{
+		int32 PauseStarts = 0;
+		Input->BindActionValueLambda(PauseAction, ETriggerEvent::Started, [&PauseStarts](const FInputActionValue&) { ++PauseStarts; });
+		FKiteTouchFrame PauseTap;
+		PauseTap.bPausePressed = true;
+		Step(PauseTap);
+		TestEqual(TEXT("A tap on the pause button starts the pause action once"), PauseStarts, 1);
+		Step(FKiteTouchFrame());
+		Step(FKiteTouchFrame());
+		TestEqual(TEXT("and nothing more until the next tap"), PauseStarts, 1);
+		Step(PauseTap);
+		TestEqual(TEXT("The next tap starts it again (the menu's toggle)"), PauseStarts, 2);
+		Step(FKiteTouchFrame());
+	}
+
 	World->DestroyWorld(false);
 	return true;
 }

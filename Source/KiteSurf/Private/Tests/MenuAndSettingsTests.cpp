@@ -118,7 +118,10 @@ bool FKiteSurfGameInstanceSettingsTest::RunTest(const FString& Parameters)
     if (MapsSettings)
     {
         TestTrue(TEXT("GameDefaultMap points to L_MainMenu"), MapsSettings->GetGameDefaultMap().Contains(TEXT("L_MainMenu")));
+#if WITH_EDITORONLY_DATA
+        // EditorStartupMap exists only in editor builds; game builds (iOS, packaged) compile tests too.
         TestTrue(TEXT("EditorStartupMap points to L_OpenWater"), MapsSettings->EditorStartupMap.ToString().Contains(TEXT("L_OpenWater")));
+#endif
         TestTrue(TEXT("GameInstanceClass is KiteSurfGameInstance"), MapsSettings->GameInstanceClass.ToString().Contains(TEXT("KiteSurfGameInstance")));
     }
 

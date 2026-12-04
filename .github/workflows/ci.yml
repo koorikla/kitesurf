@@ -7,6 +7,13 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# The runner is a desktop machine: without this, the tests and the smoke test play the game's
+# sound through its speakers. SDL's dummy driver still runs the audio mixer, so the audio tests
+# keep exercising it; nothing reaches the sound server.
+env:
+  SDL_AUDIO_DRIVER: dummy  # SDL3 (UE 5.8+)
+  SDL_AUDIODRIVER: dummy   # SDL2 name, harmless otherwise
+
 jobs:
   build-and-test:
     runs-on: [self-hosted, linux, unreal]

@@ -30,6 +30,17 @@ namespace
 		{ TEXT("In menus: move, change, select"),  TEXT("Arrows, Enter; Esc goes back"), TEXT("D-pad or left stick, bottom face button") },
 	};
 
+	// Hook for the touch controls: general terms only, no final button names.
+	const FKiteSurfTouchNote TouchNotes[] =
+	{
+		{ TEXT("Fly the kite"), TEXT("Steer the kite round the wind window with the touch steering. Bring the bar in for power and ease it out to depower.") },
+		{ TEXT("Ride"), TEXT("Turn the board and shift your weight with the on-screen controls. Keep the kite low and to one side to ride.") },
+		{ TEXT("Jump"), TEXT("Hold the jump button to load the edge, steer the kite up, and let go to pop. Bring the kite forward to land.") },
+		{ TEXT("Tricks"), TEXT("In the air, use the trick controls to rotate, tuck and grab. Land before the kite drops.") },
+		{ TEXT("Pause"), TEXT("The pause button opens the menu: restart, change gear, settings, or go back to the main menu.") },
+		{ TEXT("Learn step by step"), TEXT("SCHOOL teaches every move in short lessons, from the first ride to kite loops.") },
+	};
+
 	const float ActionColumnWidth = 290.0f;
 	const float KeyboardColumnWidth = 390.0f;
 	const float GamepadColumnWidth = 220.0f;
@@ -60,6 +71,41 @@ namespace
 TConstArrayView<FKiteSurfControlBinding> KiteSurfControlsLegend::GetBindings()
 {
 	return ControlBindings;
+}
+
+TConstArrayView<FKiteSurfTouchNote> KiteSurfControlsLegend::GetTouchNotes()
+{
+	return TouchNotes;
+}
+
+TSharedRef<SWidget> KiteSurfControlsLegend::BuildTouchNotes(float WrapWidth)
+{
+	const FLinearColor HeadingColor(1.0f, 0.85f, 0.2f);
+	const FLinearColor TextColor(0.92f, 0.95f, 1.0f);
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	for (const FKiteSurfTouchNote& Note : TouchNotes)
+	{
+		List->AddSlot()
+		.AutoHeight()
+		.Padding(0.0f, 8.0f, 0.0f, 2.0f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(Note.Heading))
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 17))
+			.ColorAndOpacity(HeadingColor)
+		];
+		List->AddSlot()
+		.AutoHeight()
+		.Padding(0.0f, 0.0f, 0.0f, 6.0f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(Note.Text))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 15))
+			.ColorAndOpacity(TextColor)
+			.WrapTextAt(WrapWidth)
+		];
+	}
+	return List;
 }
 
 TSharedRef<SWidget> KiteSurfControlsLegend::Build()

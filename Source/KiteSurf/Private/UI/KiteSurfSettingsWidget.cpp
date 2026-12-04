@@ -3,6 +3,8 @@
 #include "KiteSurfUnits.h"
 #include "UI/KiteSurfMainMenuGameMode.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfMenuLayout.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "KiteComponent.h"
 #include "KiteRiderPawn.h"
 #include "WindComponent.h"
@@ -222,8 +224,12 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 
 	InitializeSettings();
 
+	// On a touch screen a slider's row is a full touch target tall, so a finger anywhere on it
+	// moves the slider.
+	const float SliderHeight = KiteSurfMenuLayout::GetCurrent().bTouch ? KiteSurfMenuLayout::GetCurrent().MinTarget : 0.0f;
+
 	// A label, a slider and a percentage, as the master volume row is laid out.
-	auto MakeVolumeRow = [](const TCHAR* Label, TSharedPtr<SSlider>& Slider, TSharedPtr<STextBlock>& Text, float Value, TFunction<void(float)> OnChanged) -> TSharedRef<SWidget>
+	auto MakeVolumeRow = [SliderHeight](const TCHAR* Label, TSharedPtr<SSlider>& Slider, TSharedPtr<STextBlock>& Text, float Value, TFunction<void(float)> OnChanged) -> TSharedRef<SWidget>
 	{
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot()
@@ -242,10 +248,14 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 			.Padding(10.0f, 0.0f)
 			.VAlign(VAlign_Center)
 			[
-				SAssignNew(Slider, SSlider)
-				.IsFocusable(false)
-				.Value(Value)
-				.OnValueChanged_Lambda([OnChanged](float NewVal) { OnChanged(NewVal); })
+				SNew(SBox)
+				.MinDesiredHeight(SliderHeight)
+				[
+					SAssignNew(Slider, SSlider)
+					.IsFocusable(false)
+					.Value(Value)
+					.OnValueChanged_Lambda([OnChanged](float NewVal) { OnChanged(NewVal); })
+				]
 			]
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
@@ -286,29 +296,12 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	const int32 SafePreset = FMath::Clamp(CurrentQualityPreset, 0, 3);
 	TSharedPtr<FString> InitiallySelectedQuality = QualityOptions[SafePreset];
 
-	// A solid brush: the default border brush is a hollow frame, which lets whatever is behind
-	// the settings show through the text.
-	return SNew(SBorder)
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Center)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.02f, 0.05f, 0.1f, 0.97f))
-		[
-			SNew(SBox)
-			.WidthOverride(540.0f)
-			[
-				SNew(SVerticalBox)
-				// Title
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(20.0f, 15.0f, 20.0f, 10.0f)
-				.HAlign(HAlign_Center)
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("SETTINGS")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
-					.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
-				]
+	// Sized for the screen (KiteSurfMenuLayout): the rows scroll under a fixed title row whose
+	// BACK button stays in reach, and on a touch screen every control is thumb-sized. Window mode,
+	// resolution and vsync are a desktop's business and are not shown on a phone or tablet.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const EVisibility DisplayRowVisibility = KiteSurfMenuLayout::ShowsDisplaySettings() ? EVisibility::Visible : EVisibility::Collapsed;
+	const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
 				// Wind, kite, board and rider are chosen on the gear screen.
 				// Volume row
 				+ SVerticalBox::Slot()
@@ -332,13 +325,17 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 					.Padding(10.0f, 0.0f)
 					.VAlign(VAlign_Center)
 					[
-						SAssignNew(SlateVolumeSlider, SSlider)
-						.IsFocusable(false)
-						.Value(CurrentVolume)
-						.OnValueChanged_Lambda([this](float NewVal)
-						{
-							OnVolumeSliderChanged(NewVal);
-						})
+						SNew(SBox)
+						.MinDesiredHeight(SliderHeight)
+						[
+							SAssignNew(SlateVolumeSlider, SSlider)
+							.IsFocusable(false)
+							.Value(CurrentVolume)
+							.OnValueChanged_Lambda([this](float NewVal)
+							{
+								OnVolumeSliderChanged(NewVal);
+							})
+						]
 					]
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
@@ -378,6 +375,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 				.Padding(20.0f, 6.0f)
 				[
 					SNew(SHorizontalBox)
+					.Visibility(DisplayRowVisibility)
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
 					.VAlign(VAlign_Center)
@@ -415,6 +413,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 				.Padding(20.0f, 6.0f)
 				[
 					SNew(SHorizontalBox)
+					.Visibility(DisplayRowVisibility)
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
 					.VAlign(VAlign_Center)
@@ -439,7 +438,8 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						{
 							return SNew(STextBlock)
 								.Text(FText::FromString(*Item))
-								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14));
+								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+								.Margin(FMargin(6.0f, KiteSurfMenuLayout::IsTouchUI() ? 14.0f : 2.0f)); // a finger-sized row in the list on a touch screen
 						})
 						.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewItem, ESelectInfo::Type)
 						{
@@ -539,7 +539,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 				[
 					SAssignNew(SlateMotionBarNote, STextBlock)
 					.Text(FText::FromString(GetMotionBarNote()))
-					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 12 : 10))
 					.ColorAndOpacity(FLinearColor(0.55f, 0.75f, 0.9f))
 					.AutoWrapText(true)
 				]
@@ -697,6 +697,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 				.Padding(20.0f, 6.0f)
 				[
 					SNew(SHorizontalBox)
+					.Visibility(DisplayRowVisibility)
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
 					.VAlign(VAlign_Center)
@@ -758,7 +759,8 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						{
 							return SNew(STextBlock)
 								.Text(FText::FromString(*Item))
-								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14));
+								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+								.Margin(FMargin(6.0f, KiteSurfMenuLayout::IsTouchUI() ? 14.0f : 2.0f)); // a finger-sized row in the list on a touch screen
 						})
 						.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewItem, ESelectInfo::Type)
 						{
@@ -778,26 +780,76 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						]
 					]
 				]
-				// Back button
+				;
+
+	ScrollBox = KiteSurfMenuLayout::MakeScrollBox();
+	ScrollBox->AddSlot()
+	.Padding(FMargin(0.0f, 4.0f, 0.0f, 14.0f))
+	[
+		Rows
+	];
+	Navigator.AddScrollBox(ScrollBox);
+
+	const float PanelWidth = FMath::Min(Layout.bTouch ? 680.0f : 540.0f, static_cast<float>(Layout.ContentSize.X));
+	const TSharedRef<SWidget> Screen = SNew(SBox)
+		.HAlign(HAlign_Center)
+		[
+			SNew(SBox)
+			.WidthOverride(PanelWidth)
+			[
+				SNew(SVerticalBox)
 				+ SVerticalBox::Slot()
 				.AutoHeight()
-				.Padding(20.0f, 20.0f, 20.0f, 15.0f)
-				.HAlign(HAlign_Center)
+				.Padding(10.0f, 6.0f, 10.0f, 8.0f)
 				[
-					SAssignNew(SlateBackButton, SButton)
-					.IsFocusable(false)
-					.OnClicked_Lambda([this]()
+					KiteSurfMenuLayout::MakeHeader(Layout, FText::FromString(TEXT("SETTINGS")), SlateBackButton, [this]()
 					{
+						KiteSurfMenuStyle::PlayMenuSound(this, EKiteMenuSound::Back);
 						OnBackClicked();
-						return FReply::Handled();
 					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("  BACK  ")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-					]
+				]
+				+ SVerticalBox::Slot()
+				.FillHeight(1.0f)
+				[
+					ScrollBox.ToSharedRef()
 				]
 			]
+		];
+
+	if (Layout.bTouch)
+	{
+		// Thumb-sized: the toggles and drop-downs padded to the touch target, the sliders given a
+		// thumb a finger can find.
+		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+		{
+			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
+		}
+		const float ComboPad = FMath::Max(3.0f, (Layout.MinTarget - 28.0f) * 0.5f);
+		if (SlateResolutionCombo.IsValid())
+		{
+			SlateResolutionCombo->SetButtonContentPadding(FMargin(10.0f, ComboPad));
+		}
+		if (SlateQualityCombo.IsValid())
+		{
+			SlateQualityCombo->SetButtonContentPadding(FMargin(10.0f, ComboPad));
+		}
+		for (const TSharedPtr<SSlider>& Slider : { SlateVolumeSlider, SlateMusicSlider, SlateAmbientSlider, SlateEffectsSlider })
+		{
+			if (Slider.IsValid())
+			{
+				Slider->SetStyle(KiteSurfMenuLayout::GetTouchSliderStyle());
+			}
+		}
+	}
+
+	// A solid brush: the default border brush is a hollow frame, which lets whatever is behind
+	// the settings show through the text.
+	return SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(0.02f, 0.05f, 0.1f, 0.97f))
+		.Padding(0.0f)
+		[
+			KiteSurfMenuLayout::WrapScreen(Screen)
 		];
 }
 
@@ -1326,21 +1378,29 @@ void UKiteSurfSettingsWidget::BuildNavigation()
 	Navigator.AddSlider(SlateMusicSlider, [this](int32 Direction) { OnMusicSliderChanged(CurrentMusicVolume + 0.05f * Direction); });
 	Navigator.AddSlider(SlateAmbientSlider, [this](int32 Direction) { OnAmbientSliderChanged(CurrentAmbientVolume + 0.05f * Direction); });
 	Navigator.AddSlider(SlateEffectsSlider, [this](int32 Direction) { OnEffectsSliderChanged(CurrentEffectsVolume + 0.05f * Direction); });
-	Navigator.AddButton(SlateFullscreenButton, [this]() { ToggleFullscreen(); }, true);
-	Navigator.AddText(SlateResolutionText, [this](int32 Direction)
+	// Window mode, resolution and vsync are not shown on a phone or tablet.
+	const bool bDisplayRows = KiteSurfMenuLayout::ShowsDisplaySettings();
+	if (bDisplayRows)
 	{
-		// Step to the neighbouring resolution; from one that is not in the list, start at its end.
-		const int32 Current = SupportedResolutions.IndexOfByKey(CurrentResolution);
-		const int32 Next = Current == INDEX_NONE ? (Direction > 0 ? 0 : SupportedResolutions.Num() - 1) : Current + Direction;
-		SetResolutionByIndex(FMath::Clamp(Next, 0, FMath::Max(SupportedResolutions.Num() - 1, 0)));
-	});
+		Navigator.AddButton(SlateFullscreenButton, [this]() { ToggleFullscreen(); }, true);
+		Navigator.AddText(SlateResolutionText, [this](int32 Direction)
+		{
+			// Step to the neighbouring resolution; from one that is not in the list, start at its end.
+			const int32 Current = SupportedResolutions.IndexOfByKey(CurrentResolution);
+			const int32 Next = Current == INDEX_NONE ? (Direction > 0 ? 0 : SupportedResolutions.Num() - 1) : Current + Direction;
+			SetResolutionByIndex(FMath::Clamp(Next, 0, FMath::Max(SupportedResolutions.Num() - 1, 0)));
+		});
+	}
 	Navigator.AddButton(SlateMotionBarButton, [this]() { ToggleMotionBar(); }, true);
 	Navigator.AddButton(SlateMotionSheetModeButton, [this]() { ToggleMotionSheetMode(); }, true);
 	Navigator.AddButton(SlateTouchKiteButton, [this]() { ToggleTouchKiteMode(); }, true);
 	Navigator.AddButton(SlateTiltSensitivityButton, [this]() { CycleTiltSensitivity(1); }, true);
 	Navigator.AddButton(SlateBarReturnsButton, [this]() { ToggleBarReturnsToMiddle(); }, true);
 	Navigator.AddButton(SlateHapticsButton, [this]() { ToggleHaptics(); }, true);
-	Navigator.AddButton(SlateVSyncButton, [this]() { ToggleVSync(); }, true);
+	if (bDisplayRows)
+	{
+		Navigator.AddButton(SlateVSyncButton, [this]() { ToggleVSync(); }, true);
+	}
 	Navigator.AddText(SlateQualityText, [this](int32 Direction) { SetQualityPreset(CurrentQualityPreset + Direction); });
 	Navigator.AddButton(SlateBackButton, [this]() { OnBackClicked(); });
 }

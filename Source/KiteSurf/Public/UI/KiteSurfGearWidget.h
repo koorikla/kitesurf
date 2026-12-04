@@ -42,6 +42,9 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "Gear")
 	bool bDuringRide = false;
 
+	/** The least content width (local units) for the gear, spot and preview panels side by side. */
+	static constexpr float SideBySideMinWidth = 1400.0f;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Gear")
 	ERiderCharacter CurrentRider = ERiderCharacter::Santa;
 
@@ -161,6 +164,8 @@ private:
 	TSharedPtr<STextBlock> PreviewDescription;
 	TSharedPtr<STextBlock> PreviewRig;
 	bool bDraggingPreview = false;
+	/** How wide the preview is drawn (local units): 400 with room, less on a short screen. */
+	float PreviewDisplayWidth = 400.0f;
 	TSharedRef<SWidget> BuildChoiceRow(const TCHAR* Label, TSharedPtr<SButton>& OutButton, TSharedPtr<STextBlock>& OutValueText, TSharedPtr<STextBlock>& OutDescriptionText, TFunction<void()> OnClicked);
 
 	bool bChoicesLoaded = false;

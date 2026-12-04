@@ -3,6 +3,8 @@
 #include "KiteSurfUnits.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfMenuLayout.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "UI/KiteSurfSaveGame.h"
 #include "UI/KiteSurfGearPreview.h"
 #include "KiteSurf.h"
@@ -132,25 +134,32 @@ void UKiteSurfGearWidget::UpdatePreview()
 
 TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 {
-	auto Arrow = [](const TCHAR* Glyph, TFunction<void()> OnClicked)
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	auto Arrow = [&Layout](const TCHAR* Glyph, TFunction<void()> OnClicked)
 	{
-		return SNew(SButton)
-			.IsFocusable(false)
-			.VAlign(VAlign_Center)
-			.OnClicked_Lambda([OnClicked]()
-			{
-				OnClicked();
-				return FReply::Handled();
-			})
+		return SNew(SBox)
+			.MinDesiredWidth(Layout.bTouch ? Layout.MinTarget : 0.0f)
+			.MinDesiredHeight(Layout.bTouch ? Layout.MinTarget : 0.0f)
 			[
-				SNew(STextBlock)
-				.Text(FText::FromString(Glyph))
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
-				.Margin(FMargin(10.0f, 2.0f))
+				SNew(SButton)
+				.IsFocusable(false)
+				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
+				.OnClicked_Lambda([OnClicked]()
+				{
+					OnClicked();
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Glyph))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
+					.Margin(FMargin(10.0f, 2.0f))
+				]
 			];
 	};
 
-	constexpr float PreviewWidth = 400.0f;
+	const float PreviewWidth = PreviewDisplayWidth;
 	const float PreviewHeight = PreviewWidth * AKiteSurfGearPreview::ImageHeight / AKiteSurfGearPreview::ImageWidth;
 
 	return SNew(SVerticalBox)
@@ -186,7 +195,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 		.Padding(14.0f, 0.0f, 14.0f, 8.0f)
 		[
 			SAssignNew(PreviewDescription, STextBlock)
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 11))
 			.ColorAndOpacity(HintColor)
 		]
 		// The stand, turning; drag it to turn it by hand.
@@ -254,7 +263,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 		[
 			SNew(STextBlock)
 			.Text(FText::FromString(TEXT("Drag to turn")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 10))
 			.ColorAndOpacity(HintColor)
 		];
 }
@@ -302,7 +311,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildChoiceRow(const TCHAR* Label, TSha
 		.Padding(120.0f, 3.0f, 0.0f, 0.0f)
 		[
 			SAssignNew(OutDescriptionText, STextBlock)
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 10))
 			.ColorAndOpacity(HintColor)
 			.AutoWrapText(true)
 		];
@@ -320,6 +329,23 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 	BackgroundTexture = KiteSurfMenuStyle::LoadBackgroundTexture();
 	KiteSurfMenuStyle::SetupBackgroundBrush(BackgroundBrush, BackgroundTexture);
 
+	// Sized for the screen (KiteSurfMenuLayout). With room, the gear, the spot and the preview
+	// stand side by side as on a desktop; on a short screen (a phone in landscape) the gear and
+	// the spot share one list that scrolls by drag, beside the preview and the RIDE button.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const bool bSideBySide = !Layout.IsShort() && Layout.ContentSize.X >= SideBySideMinWidth;
+	if (bSideBySide)
+	{
+		PreviewDisplayWidth = 400.0f;
+	}
+	else
+	{
+		// The preview's height is what is left beside the list once its captions and the
+		// buttons are in; it keeps the picture's shape.
+		const float PreviewHeight = static_cast<float>(Layout.ContentSize.Y) - 200.0f - Layout.MinTarget;
+		PreviewDisplayWidth = FMath::Clamp(PreviewHeight * AKiteSurfGearPreview::ImageWidth / AKiteSurfGearPreview::ImageHeight, 180.0f, 400.0f);
+	}
+
 	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
 		+ SVerticalBox::Slot()
 		.AutoHeight()
@@ -336,7 +362,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		[
 			SNew(STextBlock)
 			.Text(FText::FromString(TEXT("Pick the wind, then rig for it.")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 11))
 			.ColorAndOpacity(HintColor)
 		]
 		// Wind
@@ -361,14 +387,19 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 			.FillWidth(1.0f)
 			.VAlign(VAlign_Center)
 			[
-				SAssignNew(WindSlider, SSlider)
-				.IsFocusable(false)
-				.Value((CurrentWindKnots - MinWindKnots) / (MaxWindKnots - MinWindKnots))
-				.StepSize(1.0f / (MaxWindKnots - MinWindKnots))
-				.OnValueChanged_Lambda([this](float Normalised)
-				{
-					SetWindKnots(MinWindKnots + Normalised * (MaxWindKnots - MinWindKnots));
-				})
+				// A full touch target tall on a touch screen.
+				SNew(SBox)
+				.MinDesiredHeight(Layout.bTouch ? Layout.MinTarget : 0.0f)
+				[
+					SAssignNew(WindSlider, SSlider)
+					.IsFocusable(false)
+					.Value((CurrentWindKnots - MinWindKnots) / (MaxWindKnots - MinWindKnots))
+					.StepSize(1.0f / (MaxWindKnots - MinWindKnots))
+					.OnValueChanged_Lambda([this](float Normalised)
+					{
+						SetWindKnots(MinWindKnots + Normalised * (MaxWindKnots - MinWindKnots));
+					})
+				]
 			]
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
@@ -398,19 +429,22 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		[
 			BuildChoiceRow(TEXT("RIDER"), RiderButton, RiderText, RiderDescription, [this]() { CycleRider(); })
 		]
-		// Buttons
-		+ SVerticalBox::Slot()
-		.AutoHeight()
-		.Padding(20.0f, 18.0f, 20.0f, 14.0f)
+		;
+
+	// RIDE (APPLY over a ride) and BACK: under the rows on a desktop, under the preview at the
+	// bottom right on a short screen, where the right thumb is.
+	const TSharedRef<SWidget> Actions = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot()
+		.FillWidth(1.0f)
+		.Padding(0.0f, 0.0f, 6.0f, 0.0f)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			.Padding(0.0f, 0.0f, 6.0f, 0.0f)
+			SNew(SBox)
+			.MinDesiredHeight(Layout.MinTarget)
 			[
 				SAssignNew(ConfirmButton, SButton)
 				.IsFocusable(false)
 				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
 				.OnClicked_Lambda([this]()
 				{
 					Confirm();
@@ -423,12 +457,17 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 					.Margin(FMargin(10.0f, 6.0f))
 				]
 			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
+		]
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		[
+			SNew(SBox)
+			.MinDesiredHeight(Layout.MinTarget)
 			[
 				SAssignNew(BackButton, SButton)
 				.IsFocusable(false)
 				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
 				.OnClicked_Lambda([this]()
 				{
 					Cancel();
@@ -459,7 +498,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		[
 			SNew(STextBlock)
 			.Text(FText::FromString(TEXT("What is in the water.")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 11))
 			.ColorAndOpacity(HintColor)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
@@ -479,59 +518,131 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 			BuildChoiceRow(TEXT("SHARKS"), SharksButton, SharksText, SharksDescription, [this]() { ToggleSharks(); })
 		];
 
-	const TSharedRef<SWidget> Panel = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot()
-		.AutoWidth()
-		.VAlign(VAlign_Top)
-		[
-			SNew(SBox)
-			.WidthOverride(520.0f)
+	auto FitHeight = [](const TSharedRef<SWidget>& Content) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox)
+			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
 			[
-				KiteSurfMenuStyle::BuildPanel(Rows)
-			]
-		]
-		+ SHorizontalBox::Slot()
-		.AutoWidth()
-		.VAlign(VAlign_Top)
-		.Padding(18.0f, 0.0f, 0.0f, 0.0f)
-		[
-			SNew(SBox)
-			.WidthOverride(400.0f)
-			[
-				KiteSurfMenuStyle::BuildPanel(SpotRows)
-			]
-		]
-		// Who and what: the rider, kite and board as chosen, turning on a stand.
-		+ SHorizontalBox::Slot()
-		.AutoWidth()
-		.VAlign(VAlign_Top)
-		.Padding(18.0f, 0.0f, 0.0f, 0.0f)
-		[
-			KiteSurfMenuStyle::BuildPanel(BuildPreviewPanel())
-		];
+				Content
+			];
+	};
 
-	TSharedRef<SWidget> Root = SNew(SBox)
-		.HAlign(HAlign_Left)
-		.VAlign(VAlign_Center)
-		.Padding(FMargin(70.0f, 0.0f, 0.0f, 0.0f))
+	TSharedPtr<SWidget> Panel;
+	if (bSideBySide)
+	{
+		Rows->AddSlot()
+		.AutoHeight()
+		.Padding(20.0f, 18.0f, 20.0f, 14.0f)
 		[
-			Panel
+			Actions
 		];
+		const TSharedRef<SScrollBox> RowsScroll = KiteSurfMenuLayout::MakeScrollBox();
+		RowsScroll->AddSlot()[Rows];
+		const TSharedRef<SScrollBox> SpotScroll = KiteSurfMenuLayout::MakeScrollBox();
+		SpotScroll->AddSlot()[SpotRows];
+		Navigator.AddScrollBox(RowsScroll);
+		Navigator.AddScrollBox(SpotScroll);
+		Panel = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Top)
+			[
+				SNew(SBox)
+				.WidthOverride(520.0f)
+				[
+					FitHeight(KiteSurfMenuStyle::BuildPanel(RowsScroll))
+				]
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Top)
+			.Padding(18.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SBox)
+				.WidthOverride(400.0f)
+				[
+					FitHeight(KiteSurfMenuStyle::BuildPanel(SpotScroll))
+				]
+			]
+			// Who and what: the rider, kite and board as chosen, turning on a stand.
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Top)
+			.Padding(18.0f, 0.0f, 0.0f, 0.0f)
+			[
+				FitHeight(KiteSurfMenuStyle::BuildPanel(BuildPreviewPanel()))
+			];
+	}
+	else
+	{
+		Rows->AddSlot()
+		.AutoHeight()
+		[
+			SpotRows
+		];
+		const TSharedRef<SScrollBox> RowsScroll = KiteSurfMenuLayout::MakeScrollBox();
+		RowsScroll->AddSlot()[Rows];
+		Navigator.AddScrollBox(RowsScroll);
+		Panel = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.MaxWidth(620.0f)
+			[
+				KiteSurfMenuStyle::BuildPanel(RowsScroll)
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.Padding(14.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.FillHeight(1.0f)
+				[
+					KiteSurfMenuStyle::BuildPanel(BuildPreviewPanel())
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(0.0f, 10.0f, 0.0f, 0.0f)
+				[
+					Actions
+				]
+			];
+	}
+
+	// Over the paused game the game is dimmed behind; from the main menu the menu art is.
+	TSharedRef<SWidget> Root = KiteSurfMenuLayout::WrapScreen(
+		SNew(SBox)
+		.HAlign(bSideBySide && !bDuringRide ? HAlign_Left : HAlign_Center)
+		.VAlign(bSideBySide ? VAlign_Center : VAlign_Fill)
+		.Padding(FMargin(bSideBySide && !bDuringRide ? 46.0f : 0.0f, 0.0f, 0.0f, 0.0f))
+		[
+			Panel.ToSharedRef()
+		]);
 	if (bDuringRide)
 	{
-		// Over the paused game: dim it rather than replace it with the menu art.
 		Root = SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 			.BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.75f))
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
+			.Padding(0.0f)
 			[
-				Panel
+				Root
 			];
 	}
 	else
 	{
 		Root = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root);
+	}
+
+	if (Layout.bTouch)
+	{
+		for (const TSharedPtr<SButton>& Button : { KiteSizeButton, KiteModelButton, BoardButton, RiderButton, MapButton, SandbarsButton, IslandsButton, SharksButton })
+		{
+			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
+		}
+		if (WindSlider.IsValid())
+		{
+			WindSlider->SetStyle(KiteSurfMenuLayout::GetTouchSliderStyle());
+		}
 	}
 
 	UpdateTexts();

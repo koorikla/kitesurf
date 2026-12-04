@@ -1,6 +1,7 @@
 #include "UI/KiteSurfMenuNavigator.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace
@@ -44,6 +45,14 @@ int32 FKiteMenuNavigator::AddItem(FItem Item)
 	return Items.Add(MoveTemp(Item));
 }
 
+void FKiteMenuNavigator::AddScrollBox(const TSharedPtr<SScrollBox>& ScrollBox)
+{
+	if (ScrollBox.IsValid())
+	{
+		ScrollBoxes.AddUnique(ScrollBox);
+	}
+}
+
 int32 FKiteMenuNavigator::AddButton(const TSharedPtr<SButton>& Button, TFunction<void()> Activate, bool bCycles)
 {
 	FItem Item;
@@ -52,6 +61,7 @@ int32 FKiteMenuNavigator::AddButton(const TSharedPtr<SButton>& Button, TFunction
 		Item.Adjust = [Activate](int32) { Activate(); };
 	}
 	Item.Activate = MoveTemp(Activate);
+	Item.Widget = Button;
 	const TWeakPtr<SButton> WeakButton = Button;
 	Item.Highlight = [WeakButton](bool bSelected)
 	{
@@ -67,6 +77,7 @@ int32 FKiteMenuNavigator::AddSlider(const TSharedPtr<SSlider>& Slider, TFunction
 {
 	FItem Item;
 	Item.Adjust = MoveTemp(Adjust);
+	Item.Widget = Slider;
 	const TWeakPtr<SSlider> WeakSlider = Slider;
 	Item.Highlight = [WeakSlider](bool bSelected)
 	{
@@ -83,6 +94,7 @@ int32 FKiteMenuNavigator::AddText(const TSharedPtr<STextBlock>& Text, TFunction<
 {
 	FItem Item;
 	Item.Adjust = MoveTemp(Adjust);
+	Item.Widget = Text;
 	const TWeakPtr<STextBlock> WeakText = Text;
 	Item.Highlight = [WeakText](bool bSelected)
 	{
@@ -110,6 +122,17 @@ void FKiteMenuNavigator::Select(int32 Index)
 	if (Items[Selected].Highlight)
 	{
 		Items[Selected].Highlight(true);
+	}
+	// Bring it on screen in whichever list holds it (a list that does not hold it ignores this).
+	if (const TSharedPtr<SWidget> Widget = Items[Selected].Widget.Pin())
+	{
+		for (const TWeakPtr<SScrollBox>& WeakBox : ScrollBoxes)
+		{
+			if (const TSharedPtr<SScrollBox> Box = WeakBox.Pin())
+			{
+				Box->ScrollDescendantIntoView(Widget, true, EDescendantScrollDestination::IntoView);
+			}
+		}
 	}
 }
 

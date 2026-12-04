@@ -6,6 +6,9 @@
 #include "Tricks/TrickTypes.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfMenuLayout.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Blueprint/WidgetTree.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
@@ -859,6 +862,10 @@ FKiteMenuNavigator::FItem UKiteSurfSchoolWidget::MakeChapterItem(FName Chapter)
 		FocusLesson(Ids[Next]);
 	};
 	Item.Activate = [this]() { StartFocusedLesson(); };
+	if (const TWeakPtr<SWidget>* Row = ChapterWidgets.Find(Chapter))
+	{
+		Item.Widget = *Row;
+	}
 	Item.Highlight = [this, Chapter](bool bSelected)
 	{
 		if (!bSelected)
@@ -1046,9 +1053,11 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 		return FSlateColor(Tile && !Tile->bLocked ? FLinearColor::White : SchoolDimColor);
 	};
 
+	// A little bigger on a touch screen, where a tile is tapped and its title read at arm's length.
+	const bool bTouch = KiteSurfMenuLayout::IsTouchUI();
 	return SNew(SBox)
-		.WidthOverride(104.0f)
-		.HeightOverride(86.0f)
+		.WidthOverride(bTouch ? 118.0f : 104.0f)
+		.HeightOverride(bTouch ? 98.0f : 86.0f)
 		[
 			// The outline: gold on the tile in focus while its row is selected.
 			SNew(SBorder)
@@ -1112,7 +1121,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 					[
 						SNew(STextBlock)
 						.Text(Title)
-						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 9))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", bTouch ? 11 : 9))
 						.ColorAndOpacity_Lambda(TextColor)
 						.AutoWrapText(true)
 					]
@@ -1134,7 +1143,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 						[
 							SNew(STextBlock)
 							.Text_Lambda([this, LessonId]() { return GetTileBadge(LessonId); })
-							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 8))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", bTouch ? 9 : 8))
 							.ColorAndOpacity_Lambda([this, LessonId]()
 							{
 								const FLessonListItem* Tile = FindTile(LessonId);
@@ -1163,16 +1172,20 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildChapter(const FSchoolChapterInfo
 	}
 	else
 	{
-		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		// The tiles wrap onto a second line when the panel is narrower than the chapter.
+		TSharedRef<SWrapBox> Row = SNew(SWrapBox)
+			.UseAllottedSize(true)
+			.InnerSlotPadding(FVector2D(4.0f, 4.0f));
 		for (const FName& Id : Ids)
 		{
-			Row->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[BuildTile(Id, ChapterId)];
+			Row->AddSlot()[BuildTile(Id, ChapterId)];
 		}
 		Content = Row;
 	}
 
-	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot()
+	TSharedRef<SVerticalBox> ChapterBox = SNew(SVerticalBox);
+	ChapterWidgets.Add(ChapterId, ChapterBox);
+	ChapterBox->AddSlot()
 		.AutoHeight()
 		.Padding(0.0f, 0.0f, 0.0f, 4.0f)
 		[
@@ -1213,39 +1226,62 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildChapter(const FSchoolChapterInfo
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
 				.ColorAndOpacity(SchoolHintColor)
 			]
-		]
-		+ SVerticalBox::Slot()
+		];
+	ChapterBox->AddSlot()
 		.AutoHeight()
 		[
 			Content
 		];
+	return ChapterBox;
 }
 
 TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 {
 	using namespace KiteSurfSchoolPrivate;
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	ChapterWidgets.Reset();
+
+	// The title row stays put with BACK at its top left; the chapters scroll under it.
+	const TSharedRef<SWidget> Header = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		.Padding(0.0f, 0.0f, 16.0f, 0.0f)
+		[
+			SNew(SBox)
+			.MinDesiredHeight(Layout.MinTarget)
+			.MinDesiredWidth(FMath::Max(Layout.MinTarget * 2.0f, 110.0f))
+			[
+				MakeButton(BackButton, LOCTEXT("Back", "BACK"), [this]() { Close(); }, 16)
+			]
+		]
+		+ SHorizontalBox::Slot()
+		.FillWidth(1.0f)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("SchoolTitle", "SCHOOL"))
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 26))
+				.ColorAndOpacity(SchoolTitleColor)
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text_Lambda([this]() { return GetOverallProgressText(); })
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+				.ColorAndOpacity(SchoolHintColor)
+			]
+		];
+
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox)
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, 14.0f, 20.0f, 2.0f)
-		[
-			SNew(STextBlock)
-			.Text(LOCTEXT("SchoolTitle", "SCHOOL"))
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 26))
-			.ColorAndOpacity(SchoolTitleColor)
-		]
-		+ SVerticalBox::Slot()
-		.AutoHeight()
-		.Padding(20.0f, 0.0f, 20.0f, 10.0f)
-		[
-			SNew(STextBlock)
-			.Text_Lambda([this]() { return GetOverallProgressText(); })
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
-			.ColorAndOpacity(SchoolHintColor)
-		]
-		+ SVerticalBox::Slot()
-		.AutoHeight()
-		.Padding(20.0f, 0.0f, 20.0f, 12.0f)
+		.Padding(20.0f, 4.0f, 20.0f, 12.0f)
 		[
 			MakeButton(ContinueButton, TAttribute<FText>::CreateLambda([this]()
 			{
@@ -1267,43 +1303,46 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 
 	Box->AddSlot()
 		.AutoHeight()
+		.HAlign(HAlign_Left)
 		.Padding(20.0f, 10.0f, 20.0f, 14.0f)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			[
-				MakeButton(ResetButton, LOCTEXT("ResetProgress", "RESET PROGRESS"), [this]() { RequestReset(); }, 13)
-			]
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNullWidget::NullWidget
-			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			[
-				MakeButton(BackButton, LOCTEXT("Back", "BACK"), [this]() { Close(); }, 16)
-			]
+			MakeButton(ResetButton, LOCTEXT("ResetProgress", "RESET PROGRESS"), [this]() { RequestReset(); }, 13)
 		];
-	return Box;
+
+	MapScroll = KiteSurfMenuLayout::MakeScrollBox();
+	MapScroll->AddSlot()[Box];
+	Navigator.AddScrollBox(MapScroll);
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(14.0f, 10.0f, 20.0f, 8.0f)
+		[
+			Header
+		]
+		+ SVerticalBox::Slot()
+		.FillHeight(1.0f)
+		[
+			MapScroll.ToSharedRef()
+		];
 }
 
 TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildDetailPanel()
 {
 	using namespace KiteSurfSchoolPrivate;
-	auto Section = [](const FText& Label) -> TSharedRef<SWidget>
+	const bool bTouchText = KiteSurfMenuLayout::IsTouchUI(); // larger text, read on a small screen
+	auto Section = [bTouchText](const FText& Label) -> TSharedRef<SWidget>
 	{
 		return SNew(STextBlock)
 			.Text(Label)
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", bTouchText ? 12 : 10))
 			.ColorAndOpacity(SchoolHintColor);
 	};
-	auto Body = [](TFunction<FText()> Text) -> TSharedRef<SWidget>
+	auto Body = [bTouchText](TFunction<FText()> Text) -> TSharedRef<SWidget>
 	{
 		return SNew(STextBlock)
 			.Text_Lambda([Text]() { return Text(); })
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", bTouchText ? 13 : 11))
 			.ColorAndOpacity(FLinearColor(0.92f, 0.95f, 1.0f))
 			.AutoWrapText(true);
 	};
@@ -1330,7 +1369,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildDetailPanel()
 	};
 	constexpr float Pad = 18.0f;
 
-	return SNew(SVerticalBox)
+	const TSharedRef<SVerticalBox> Details = SNew(SVerticalBox)
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		.Padding(Pad, 16.0f, Pad, 2.0f)
@@ -1397,10 +1436,23 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildDetailPanel()
 		[
 			SNew(STextBlock)
 			.Text(LOCTEXT("AssistHint", "Fewer assists earn 2 stars, none at all 3."))
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", 9))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 11 : 9))
 			.ColorAndOpacity(SchoolHintColor)
+			.AutoWrapText(true)
+		];
+
+	DetailScroll = KiteSurfMenuLayout::MakeScrollBox();
+	DetailScroll->AddSlot()[Details];
+	Navigator.AddScrollBox(DetailScroll);
+
+	// START stays at the bottom, in reach, whatever the details' length.
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.FillHeight(1.0f)
+		[
+			DetailScroll.ToSharedRef()
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(Pad, 4.0f, Pad, 4.0f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(Pad, 8.0f, Pad, 4.0f)
 		[
 			MakeButton(StartButton, TAttribute<FText>::CreateLambda([this]()
 			{
@@ -1439,7 +1491,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildConfirmPanel()
 		.Visibility_Lambda([this]() { return bConfirmingReset ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SBox)
-			.WidthOverride(480.0f)
+			.WidthOverride(KiteSurfMenuLayout::IsTouchUI() ? 560.0f : 480.0f)
 			[
 				KiteSurfMenuStyle::BuildPanel(
 					SNew(SVerticalBox)
@@ -1496,15 +1548,31 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::RebuildWidget()
 	BackgroundTexture = KiteSurfMenuStyle::LoadBackgroundTexture();
 	KiteSurfMenuStyle::SetupBackgroundBrush(BackgroundBrush, BackgroundTexture);
 
+	// Sized for the screen (KiteSurfMenuLayout): the lesson map and the lesson's details side by
+	// side, each as wide as fits (the tiles wrap in a narrow map), as tall as the screen allows,
+	// and scrolling by drag when their content is taller.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const float Width = static_cast<float>(Layout.ContentSize.X);
+	const float DetailWidth = FMath::Clamp(Width * 0.36f, 330.0f, 470.0f);
+	const float MapWidth = FMath::Clamp(Width - DetailWidth - 18.0f, 420.0f, 800.0f);
+	auto FitHeight = [](const TSharedRef<SWidget>& Content) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox)
+			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
+			[
+				Content
+			];
+	};
+
 	const TSharedRef<SWidget> Panels = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot()
 		.AutoWidth()
 		.VAlign(VAlign_Top)
 		[
 			SNew(SBox)
-			.WidthOverride(800.0f)
+			.WidthOverride(MapWidth)
 			[
-				KiteSurfMenuStyle::BuildPanel(BuildMapPanel())
+				FitHeight(KiteSurfMenuStyle::BuildPanel(BuildMapPanel()))
 			]
 		]
 		+ SHorizontalBox::Slot()
@@ -1513,34 +1581,41 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::RebuildWidget()
 		.Padding(18.0f, 0.0f, 0.0f, 0.0f)
 		[
 			SNew(SBox)
-			.WidthOverride(470.0f)
+			.WidthOverride(DetailWidth)
 			[
-				KiteSurfMenuStyle::BuildPanel(BuildDetailPanel())
+				FitHeight(KiteSurfMenuStyle::BuildPanel(BuildDetailPanel()))
 			]
 		];
 
-	TSharedRef<SWidget> Root = SNullWidget::NullWidget;
+	if (Layout.bTouch)
+	{
+		for (const TSharedPtr<SButton>& Button : { ContinueButton, WindButton, AssistsButton, StartButton, DemoButton, ResetButton, BackButton, ConfirmResetButton, CancelResetButton })
+		{
+			KiteSurfMenuLayout::PadToTarget(Layout, Button, 26.0f);
+		}
+	}
+
+	TSharedRef<SWidget> Root = KiteSurfMenuLayout::WrapScreen(
+		SNew(SBox)
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			Panels
+		]);
 	if (bDuringRide)
 	{
 		// Over the paused game: dim it rather than replace it with the menu art.
 		Root = SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 			.BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.75f))
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
+			.Padding(0.0f)
 			[
-				Panels
+				Root
 			];
 	}
 	else
 	{
-		Root = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()),
-			SNew(SBox)
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
-			[
-				Panels
-			]);
+		Root = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root);
 	}
 
 	return SNew(SOverlay)
@@ -1550,7 +1625,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::RebuildWidget()
 		]
 		+ SOverlay::Slot()
 		[
-			BuildConfirmPanel()
+			KiteSurfMenuLayout::WrapScreen(BuildConfirmPanel())
 		];
 }
 

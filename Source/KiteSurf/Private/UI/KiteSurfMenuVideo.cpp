@@ -8,6 +8,7 @@
 #include "MoviePlayer.h"
 #include "RHI.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfMenuLayout.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -180,10 +181,13 @@ void UKiteSurfMenuVideoSubsystem::PrepareLoadingScreen()
 		KiteSurfMenuStyle::SetupBackgroundBrush(LoadingBrush, LoadingTexture);
 	}
 
-	const TSharedRef<SWidget> Caption = SNew(SBox)
+	// Inside the safe area and scaled for the screen, as the menus are. Fixed now, on the game
+	// thread: the movie player may draw the loading screen from its own thread.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const TSharedRef<SWidget> Caption = KiteSurfMenuLayout::WrapScreen(Layout, SNew(SBox)
 		.HAlign(HAlign_Right)
 		.VAlign(VAlign_Bottom)
-		.Padding(FMargin(0.0f, 0.0f, 70.0f, 60.0f))
+		.Padding(Layout.bTouch ? FMargin(0.0f, 0.0f, 12.0f, 8.0f) : FMargin(0.0f, 0.0f, 46.0f, 36.0f))
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot()
@@ -208,7 +212,7 @@ void UKiteSurfMenuVideoSubsystem::PrepareLoadingScreen()
 				.ShadowOffset(FVector2D(1.0f, 1.0f))
 				.ShadowColorAndOpacity(FLinearColor(0.0f, 0.05f, 0.12f, 0.6f))
 			]
-		];
+		]);
 
 	FLoadingScreenAttributes Attributes;
 	Attributes.bAutoCompleteWhenLoadingCompletes = true;

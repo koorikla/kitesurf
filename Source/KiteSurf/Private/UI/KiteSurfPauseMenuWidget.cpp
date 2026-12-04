@@ -2,6 +2,9 @@
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfMenuStyle.h"
 #include "UI/KiteSurfControlsLegend.h"
+#include "UI/KiteSurfControlsWidget.h"
+#include "UI/KiteSurfMenuLayout.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "UI/KiteSurfSettingsWidget.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfSchoolWidget.h"
@@ -58,6 +61,57 @@ void UKiteSurfPauseMenuWidget::NativeConstruct()
 	FocusFirst();
 }
 
+bool UKiteSurfPauseMenuWidget::WantsControlsItem() const
+{
+	// On a desktop wide enough, the bindings stand beside the menu as they always did; on a touch
+	// screen (or a narrow window) they are a menu item instead.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	return !(Layout.ShowsKeyBindings() && Layout.ContentSize.X >= LegendBesideMinWidth);
+}
+
+TArray<UKiteSurfPauseMenuWidget::FPauseEntry> UKiteSurfPauseMenuWidget::GetEntries()
+{
+	TArray<FPauseEntry> Entries;
+	auto Add = [&Entries](TSharedPtr<SButton>& Button, const FString& Name, TAttribute<FText> Label, TFunction<void()> Action)
+	{
+		FPauseEntry& Entry = Entries.AddDefaulted_GetRef();
+		Entry.Button = &Button;
+		Entry.Name = Name;
+		Entry.Label = MoveTemp(Label);
+		Entry.Action = MoveTemp(Action);
+	};
+	Add(SlateResumeButton, TEXT("RESUME"), FText::FromString(TEXT("RESUME")), [this]() { OnResumeClicked(); });
+	Add(SlateRestartButton, TEXT("RESTART"), FText::FromString(TEXT("RESTART")), [this]() { OnRestartClicked(); });
+	Add(SlateGearButton, TEXT("GEAR"), FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); });
+	Add(SlateSessionButton, TEXT("BEST-THREE SESSION"), FText::FromString(TEXT("BEST-THREE SESSION (90 s)")), [this]() { OnSessionClicked(); });
+	// After the session, so the items above keep their places: SCHOOL in free ride, the lesson's three in a lesson.
+	if (bLessonItems)
+	{
+		Add(SlateRetryLessonButton, TEXT("RETRY LESSON"), FText::FromString(TEXT("RETRY LESSON")), [this]() { OnRetryLessonClicked(); });
+		Add(SlateLessonMenuButton, TEXT("LESSON MENU"), FText::FromString(TEXT("LESSON MENU")), [this]() { OnSchoolClicked(); });
+		Add(SlateFreeRideButton, TEXT("FREE RIDE"), TAttribute<FText>::CreateLambda([this]() { return GetFreeRideLabel(); }), [this]() { OnFreeRideClicked(); });
+	}
+	else
+	{
+		Add(SlateSchoolButton, TEXT("SCHOOL"), FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); });
+		// The freestyle heat after SCHOOL: free ride only, since a heat cannot start in a lesson.
+		Add(SlateHeatButton, TEXT("FREESTYLE HEAT"), FText::FromString(GetHeatLabel()), [this]() { OnHeatClicked(); });
+	}
+	Add(SlateSettingsButton, TEXT("SETTINGS"), FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); });
+	if (WantsControlsItem())
+	{
+		const FText Title = UKiteSurfControlsWidget::GetTitle(KiteSurfMenuLayout::IsTouchUI());
+		Add(SlateControlsButton, Title.ToString(), Title, [this]() { OnControlsClicked(); });
+	}
+	Add(SlateMainMenuButton, TEXT("MAIN MENU"), FText::FromString(TEXT("MAIN MENU")), [this]() { OnMainMenuClicked(); });
+	// No QUIT on iOS: Apple's guidelines leave closing an app to the system.
+	if (KiteSurfMenuLayout::ShouldShowQuit())
+	{
+		Add(SlateQuitButton, TEXT("QUIT"), FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); });
+	}
+	return Entries;
+}
+
 TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 {
 	if (WidgetTree && WidgetTree->RootWidget)
@@ -66,243 +120,131 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 	}
 	bLessonItems = GetRunningLesson() != nullptr;
 
-	// A button shown only in a lesson (bLessonItem) or only in free ride.
-	auto MakeItemButton = [this](TSharedPtr<SButton>& OutButton, TAttribute<FText> Label, TFunction<void()> OnClicked, bool bLessonItem) -> TSharedRef<SWidget>
-	{
-		return SAssignNew(OutButton, SButton)
-			.IsFocusable(false)
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
-			.Visibility_Lambda([this, bLessonItem]() { return bLessonItems == bLessonItem ? EVisibility::Visible : EVisibility::Collapsed; })
-			.OnClicked_Lambda([OnClicked]()
-			{
-				OnClicked();
-				return FReply::Handled();
-			})
-			[
-				SNew(STextBlock)
-				.Text(Label)
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-				.Margin(FMargin(10.0f, 8.0f))
-			];
-	};
+	// Sized for the screen (KiteSurfMenuLayout). The items fill as many columns as the height
+	// needs: one on a desktop, two on a phone in landscape, where a single column of thumb-sized
+	// buttons would run off the bottom.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const TArray<FPauseEntry> Entries = GetEntries();
+	const float Gap = Layout.bTouch ? 5.0f : 6.0f;
+	const float ItemHeight = FMath::Max(Layout.MinTarget, 44.0f) + 2.0f * Gap;
+	const float TitleHeight = Layout.bTouch ? 64.0f : 90.0f;
+	Columns = KiteSurfMenuLayout::ColumnsToFit(Entries.Num(), ItemHeight, static_cast<float>(Layout.ContentSize.Y) - TitleHeight);
+	RowsPerColumn = FMath::DivideAndRoundUp(FMath::Max(Entries.Num(), 1), Columns);
+	const float ColumnWidth = Layout.bTouch ? 410.0f : 380.0f; // wide enough for the longest label
+	const int32 ButtonFont = Layout.bTouch ? 18 : 16;
 
-	// Fallback Slate UI
-	// A solid brush, tinted mostly opaque, so the paused game is dimmed behind the menu.
-	return SNew(SBorder)
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Center)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.01f, 0.03f, 0.08f, 0.85f))
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot()
+	TSharedRef<SHorizontalBox> Grid = SNew(SHorizontalBox);
+	TSharedPtr<SVerticalBox> Column;
+	for (int32 Index = 0; Index < Entries.Num(); ++Index)
+	{
+		if (Index % RowsPerColumn == 0)
+		{
+			Grid->AddSlot()
 			.AutoWidth()
-			.VAlign(VAlign_Center)
+			.Padding(Index == 0 ? 0.0f : 14.0f, 0.0f, 0.0f, 0.0f)
 			[
+				SNew(SBox)
+				.WidthOverride(ColumnWidth)
+				[
+					SAssignNew(Column, SVerticalBox)
+				]
+			];
+		}
+		const FPauseEntry& Entry = Entries[Index];
+		const TFunction<void()> Action = Entry.Action;
+		Column->AddSlot()
+		.AutoHeight()
+		.Padding(0.0f, Gap)
+		[
 			SNew(SBox)
-			.WidthOverride(380.0f)
+			.MinDesiredHeight(Layout.MinTarget)
 			[
-				SNew(SVerticalBox)
-				// Title
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(20.0f, 25.0f, 20.0f, 20.0f)
+				SAssignNew(*Entry.Button, SButton)
+				.IsFocusable(false)
 				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
+				.OnClicked_Lambda([Action]()
+				{
+					Action();
+					return FReply::Handled();
+				})
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("PAUSED")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 28))
-					.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
-				]
-				// Resume Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					SAssignNew(SlateResumeButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnResumeClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("RESUME")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Restart Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					SAssignNew(SlateRestartButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnRestartClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("RESTART")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Gear Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					SAssignNew(SlateGearButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnGearClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("GEAR")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Best-three session button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					SAssignNew(SlateSessionButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnSessionClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("BEST-THREE SESSION (90 s)")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// School (free ride), or the running lesson's items.
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					MakeItemButton(SlateSchoolButton, FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }, false)
-				]
-				// Freestyle heat (free ride only), after SCHOOL so the items above keep their places.
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					MakeItemButton(SlateHeatButton, FText::FromString(GetHeatLabel()), [this]() { OnHeatClicked(); }, false)
-				]
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					MakeItemButton(SlateRetryLessonButton, FText::FromString(TEXT("RETRY LESSON")), [this]() { OnRetryLessonClicked(); }, true)
-				]
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					MakeItemButton(SlateLessonMenuButton, FText::FromString(TEXT("LESSON MENU")), [this]() { OnSchoolClicked(); }, true)
-				]
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					MakeItemButton(SlateFreeRideButton, TAttribute<FText>::CreateLambda([this]() { return GetFreeRideLabel(); }), [this]() { OnFreeRideClicked(); }, true)
-				]
-				// Settings Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					SAssignNew(SlateSettingsButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnSettingsClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("SETTINGS")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Main Menu Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f)
-				[
-					SAssignNew(SlateMainMenuButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnMainMenuClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("MAIN MENU")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Quit Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(25.0f, 6.0f, 25.0f, 25.0f)
-				[
-					SAssignNew(SlateQuitButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnQuitClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("QUIT")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
+					.Text(Entry.Label)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", ButtonFont))
+					.Margin(FMargin(10.0f, 8.0f))
 				]
 			]
-			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.VAlign(VAlign_Center)
-			.Padding(40.0f, 0.0f, 0.0f, 0.0f)
+		];
+	}
+
+	const TSharedRef<SScrollBox> MenuScroll = KiteSurfMenuLayout::MakeScrollBox();
+	MenuScroll->AddSlot()
+	.Padding(FMargin(25.0f, 0.0f, 25.0f, Layout.bTouch ? 14.0f : 25.0f))
+	[
+		Grid
+	];
+	Navigator.AddScrollBox(MenuScroll);
+
+	TSharedRef<SWidget> Menu = SNew(SVerticalBox)
+		// Title
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(20.0f, Layout.bTouch ? 8.0f : 25.0f, 20.0f, Layout.bTouch ? 8.0f : 20.0f)
+		.HAlign(HAlign_Center)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("PAUSED")))
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 28))
+			.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
+		]
+		+ SVerticalBox::Slot()
+		.FillHeight(1.0f)
+		[
+			MenuScroll
+		];
+
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		[
+			SNew(SBox)
+			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
 			[
-				KiteSurfControlsLegend::Build()
+				Menu
 			]
+		];
+	if (!WantsControlsItem())
+	{
+		const TSharedRef<SScrollBox> LegendScroll = KiteSurfMenuLayout::MakeScrollBox();
+		LegendScroll->AddSlot()[KiteSurfControlsLegend::Build()];
+		Row->AddSlot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		.Padding(40.0f, 0.0f, 0.0f, 0.0f)
+		[
+			SNew(SBox)
+			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
+			[
+				LegendScroll
+			]
+		];
+	}
+
+	// A solid brush, tinted mostly opaque, so the paused game is dimmed behind the menu.
+	return SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(0.01f, 0.03f, 0.08f, 0.85f))
+		.Padding(0.0f)
+		[
+			KiteSurfMenuLayout::WrapScreen(
+				SNew(SBox)
+				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
+				[
+					Row
+				])
 		];
 }
 
@@ -408,6 +350,34 @@ void UKiteSurfPauseMenuWidget::OnSettingsClicked()
 void UKiteSurfPauseMenuWidget::OnSettingsClosed()
 {
 	ActiveSettingsWidget = nullptr;
+	SetVisibility(ESlateVisibility::Visible);
+	FocusFirst();
+}
+
+void UKiteSurfPauseMenuWidget::OnControlsClicked()
+{
+	UWorld* World = GetWorld();
+	if (!World || ActiveControlsWidget)
+	{
+		return;
+	}
+	ActiveControlsWidget = CreateWidget<UKiteSurfControlsWidget>(World, UKiteSurfControlsWidget::StaticClass());
+	if (ActiveControlsWidget)
+	{
+		ActiveControlsWidget->bDuringRide = true;
+		ActiveControlsWidget->OnClosedDelegate.AddDynamic(this, &UKiteSurfPauseMenuWidget::OnControlsClosed);
+		if (World->GetGameViewport() != nullptr)
+		{
+			ActiveControlsWidget->AddToViewport(110); // above the pause menu
+		}
+		ActiveControlsWidget->FocusFirst();
+		SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UKiteSurfPauseMenuWidget::OnControlsClosed()
+{
+	ActiveControlsWidget = nullptr;
 	SetVisibility(ESlateVisibility::Visible);
 	FocusFirst();
 }
@@ -597,27 +567,36 @@ void UKiteSurfPauseMenuWidget::BuildNavigation()
 	{
 		KiteSurfMenuStyle::PlayMenuSound(this, Action == FKiteMenuNavigator::EAction::Activated ? EKiteMenuSound::Select : EKiteMenuSound::Move);
 	};
-	Navigator.AddButton(SlateResumeButton, [this]() { OnResumeClicked(); });
-	Navigator.AddButton(SlateRestartButton, [this]() { OnRestartClicked(); });
-	Navigator.AddButton(SlateGearButton, [this]() { OnGearClicked(); });
-	Navigator.AddButton(SlateSessionButton, [this]() { OnSessionClicked(); });
-	// After the session, so the items above keep their places: SCHOOL in free ride, the lesson's three in a lesson.
 	bLessonItems = GetRunningLesson() != nullptr;
-	if (bLessonItems)
+	MenuItemNames.Reset();
+	for (const FPauseEntry& Entry : GetEntries())
 	{
-		Navigator.AddButton(SlateRetryLessonButton, [this]() { OnRetryLessonClicked(); });
-		Navigator.AddButton(SlateLessonMenuButton, [this]() { OnSchoolClicked(); });
-		Navigator.AddButton(SlateFreeRideButton, [this]() { OnFreeRideClicked(); });
+		FKiteMenuNavigator::FItem Item;
+		Item.Activate = Entry.Action;
+		Item.Widget = *Entry.Button;
+		const TWeakPtr<SButton> WeakButton = *Entry.Button;
+		Item.Highlight = [WeakButton](bool bSelected)
+		{
+			if (const TSharedPtr<SButton> Pinned = WeakButton.Pin())
+			{
+				Pinned->SetBorderBackgroundColor(bSelected ? FLinearColor(1.0f, 0.8f, 0.15f) : FLinearColor::White);
+			}
+		};
+		if (Columns > 1)
+		{
+			// In columns, left and right go to the item beside.
+			Item.Adjust = [this](int32 Direction)
+			{
+				const int32 Target = Navigator.GetSelected() + Direction * RowsPerColumn;
+				if (Target >= 0 && Target < Navigator.Num())
+				{
+					Navigator.Select(Target);
+				}
+			};
+		}
+		Navigator.AddItem(MoveTemp(Item));
+		MenuItemNames.Add(Entry.Name);
 	}
-	else
-	{
-		Navigator.AddButton(SlateSchoolButton, [this]() { OnSchoolClicked(); });
-		// The freestyle heat after SCHOOL: free ride only, since a heat cannot start in a lesson.
-		Navigator.AddButton(SlateHeatButton, [this]() { OnHeatClicked(); });
-	}
-	Navigator.AddButton(SlateSettingsButton, [this]() { OnSettingsClicked(); });
-	Navigator.AddButton(SlateMainMenuButton, [this]() { OnMainMenuClicked(); });
-	Navigator.AddButton(SlateQuitButton, [this]() { OnQuitClicked(); });
 }
 
 FReply UKiteSurfPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)

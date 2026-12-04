@@ -69,8 +69,25 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnSettingsClicked();
 
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Menu")
+	TObjectPtr<class UKiteSurfControlsWidget> ActiveControlsWidget;
+
+	/** CONTROLS (HOW TO PLAY on a touch screen): the bindings or the touch note, in place of the menu. */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnControlsClicked();
+
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnControlsClosed();
+
+	/** QUIT; not offered on iOS (KiteSurfMenuLayout::ShouldShowQuit). */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnQuitClicked();
+
+	/** The navigator's items by name, in order (PLAY, SCHOOL, SETTINGS, CONTROLS, QUIT), for tests. */
+	const TArray<FString>& GetMenuItemNames() { GetNavigator(); return MenuItemNames; }
+
+	/** Whether the menu was built for touch (bigger targets, HOW TO PLAY instead of CONTROLS). */
+	bool IsTouchLayout() const { return bTouchLayout; }
 
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnSettingsClosed();
@@ -122,5 +139,8 @@ private:
 	TSharedPtr<SButton> SlatePlayButton;
 	TSharedPtr<SButton> SlateSchoolButton;
 	TSharedPtr<SButton> SlateSettingsButton;
+	TSharedPtr<SButton> SlateControlsButton;
 	TSharedPtr<SButton> SlateQuitButton;
+	TArray<FString> MenuItemNames;
+	bool bTouchLayout = false;
 };

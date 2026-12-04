@@ -297,4 +297,6 @@ private:
 	TSharedPtr<STextBlock> SlateQualityText;
 
 	TSharedPtr<SButton> SlateBackButton;
+	/** The rows, which scroll on a short screen. */
+	TSharedPtr<class SScrollBox> ScrollBox;
 };

@@ -8,7 +8,10 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/SOverlay.h"
 #include "Engine/Texture2D.h"
-#include "UI/KiteSurfControlsLegend.h"
+#include "UI/KiteSurfControlsWidget.h"
+#include "UI/KiteSurfMenuLayout.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SSpacer.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "Components/Button.h"
 #include "Blueprint/WidgetTree.h"
@@ -143,139 +146,107 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 	BackgroundTexture = KiteSurfMenuStyle::LoadBackgroundTexture();
 	KiteSurfMenuStyle::SetupBackgroundBrush(BackgroundBrush, BackgroundTexture);
 
-	const TSharedRef<SWidget> MenuContent = SNew(SBox)
-		.HAlign(HAlign_Left)
-		.VAlign(VAlign_Center)
-		.Padding(FMargin(70.0f, 0.0f, 0.0f, 0.0f))
+	// Sized for the screen (KiteSurfMenuLayout): on a phone everything is scaled up so the
+	// buttons are thumb-sized and the text readable, and kept clear of the island and the home
+	// indicator; on a desktop it looks as it always did. The key bindings are behind CONTROLS
+	// (HOW TO PLAY on a touch screen) rather than under the menu, where they ran off short screens.
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	bTouchLayout = Layout.bTouch;
+	const int32 ButtonFont = Layout.bTouch ? 20 : 18;
+	const float ButtonGap = Layout.bTouch ? 6.0f : 8.0f;
+
+	auto MakeMenuButton = [this, &Layout, ButtonFont](TSharedPtr<SButton>& OutButton, const FText& Label, TFunction<void()> OnClicked) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox)
+			.MinDesiredHeight(Layout.MinTarget)
+			[
+				SAssignNew(OutButton, SButton)
+				.IsFocusable(false)
+				.HAlign(HAlign_Center)
+				.VAlign(VAlign_Center)
+				.OnClicked_Lambda([OnClicked]()
+				{
+					OnClicked();
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(Label)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", ButtonFont))
+					.Margin(FMargin(10.0f, 8.0f))
+				]
+			];
+	};
+
+	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox)
+		// Title
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(20.0f, Layout.bTouch ? 16.0f : 30.0f, 20.0f, Layout.bTouch ? 6.0f : 20.0f)
+		.HAlign(HAlign_Center)
 		[
-			// Stacked down the left, clear of the kite and rider in the art.
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot()
-			.AutoHeight()
-			.HAlign(HAlign_Left)
-			[
-			KiteSurfMenuStyle::BuildPanel(
-			SNew(SBox)
-			.WidthOverride(360.0f)
-			[
-				SNew(SVerticalBox)
-				// Title
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(20.0f, 30.0f, 20.0f, 20.0f)
-				.HAlign(HAlign_Center)
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("KITESURF")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 32))
-					.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
-				]
-				// Subtitle
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(20.0f, 0.0f, 20.0f, 25.0f)
-				.HAlign(HAlign_Center)
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("koorikla big air")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
-					.ColorAndOpacity(FLinearColor(0.4f, 0.75f, 1.0f))
-				]
-				// Play Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(30.0f, 8.0f)
-				[
-					SAssignNew(SlatePlayButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnPlayClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("PLAY")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// School Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(30.0f, 8.0f)
-				[
-					SAssignNew(SlateSchoolButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnSchoolClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("SCHOOL")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Settings Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(30.0f, 8.0f)
-				[
-					SAssignNew(SlateSettingsButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnSettingsClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("SETTINGS")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-				// Quit Button
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(30.0f, 8.0f, 30.0f, 30.0f)
-				[
-					SAssignNew(SlateQuitButton, SButton)
-					.IsFocusable(false)
-					.HAlign(HAlign_Center)
-					.VAlign(VAlign_Center)
-					.OnClicked_Lambda([this]()
-					{
-						OnQuitClicked();
-						return FReply::Handled();
-					})
-					[
-						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("QUIT")))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-						.Margin(FMargin(10.0f, 8.0f))
-					]
-				]
-			])
-			]
-			+ SVerticalBox::Slot()
-			.AutoHeight()
-			.HAlign(HAlign_Left)
-			.Padding(0.0f, 18.0f, 0.0f, 0.0f)
-			[
-				KiteSurfMenuStyle::BuildPanel(KiteSurfControlsLegend::Build())
-			]
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("KITESURF")))
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 32))
+			.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
+		]
+		// Subtitle
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 12.0f : 25.0f)
+		.HAlign(HAlign_Center)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("koorikla big air")))
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 13 : 11))
+			.ColorAndOpacity(FLinearColor(0.4f, 0.75f, 1.0f))
 		];
 
+	auto AddButton = [&Column, ButtonGap](const TSharedRef<SWidget>& Button)
+	{
+		Column->AddSlot()
+		.AutoHeight()
+		.Padding(30.0f, ButtonGap)
+		[
+			Button
+		];
+	};
+	AddButton(MakeMenuButton(SlatePlayButton, FText::FromString(TEXT("PLAY")), [this]() { OnPlayClicked(); }));
+	AddButton(MakeMenuButton(SlateSchoolButton, FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }));
+	AddButton(MakeMenuButton(SlateSettingsButton, FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }));
+	AddButton(MakeMenuButton(SlateControlsButton, UKiteSurfControlsWidget::GetTitle(Layout.bTouch), [this]() { OnControlsClicked(); }));
+	// No QUIT on iOS: Apple's guidelines leave closing an app to the system.
+	if (KiteSurfMenuLayout::ShouldShowQuit())
+	{
+		AddButton(MakeMenuButton(SlateQuitButton, FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); }));
+	}
+	else
+	{
+		SlateQuitButton.Reset();
+	}
+	Column->AddSlot()
+	.AutoHeight()
+	[
+		SNew(SSpacer).Size(FVector2D(1.0f, Layout.bTouch ? 10.0f : 22.0f))
+	];
+
+	// Down the left, clear of the kite and rider in the art. A list that scrolls if the window
+	// is shorter than the menu.
+	const TSharedRef<SScrollBox> Scroll = KiteSurfMenuLayout::MakeScrollBox();
+	Scroll->AddSlot()[Column];
+	const TSharedRef<SWidget> MenuContent = KiteSurfMenuLayout::WrapScreen(
+		SNew(SBox)
+		.HAlign(HAlign_Left)
+		.VAlign(VAlign_Center)
+		.Padding(FMargin(Layout.bTouch ? 0.0f : 46.0f, 0.0f, 0.0f, 0.0f))
+		[
+			SNew(SBox)
+			.WidthOverride(Layout.bTouch ? 420.0f : 360.0f)
+			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
+			[
+				KiteSurfMenuStyle::BuildPanel(Scroll)
+			]
+		]);
 	const TSharedRef<SWidget> Backdrop = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr,
 		KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), MenuContent);
 
@@ -299,17 +270,22 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 				[
 					SNew(SImage).Image_Lambda([this]() -> const FSlateBrush* { return IntroPlayer ? IntroPlayer->GetBrush() : nullptr; })
 				]
+				// "Tap to start" on a touch screen, inside the safe area.
 				+ SOverlay::Slot()
-				.HAlign(HAlign_Right)
-				.VAlign(VAlign_Bottom)
-				.Padding(FMargin(0.0f, 0.0f, 40.0f, 30.0f))
 				[
-					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("Press any key")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
-					.ColorAndOpacity(FLinearColor(1.0f, 1.0f, 1.0f, 0.6f))
-					.ShadowOffset(FVector2D(1.0f, 1.0f))
-					.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))
+					KiteSurfMenuLayout::WrapScreen(
+						SNew(SBox)
+						.HAlign(HAlign_Right)
+						.VAlign(VAlign_Bottom)
+						.Padding(FMargin(0.0f, 0.0f, 16.0f, 6.0f))
+						[
+							SNew(STextBlock)
+							.Text_Lambda([]() { return KiteSurfMenuLayout::GetStartPrompt(); })
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+							.ColorAndOpacity(FLinearColor(1.0f, 1.0f, 1.0f, 0.7f))
+							.ShadowOffset(FVector2D(1.0f, 1.0f))
+							.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))
+						])
 				]
 			]
 		]
@@ -463,6 +439,33 @@ void UKiteSurfMainMenuWidget::OnSettingsClosed()
 	FocusFirst();
 }
 
+void UKiteSurfMainMenuWidget::OnControlsClicked()
+{
+	UWorld* World = GetWorld();
+	if (!World || ActiveControlsWidget)
+	{
+		return;
+	}
+	ActiveControlsWidget = CreateWidget<UKiteSurfControlsWidget>(World, UKiteSurfControlsWidget::StaticClass());
+	if (ActiveControlsWidget)
+	{
+		ActiveControlsWidget->OnClosedDelegate.AddDynamic(this, &UKiteSurfMainMenuWidget::OnControlsClosed);
+		if (World->GetGameViewport() != nullptr)
+		{
+			ActiveControlsWidget->AddToViewport(20);
+		}
+		ActiveControlsWidget->FocusFirst();
+		SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UKiteSurfMainMenuWidget::OnControlsClosed()
+{
+	ActiveControlsWidget = nullptr;
+	SetVisibility(ESlateVisibility::Visible);
+	FocusFirst();
+}
+
 void UKiteSurfMainMenuWidget::OnQuitClicked()
 {
 	if (UWorld* World = GetWorld())
@@ -500,10 +503,20 @@ void UKiteSurfMainMenuWidget::BuildNavigation()
 	{
 		KiteSurfMenuStyle::PlayMenuSound(this, Action == FKiteMenuNavigator::EAction::Activated ? EKiteMenuSound::Select : EKiteMenuSound::Move);
 	};
-	Navigator.AddButton(SlatePlayButton, [this]() { OnPlayClicked(); });
-	Navigator.AddButton(SlateSchoolButton, [this]() { OnSchoolClicked(); });
-	Navigator.AddButton(SlateSettingsButton, [this]() { OnSettingsClicked(); });
-	Navigator.AddButton(SlateQuitButton, [this]() { OnQuitClicked(); });
+	MenuItemNames.Reset();
+	auto Add = [this](const TSharedPtr<SButton>& Button, const FString& Name, TFunction<void()> Activate)
+	{
+		Navigator.AddButton(Button, MoveTemp(Activate));
+		MenuItemNames.Add(Name);
+	};
+	Add(SlatePlayButton, TEXT("PLAY"), [this]() { OnPlayClicked(); });
+	Add(SlateSchoolButton, TEXT("SCHOOL"), [this]() { OnSchoolClicked(); });
+	Add(SlateSettingsButton, TEXT("SETTINGS"), [this]() { OnSettingsClicked(); });
+	Add(SlateControlsButton, UKiteSurfControlsWidget::GetTitle(KiteSurfMenuLayout::IsTouchUI()).ToString(), [this]() { OnControlsClicked(); });
+	if (KiteSurfMenuLayout::ShouldShowQuit())
+	{
+		Add(SlateQuitButton, TEXT("QUIT"), [this]() { OnQuitClicked(); });
+	}
 }
 
 FReply UKiteSurfMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
@@ -519,7 +532,7 @@ FReply UKiteSurfMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, con
 	{
 		return FReply::Handled();
 	}
-	if (Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right)
+	if ((Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right) && KiteSurfMenuLayout::ShouldShowQuit())
 	{
 		OnQuitClicked();
 		return FReply::Handled();

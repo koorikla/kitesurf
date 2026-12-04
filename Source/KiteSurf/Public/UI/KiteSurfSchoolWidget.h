@@ -257,4 +257,9 @@ private:
 	TSharedPtr<SButton> BackButton;
 	TSharedPtr<SButton> ConfirmResetButton;
 	TSharedPtr<SButton> CancelResetButton;
+	/** The lesson map and the details, which scroll on a short screen. */
+	TSharedPtr<class SScrollBox> MapScroll;
+	TSharedPtr<class SScrollBox> DetailScroll;
+	/** Each chapter's row, scrolled into view when the keys select it. */
+	TMap<FName, TWeakPtr<SWidget>> ChapterWidgets;
 };

@@ -3,6 +3,7 @@
 #include "UI/KiteSurfMenuNavigator.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfMenuLayout.h"
 #include "KiteComponent.h"
 #include "KiteGear.h"
 #include "Blueprint/UserWidget.h"
@@ -595,12 +596,12 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         return false;
     }
 
-    // Main menu: PLAY, SCHOOL, SETTINGS, QUIT.
+    // Main menu: PLAY, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS).
     UKiteSurfMainMenuWidget* MainMenu = CreateWidget<UKiteSurfMainMenuWidget>(World, UKiteSurfMainMenuWidget::StaticClass());
     if (MainMenu)
     {
         FKiteMenuNavigator& Navigator = MainMenu->GetNavigator();
-        TestEqual(TEXT("The main menu has four items"), Navigator.Num(), 4);
+        TestEqual(TEXT("The main menu has five items"), Navigator.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 5 : 4);
         TestEqual(TEXT("and opens on PLAY"), Navigator.GetSelected(), 0);
         Navigator.HandleKey(EKeys::Down);
         Navigator.HandleKey(EKeys::Down);
@@ -621,7 +622,7 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
     if (PauseMenu)
     {
         FKiteMenuNavigator& Navigator = PauseMenu->GetNavigator();
-        TestEqual(TEXT("The pause menu has nine items"), Navigator.Num(), 9);
+        TestEqual(TEXT("The pause menu has nine items"), Navigator.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 9 : 8);
         Navigator.HandleKey(EKeys::Gamepad_DPad_Down);
         Navigator.HandleKey(EKeys::Gamepad_DPad_Down);
         Navigator.HandleKey(EKeys::Gamepad_FaceButton_Bottom);

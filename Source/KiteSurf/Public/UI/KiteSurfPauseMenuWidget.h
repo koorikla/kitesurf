@@ -118,6 +118,31 @@ public:
 	/** Whether the menu shows the lesson items (RETRY LESSON, LESSON MENU, FREE RIDE) instead of SCHOOL; set when the navigation is built. */
 	bool ShowsLessonItems() const { return bLessonItems; }
 
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Pause")
+	TObjectPtr<class UKiteSurfControlsWidget> ActiveControlsWidget;
+
+	/**
+	 * CONTROLS (HOW TO PLAY on a touch screen): offered when the bindings do not stand beside the
+	 * menu, which is on a touch screen or a window narrower than LegendBesideMinWidth.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Pause")
+	void OnControlsClicked();
+
+	UFUNCTION(BlueprintCallable, Category = "Pause")
+	void OnControlsClosed();
+
+	/** Whether the menu has a CONTROLS item instead of the bindings beside it. */
+	bool WantsControlsItem() const;
+
+	/** The least content width (local units) with room for the bindings beside the menu. */
+	static constexpr float LegendBesideMinWidth = 1380.0f;
+
+	/** The navigator's items by name, in order, for tests. */
+	const TArray<FString>& GetMenuItemNames() { GetNavigator(); return MenuItemNames; }
+
+	/** How many columns the items were laid out in (1 on a desktop, 2 on a phone). */
+	int32 GetColumns() const { return Columns; }
+
 	UFUNCTION(BlueprintCallable, Category = "Pause")
 	void OnMainMenuClicked();
 
@@ -155,4 +180,19 @@ private:
 	TSharedPtr<SButton> SlateSettingsButton;
 	TSharedPtr<SButton> SlateMainMenuButton;
 	TSharedPtr<SButton> SlateQuitButton;
+	TSharedPtr<SButton> SlateControlsButton;
+
+	/** One menu item: its button, its name for tests, its label and what it does. */
+	struct FPauseEntry
+	{
+		TSharedPtr<SButton>* Button = nullptr;
+		FString Name;
+		TAttribute<FText> Label;
+		TFunction<void()> Action;
+	};
+	/** The items in order for this ride (free ride or a lesson), platform and screen. */
+	TArray<FPauseEntry> GetEntries();
+	TArray<FString> MenuItemNames;
+	int32 Columns = 1;
+	int32 RowsPerColumn = 1;
 };

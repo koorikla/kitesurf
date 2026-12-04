@@ -4,8 +4,10 @@
 #include "InputCoreTypes.h"
 
 class SButton;
+class SScrollBox;
 class SSlider;
 class STextBlock;
+class SWidget;
 
 /**
  * Keyboard and gamepad navigation for a menu: a list of items in screen order, one of them
@@ -26,6 +28,8 @@ public:
 		TFunction<void(int32)> Adjust;
 		/** Show or hide the selection highlight. */
 		TFunction<void(bool)> Highlight;
+		/** The control on screen, scrolled into view when the item is selected. */
+		TWeakPtr<SWidget> Widget;
 	};
 
 	void Reset();
@@ -40,6 +44,12 @@ public:
 	int32 AddText(const TSharedPtr<STextBlock>& Text, TFunction<void(int32)> Adjust);
 
 	int32 AddItem(FItem Item);
+
+	/**
+	 * A list that scrolls: selecting an item inside it scrolls it into view, so the keys and the
+	 * D-pad can reach rows that do not fit on a short screen. Kept across Reset.
+	 */
+	void AddScrollBox(const TSharedPtr<SScrollBox>& ScrollBox);
 
 	int32 Num() const { return Items.Num(); }
 	int32 GetSelected() const { return Selected; }
@@ -70,5 +80,6 @@ public:
 
 private:
 	TArray<FItem> Items;
+	TArray<TWeakPtr<SScrollBox>> ScrollBoxes;
 	int32 Selected = INDEX_NONE;
 };

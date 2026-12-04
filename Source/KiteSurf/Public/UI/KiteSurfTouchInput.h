@@ -274,6 +274,14 @@ namespace KiteTouch
 	 */
 	KITESURF_API FVector2D HUDCanvasToView(const FVector2D& CanvasPoint, const FVector2D& CanvasSize, const FVector2D& ViewSize, const FVector4f& SafeInsets, float PixelsPerUnit);
 
+	/**
+	 * The steer action's value that AKiteRiderPawn::ShapeStickSteer (the right stick's dead zone and
+	 * early full bar, same DeadZone and FullBarAt) turns back into Steer. The tilt bar and the drag
+	 * stick are shaped already (in degrees of roll, as the motion bar is, or the touch stick's own
+	 * dead zone), so the touch controls inject this and the rider's steering is exactly theirs.
+	 */
+	KITESURF_API float UnshapeStickSteer(float Steer, float DeadZone, float FullBarAt);
+
 	/** Local units per millimetre for a screen of this density (pixels per inch) and this many pixels per local unit. */
 	KITESURF_API float UnitsPerMm(float PixelsPerInch, float PixelsPerUnit);
 

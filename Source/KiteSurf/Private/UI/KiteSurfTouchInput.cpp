@@ -23,6 +23,19 @@ namespace
 	}
 }
 
+float KiteTouch::UnshapeStickSteer(float Steer, float DeadZone, float FullBarAt)
+{
+	// The inverse of the rider's linear ramp from the dead zone's edge to FullBarAt, with its clamps.
+	const float Magnitude = FMath::Min(FMath::Abs(Steer), 1.0f);
+	if (Magnitude <= KINDA_SMALL_NUMBER)
+	{
+		return 0.0f;
+	}
+	const float Inner = FMath::Clamp(DeadZone, 0.0f, 0.95f);
+	const float Outer = FMath::Clamp(FullBarAt, Inner + 0.05f, 1.0f);
+	return FMath::Sign(Steer) * (Inner + Magnitude * (Outer - Inner));
+}
+
 float KiteTouch::UnitsPerMm(float PixelsPerInch, float PixelsPerUnit)
 {
 	return FMath::Max(PixelsPerInch, 1.0f) / 25.4f / FMath::Max(PixelsPerUnit, 0.01f);

@@ -491,6 +491,12 @@ bool FKiteSurfTouchInjection::RunTest(const FString& Parameters)
 	Step(FKiteTouchFrame());
 	TestNearlyEqual(TEXT("Level again: no steering"), Pawn->GetCurrentSteerInput(), 0.0f, 1e-3f);
 	TestNearlyEqual(TEXT("and the bar input let go"), Pawn->GetSheetRateInput(), 0.0f, 1e-3f);
+	// A small tilt past the tilt's own dead zone steers a little: the stick's dead zone is not added.
+	FKiteTouchFrame Nudge;
+	Nudge.Steer = -0.05f;
+	Step(Nudge);
+	TestNearlyEqual(TEXT("A slight tilt is a slight steer, not lost in the stick's dead zone"), Pawn->GetCurrentSteerInput(), -0.05f, 1e-3f);
+	Step(FKiteTouchFrame());
 
 	// The on-screen pause button starts IA_Pause, the action Esc and Start go through: the rider binds
 	// it on Started to open the pause menu. Count its Started events next to the rider's own binding.
@@ -627,6 +633,28 @@ bool FKiteSurfTouchBoardStickCentres::RunTest(const FString& Parameters)
 		Model.PointerUp(5, At + FVector2D(0.5 * R, 0.0));
 		TestTrue(*FString::Printf(TEXT("Touch %d: lifted, the stick is idle and reads nothing"), Index), !Model.GetBoardStick().IsActive() && Model.ConsumeFrame().BoardStick.IsZero());
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchSteerOneShaping, "KiteSurf.Touch.SteerSkipsTheStickShaping", TouchTest::Flags)
+
+bool FKiteSurfTouchSteerOneShaping::RunTest(const FString& Parameters)
+{
+	// The rider shapes the steer action as a gamepad stick (dead zone, early full bar). The touch
+	// steering is shaped already, so what it injects comes back out of the rider's shaping unchanged.
+	const AKiteRiderPawn* Defaults = GetDefault<AKiteRiderPawn>();
+	const float DeadZone = Defaults->StickSteerDeadZone;
+	const float FullBarAt = Defaults->StickSteerFullBarAt;
+	for (int32 Step = -20; Step <= 20; ++Step)
+	{
+		const float Steer = Step / 20.0f;
+		const float Injected = KiteTouch::UnshapeStickSteer(Steer, DeadZone, FullBarAt);
+		TestNearlyEqual(*FString::Printf(TEXT("Steer %.2f survives the rider's stick shaping"), Steer), AKiteRiderPawn::ShapeStickSteer(Injected, DeadZone, FullBarAt), Steer, 1e-4f);
+		TestTrue(*FString::Printf(TEXT("Steer %.2f injects inside the stick's range"), Steer), FMath::Abs(Injected) <= 1.0f);
+	}
+	TestNearlyEqual(TEXT("A tiny steer is kept"), AKiteRiderPawn::ShapeStickSteer(KiteTouch::UnshapeStickSteer(0.01f, DeadZone, FullBarAt), DeadZone, FullBarAt), 0.01f, 1e-4f);
+	TestEqual(TEXT("No steer injects nothing"), KiteTouch::UnshapeStickSteer(0.0f, DeadZone, FullBarAt), 0.0f);
+	TestNearlyEqual(TEXT("Past full is full"), AKiteRiderPawn::ShapeStickSteer(KiteTouch::UnshapeStickSteer(1.5f, DeadZone, FullBarAt), DeadZone, FullBarAt), 1.0f, 1e-4f);
 	return true;
 }
 

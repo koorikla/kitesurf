@@ -313,7 +313,9 @@ void KiteTouch::InjectFrame(UEnhancedPlayerInput& PlayerInput, const AKiteRiderP
 	};
 	Axis(Rider.GetEdgeAction(), Frame.BoardStick.X);
 	Axis(Rider.GetWeightShiftAction(), Frame.BoardStick.Y);
-	Axis(Rider.GetSteerAction(), Frame.Steer);
+	// The rider shapes the steer action as a gamepad stick; the touch steering is shaped already, so
+	// it goes in pre-unshaped and comes out as it is (one shaping, as the motion bar has).
+	Axis(Rider.GetSteerAction(), KiteTouch::UnshapeStickSteer(Frame.Steer, Rider.StickSteerDeadZone, Rider.StickSteerFullBarAt));
 	Axis(Rider.GetSheetAction(), Frame.Sheet);
 	Button(Rider.GetJumpAction(), Frame.bJump);
 	Button(Rider.GetRotateAction(), Frame.bRotate);

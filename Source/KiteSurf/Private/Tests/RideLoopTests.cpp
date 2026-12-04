@@ -1151,7 +1151,7 @@ bool FKiteSurfAssetsKiteAndRiderMeshes::RunTest(const FString& Parameters)
 	struct FExpectedMesh { const TCHAR* Path; int32 MaterialSlots; float MinSizeCm; };
 	const FExpectedMesh ExpectedMeshes[] =
 	{
-		{ TEXT("/Game/Meshes/SM_Kite.SM_Kite"), 2, 400.0f },                 // canopy and tubes; a 12 m2 kite spans over 4 m
+		{ TEXT("/Game/Meshes/SM_Kite.SM_Kite"), 3, 400.0f },                 // canopy, tubes and bridle; a 12 m2 kite spans over 4 m
 	};
 	for (const FExpectedMesh& Expected : ExpectedMeshes)
 	{

@@ -1,11 +1,10 @@
-"""Procedural geometry for the kite, the board, the control bar, the spot and the gear preview.
-The riders are in rider_meshes.py.
+"""Procedural geometry for the board, the spot and the gear preview.
+The kites, control bar and chicken loop are in kite_meshes.py; the riders are in rider_meshes.py.
 
 Pure Python (no Unreal imports), so it runs under the editor's Python and under a plain
 interpreter. scripts/editor/import_geometry.py calls generate_all() and imports the results.
 
-Mesh frames, in centimetres:
-  Kite:   X towards the leading edge, Y along the span, Z out along the lines (away from the rider).
+Positions are in centimetres.
 """
 import math
 import os
@@ -148,89 +147,7 @@ def add_ellipsoid(mesh, material, color, centre, radii, rings=16, segments=24):
     mesh.add_part(material, color, positions, uvs, triangles)
 
 
-# ----------------------------------------------------------------------------------------------
-# Kite: a three-strut delta-hybrid leading edge inflatable, about 12 m2.
-# ----------------------------------------------------------------------------------------------
-
-KITE_ARC_RADIUS = 225.0        # the canopy bends round an arc of this radius, seen from in front
-KITE_ARC_HALF_ANGLE = 78.0     # degrees from the centre of the arc to each wingtip
-KITE_CENTRE_CHORD = 235.0
-KITE_TIP_CHORD = 95.0
-KITE_TIP_SWEEP = 70.0          # how far the leading edge sweeps back at the tips
-KITE_STRUT_POSITIONS = (-0.52, 0.0, 0.52)
-# The boost kite: the same outline (so the lines meet it at the same wingtips) with five struts.
-KITE_BOOST_STRUT_POSITIONS = (-0.68, -0.34, 0.0, 0.34, 0.68)
-
-
-def kite_section(s):
-    """Leading-edge point, chord, and outward normal of the kite at span position s in [-1, 1]."""
-    theta = math.radians(KITE_ARC_HALF_ANGLE) * s
-    chord = KITE_CENTRE_CHORD + (KITE_TIP_CHORD - KITE_CENTRE_CHORD) * abs(s) ** 1.5
-    leading_edge = (
-        -KITE_TIP_SWEEP * abs(s) ** 1.6,
-        KITE_ARC_RADIUS * math.sin(theta),
-        KITE_ARC_RADIUS * (math.cos(theta) - 1.0))
-    normal = (0.0, math.sin(theta), math.cos(theta))
-    return leading_edge, chord, normal
-
-
-def kite_surface_point(s, v, lift=0.0):
-    """Point on the canopy at span s and chord fraction v (0 = leading edge), with its camber."""
-    leading_edge, chord, normal = kite_section(s)
-    camber = 0.085 * chord * math.sin(math.pi * v ** 0.75)
-    return (
-        leading_edge[0] - v * chord,
-        leading_edge[1] + normal[1] * (camber + lift),
-        leading_edge[2] + normal[2] * (camber + lift))
-
-
-def kite_wingtip(left):
-    """Where a steering line meets the kite: the trailing corner of the wingtip."""
-    s = -1.0 if left else 1.0
-    return kite_surface_point(s, 0.85)
-
-
-def build_kite(strut_positions=KITE_STRUT_POSITIONS, canopy_material='KiteCanopy'):
-    mesh = Mesh()
-    white = (0.93, 0.93, 0.93)
-
-    # Canopy: the texture carries the colour blocking and the wordmark (u along the span, v along the chord).
-    span_segments, chord_segments = 72, 24
-    positions, uvs, triangles = [], [], []
-    for i in range(span_segments + 1):
-        s = -1.0 + 2.0 * i / span_segments
-        for j in range(chord_segments + 1):
-            v = j / chord_segments
-            positions.append(kite_surface_point(s, v))
-            uvs.append((i / span_segments, v))
-    for i in range(span_segments):
-        for j in range(chord_segments):
-            a = i * (chord_segments + 1) + j
-            b = (i + 1) * (chord_segments + 1) + j
-            c = b + 1
-            d = a + 1
-            triangles.append((a, b, c))
-            triangles.append((a, c, d))
-    mesh.add_part(canopy_material, (0.2, 0.75, 0.45), positions, uvs, triangles, double_sided=True)
-
-    # Leading edge tube, fat in the middle and tapering to the tips.
-    path, radii = [], []
-    for i in range(span_segments + 1):
-        s = -1.0 + 2.0 * i / span_segments
-        leading_edge, _, _ = kite_section(s)
-        path.append(leading_edge)
-        radii.append(11.0 - 6.0 * abs(s) ** 1.3)
-    add_tube(mesh, 'KiteTube', white, path, radii, segments=24)
-
-    # Struts run from the leading edge to the trailing edge just under the canopy.
-    for s in strut_positions:
-        strut_path, strut_radii = [], []
-        for j in range(9):
-            v = j / 8.0
-            strut_path.append(kite_surface_point(s, v, lift=-4.0))
-            strut_radii.append(5.5 - 3.0 * v)
-        add_tube(mesh, 'KiteTube', white, strut_path, strut_radii, segments=8)
-    return mesh
+# The kites, the control bar and the chicken loop are in kite_meshes.py.
 
 
 # The foot straps, either side of the middle of the board along its length (cm). This is the rig's
@@ -428,56 +345,6 @@ def generate_board_obj(filepath):
         for f_idx in faces:
             f.write(f'f {f_idx[0]}/{f_idx[0]}/{f_idx[0]} {f_idx[1]}/{f_idx[1]}/{f_idx[1]} {f_idx[2]}/{f_idx[2]}/{f_idx[2]}\n')
 
-def generate_bar_obj(filepath):
-    # Control bar: length = 55 cm, diameter = 3 cm
-    # Cylinder oriented along Y axis
-    length_half = 27.5
-    radius = 1.5
-    segments = 24
-    y_segs = 8
-    
-    vertices = []
-    uvs = []
-    normals = []
-    faces = []
-    
-    rows = []
-    for i in range(y_segs + 1):
-        u = i / y_segs
-        y = (u - 0.5) * 2.0 * length_half
-        row = []
-        for j in range(segments):
-            angle = 2.0 * math.pi * j / segments
-            x = radius * math.cos(angle)
-            z = radius * math.sin(angle)
-            vertices.append((x, y, z))
-            uvs.append((u, j / segments))
-            normals.append((math.cos(angle), 0.0, math.sin(angle)))
-            row.append(len(vertices))
-        rows.append(row)
-        
-    for i in range(y_segs):
-        for j in range(segments):
-            next_j = (j + 1) % segments
-            idx0 = rows[i][j]
-            idx1 = rows[i + 1][j]
-            idx2 = rows[i + 1][next_j]
-            idx3 = rows[i][next_j]
-            faces.append((idx0, idx1, idx2))
-            faces.append((idx0, idx2, idx3))
-            
-    with open(filepath, 'w') as f:
-        f.write('# Bar Mesh\n')
-        for v in vertices:
-            f.write(f'v {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}\n')
-        for vt in uvs:
-            f.write(f'vt {vt[0]:.4f} {vt[1]:.4f}\n')
-        for vn in normals:
-            f.write(f'vn {vn[0]:.4f} {vn[1]:.4f} {vn[2]:.4f}\n')
-        for f_idx in faces:
-            f.write(f'f {f_idx[0]}/{f_idx[0]}/{f_idx[0]} {f_idx[1]}/{f_idx[1]}/{f_idx[1]} {f_idx[2]}/{f_idx[2]}/{f_idx[2]}\n')
-
-
 # ----------------------------------------------------------------------------------------------
 # Spot scenery: an island with palms, a sandbar, and a shark. Origins are at the water surface.
 # The island and the sandbar are the tops of flattened ellipsoids sunk a little below the water;
@@ -646,20 +513,12 @@ def generate_preview(output_dir):
 def generate_all(output_dir):
     """Writes every OBJ and returns {asset name: path}."""
     os.makedirs(output_dir, exist_ok=True)
-    paths = {
-        'SM_Kite': os.path.join(output_dir, 'kite.obj'),
-        'SM_KiteBoost': os.path.join(output_dir, 'kite_boost.obj'),
-        'SM_KiteWave': os.path.join(output_dir, 'kite_wave.obj'),
-        'SM_KiteFreestyle': os.path.join(output_dir, 'kite_freestyle.obj'),
+    import kite_meshes  # the kites, bar and chicken loop; imported here as it uses this module's Mesh
+    paths = kite_meshes.generate(output_dir)
+    paths.update({
         'SM_KiteBoard': os.path.join(output_dir, 'board.obj'),
-        'SM_ControlBar': os.path.join(output_dir, 'control_bar.obj'),
-    }
-    build_kite().write(paths['SM_Kite'])
-    build_kite(KITE_BOOST_STRUT_POSITIONS, 'KiteCanopyBoost').write(paths['SM_KiteBoost'])
-    build_kite(KITE_STRUT_POSITIONS, 'KiteCanopyWave').write(paths['SM_KiteWave'])
-    build_kite(KITE_STRUT_POSITIONS, 'KiteCanopyFreestyle').write(paths['SM_KiteFreestyle'])
+    })
     generate_board_obj(paths['SM_KiteBoard'])
-    generate_bar_obj(paths['SM_ControlBar'])
     return paths
 
 

@@ -319,8 +319,39 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Kite")
 	void SetBarEnds(const FVector& LeftEnd, const FVector& RightEnd);
 
+	/**
+	 * The rider says where the chicken loop hangs (world, cm) and whether it is on the harness hook:
+	 * hooked in, the power lines run from it up through the bar; unhooked, it dangles below the bar.
+	 */
+	void SetChickenLoop(const FVector& InHookPosition, bool bInHookedIn);
+
+	/** Where the four lines meet a kite mesh, in the mesh's frame (cm, at size scale 1). */
+	struct FLineAttachPoints
+	{
+		FVector FrontLeft;
+		FVector FrontRight;
+		FVector BackLeft;
+		FVector BackRight;
+	};
+
+	/**
+	 * The front (power) lines meet the bridle's pigtails and the back (steering) lines the wingtips'
+	 * pigtails: read from the mesh's LineFrontLeft, LineFrontRight, LineBackLeft and LineBackRight
+	 * sockets (scripts/editor/kite_meshes.py), so each model's lines meet its own outline. A missing
+	 * mesh or socket falls back to where the first kite mesh had them.
+	 */
+	static FLineAttachPoints GetLineAttachPoints(const UStaticMesh* Mesh);
+
+	/** From the harness hook to where the power lines leave the chicken loop (cm): kite_meshes.CHICKEN_LOOP_LENGTH_CM. */
+	static constexpr float ChickenLoopLengthCm = 20.0f;
+	/** How far below the bar the chicken loop hangs while unhooked (cm). */
+	static constexpr float UnhookedChickenLoopDropCm = 45.0f;
+	/** The lines' own thickness (cm); their material widens them to a couple of pixels further away. */
+	static constexpr float LineWidthCm = 1.2f;
+
 	// Visual Components
 	UStaticMeshComponent* GetKiteMesh() const { return KiteMesh; }
+	UStaticMeshComponent* GetChickenLoopMesh() const { return ChickenLoopMesh; }
 	UCableComponent* GetLeftLine() const { return LeftLine; }
 	UCableComponent* GetRightLine() const { return RightLine; }
 	UCableComponent* GetLeftCenterLine() const { return LeftCenterLine; }
@@ -698,6 +729,9 @@ protected:
 	TObjectPtr<UStaticMeshComponent> KiteMesh;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ChickenLoopMesh;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UCableComponent> LeftLine;
 
 	UPROPERTY(Transient)
@@ -824,6 +858,8 @@ protected:
 	bool bLeashed = false;
 	FVector LeashAnchor = FVector::ZeroVector;
 	bool bHasLeashAnchor = false;
+	FVector ChickenLoopHook = FVector::ZeroVector;
+	bool bChickenLoopHooked = false;
 	/** See GetTrimOffsetDeg. */
 	float TrimOffsetDeg = 0.0f;
 

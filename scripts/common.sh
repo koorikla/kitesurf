@@ -12,12 +12,16 @@ case "$(uname -s)" in
     *)      export UE_HOST_PLATFORM=Linux ;;
 esac
 
-# Resolve UE_ROOT: $UE_ROOT -> .engine-path -> the default install for the host
+# The engine version the project is on, from KiteSurf.uproject ("EngineAssociation": "5.8").
+UE_VERSION="$(sed -n 's/.*"EngineAssociation"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$UPROJECT")"
 if [[ "$UE_HOST_PLATFORM" == Mac ]]; then
-    DEFAULT_UE_ROOT="/Users/Shared/Epic Games/UE_5.8"
+    # The Epic launcher installs each version side by side as UE_<version>.
+    DEFAULT_UE_ROOT="/Users/Shared/Epic Games/UE_${UE_VERSION}"
 else
     DEFAULT_UE_ROOT="/opt/unreal-engine"
 fi
+
+# Resolve UE_ROOT: $UE_ROOT -> .engine-path -> the default install for the host
 if [[ -n "${UE_ROOT:-}" && -d "${UE_ROOT:-}" ]]; then
     :
 elif [[ -f "$PROJECT_ROOT/.engine-path" ]]; then

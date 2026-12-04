@@ -234,7 +234,9 @@ namespace TrickLiveRotationTest
 		Ride.SimulateUntil(10.0f);
 		Pawn->SteerKite(-1.0f);
 		Ride.Board->SetWeightShift(-1.0f);
-		Ride.SimulateUntil(11.2f);
+		// The send of KiteSurf.Physics.StepRateIndependent: 1.1 s since the shorter dead time
+		// (KiteSurf.Steering.*); at 1.2 s the kite now lifts the rider off the plane before the pop.
+		Ride.SimulateUntil(11.1f);
 		Pawn->SheetKite(1.0f);
 		const EJumpRejectReason Reject = Ride.Board->Jump();
 		R.Note = UEnum::GetValueAsString(Reject);

@@ -407,11 +407,22 @@ bool FKiteSurfKiteSteeringTravelsRoundTheWindow::RunTest(const FString& Paramete
 	TestNearlyEqual(TEXT("Flying the kite across is not a loop"), Kite->GetTurnDeg(), 0.0f, 0.1f);
 	TestFalse(TEXT("and the assist is still flying it"), Kite->IsLooping());
 
-	// Bar centred: it stops there.
+	// Bar centred: it stops there. It still swings a little either side of its park at 6 s, so the
+	// speed is averaged over the sixth second (a snapshot at 6 s caught the top of a swing once the
+	// shorter dead time at mid sheet, KiteSurf.Steering.*, moved the swings by a fraction of a second).
 	const float ClockAtRelease = Kite->GetClockDeg();
 	FKiteFlight Park;
-	Park.Fly(Kite, 0.0f, 6.0f);
-	TestTrue(FString::Printf(TEXT("Centring the bar parks the kite (%.0f cm/s)"), Kite->GetKiteVelocity().Size()), Kite->GetKiteVelocity().Size() < 60.0f);
+	Park.Fly(Kite, 0.0f, 5.0f);
+	float SpeedSum = 0.0f;
+	int32 SpeedSamples = 0;
+	for (float Elapsed = 0.0f; Elapsed < 1.0f; Elapsed += RideDeltaTime)
+	{
+		Park.Fly(Kite, 0.0f, RideDeltaTime);
+		SpeedSum += Kite->GetKiteVelocity().Size();
+		++SpeedSamples;
+	}
+	const float ParkedSpeed = SpeedSum / FMath::Max(SpeedSamples, 1);
+	TestTrue(FString::Printf(TEXT("Centring the bar parks the kite (%.0f cm/s over the sixth second)"), ParkedSpeed), ParkedSpeed < 60.0f);
 	TestNearlyEqual(TEXT("It parks close to where the bar was centred"), Kite->GetClockDeg(), ClockAtRelease, 25.0f);
 
 	// Bar right: it comes back over the top. Kept held once the kite is on the right, the bar

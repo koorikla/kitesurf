@@ -741,6 +741,29 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	float GetCurrentSteerInput() const { return CurrentSteerInput; }
 
+	/** How far the bar is turned at full steering (deg): one hand pulled right in, the other let out. The rider's bar and the HUD's bar both tilt by this. */
+	static constexpr float FullBarTiltDeg = 45.0f;
+
+	/** The bar's tilt now (deg, + to the right): the steering times FullBarTiltDeg, with no lag. */
+	UFUNCTION(BlueprintPure, Category = "Input")
+	float GetBarTiltDeg() const { return CurrentSteerInput * FullBarTiltDeg; }
+
+	/**
+	 * The steer action's value (the right stick, or the arrow keys at +-1) as bar steering: nothing
+	 * inside DeadZone, so a resting stick does not steer, and the full bar from FullBarAt out, so a
+	 * stick pushed to its edge is the whole bar even a little off the horizontal or short of the
+	 * gate; linear in between. 1 stays 1, so the keys are unchanged.
+	 */
+	static float ShapeStickSteer(float Value, float DeadZone, float FullBarAt);
+
+	/** Right stick travel (of 1) that does not steer: rest drift. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float StickSteerDeadZone;
+
+	/** Right stick travel (of 1) from which the bar is turned all the way (FullBarTiltDeg). A round gate or a thumb a little off the horizontal still reaches it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input", meta = (ClampMin = "0.5", ClampMax = "1.0"))
+	float StickSteerFullBarAt;
+
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	float GetCurrentSheetInput() const { return CurrentSheetInput; }
 
@@ -1132,8 +1155,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UI")
 	void TogglePause();
 
-private:
+	/** The steer action (the right stick, the arrow keys): the bar's steering through ShapeStickSteer. What Enhanced Input calls; public so tests drive the player path through it. */
 	void OnSteerTriggered(const FInputActionValue& Value);
+
+private:
 	void UpdateMouseBar();
 
 	/** Moves the bar for this frame from the sheet input: the spring, the rate, or the motion bar. Tick calls it after UpdateMotionBar. */

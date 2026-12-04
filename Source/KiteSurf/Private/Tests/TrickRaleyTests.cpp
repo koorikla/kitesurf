@@ -292,7 +292,7 @@ using namespace TrickRaleyTest;
 // tricks.md 6.4 and T3.2: 20 kn on the 9 m2 kite, unhooked with the low park, the arms straight out and a
 // loaded pop with no rotation input. The line pull at the hands swings the body out past 60 deg from
 // upright towards the kite, with no inversion: the tracker sets bRaley and the jump is named "Raley".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyFromUnhookedPop, "KiteSurf.Trick.RaleyFromUnhookedPop", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyFromUnhookedPop, "KiteSurf.Trick.RaleyFromUnhookedPop", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickRaleyFromUnhookedPop::RunTest(const FString& Parameters)
 {
@@ -321,7 +321,7 @@ bool FKiteSurfTrickRaleyFromUnhookedPop::RunTest(const FString& Parameters)
 
 // T3.2: the same pop hooked in. The hook is close to the centre of mass and the hooked line torque is
 // scaled down, so the body stays near upright: under 35 deg, and no raley.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookedPopNoRaley, "KiteSurf.Trick.HookedPopNoRaley", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookedPopNoRaley, "KiteSurf.Trick.HookedPopNoRaley", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickHookedPopNoRaley::RunTest(const FString& Parameters)
 {
@@ -351,7 +351,7 @@ bool FKiteSurfTrickHookedPopNoRaley::RunTest(const FString& Parameters)
 // T3.2: the arms make the raley. With the bar towards the hips (arm extension 0.1) the lines pull close in
 // front of the centre of mass and the landing assist is not held off: the swing is far smaller, under
 // 45 deg and strictly less than with the arms straight out.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyNeedsExtendedArms, "KiteSurf.Trick.RaleyNeedsExtendedArms", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyNeedsExtendedArms, "KiteSurf.Trick.RaleyNeedsExtendedArms", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickRaleyNeedsExtendedArms::RunTest(const FString& Parameters)
 {
@@ -383,7 +383,7 @@ bool FKiteSurfTrickRaleyNeedsExtendedArms::RunTest(const FString& Parameters)
 
 // T3.2: the raley's swing is the same at 60 and 240 frames a second (the fixed step, split differently
 // by the frames): the peak tilt within 3 deg.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyStepRateIndependent, "KiteSurf.Trick.RaleyStepRateIndependent", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyStepRateIndependent, "KiteSurf.Trick.RaleyStepRateIndependent", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickRaleyStepRateIndependent::RunTest(const FString& Parameters)
 {
@@ -410,7 +410,7 @@ bool FKiteSurfTrickRaleyStepRateIndependent::RunTest(const FString& Parameters)
 // hinterberger the other way; less than 270, a pass, the arms in or hooked is none. A swing towards the
 // kite past 60 deg with the arms out and no inversion is a raley; away from the kite, with an inversion,
 // with the arms in or hooked it is not.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickClassifiesSBendSense, "KiteSurf.Trick.ClassifiesSBendSense", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickClassifiesSBendSense, "KiteSurf.Trick.ClassifiesSBendSense", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickClassifiesSBendSense::RunTest(const FString& Parameters)
 {
@@ -481,7 +481,7 @@ bool FKiteSurfTrickClassifiesSBendSense::RunTest(const FString& Parameters)
 // has lined it up with them (the lines are slack for the first half of this pop), so the bar's wrap
 // counts part of the turn and the lines can land round the front ("S-bend + backside 360 to toeside").
 // That is the documented gap: the turn should come once the raley has the body along the lines.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickSBendFromRaleyRoll, "KiteSurf.Trick.SBendFromRaleyRoll", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickSBendFromRaleyRoll, "KiteSurf.Trick.SBendFromRaleyRoll", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickSBendFromRaleyRoll::RunTest(const FString& Parameters)
 {
@@ -525,7 +525,7 @@ bool FKiteSurfTrickSBendFromRaleyRoll::RunTest(const FString& Parameters)
 // for half a second. One inversion, a backflip; the arms went in to the flip's extension; the back hand
 // came off at the take-off, so only the front hand held the bar in the flight, and it was back on before
 // the touchdown; named "Tantrum".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickTantrumIsBackFlip, "KiteSurf.Trick.TantrumIsBackFlip", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickTantrumIsBackFlip, "KiteSurf.Trick.TantrumIsBackFlip", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickTantrumIsBackFlip::RunTest(const FString& Parameters)
 {
@@ -555,7 +555,7 @@ bool FKiteSurfTrickTantrumIsBackFlip::RunTest(const FString& Parameters)
 }
 
 // T3.3: unhooked, the stick pushed for the pre-wind: a front flip, with both hands on the bar.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickFrontFlipUnhooked, "KiteSurf.Trick.FrontFlipUnhooked", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickFrontFlipUnhooked, "KiteSurf.Trick.FrontFlipUnhooked", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickFrontFlipUnhooked::RunTest(const FString& Parameters)
 {
@@ -582,7 +582,7 @@ bool FKiteSurfTrickFrontFlipUnhooked::RunTest(const FString& Parameters)
 
 // T3.3: hooked in, the flip pre-wind is scaled by HookedFlipScale (0.35): the same inputs turn the rider
 // strictly less about the flip axis than unhooked.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookedFlipUnderRotates, "KiteSurf.Trick.HookedFlipUnderRotates", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookedFlipUnderRotates, "KiteSurf.Trick.HookedFlipUnderRotates", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickHookedFlipUnderRotates::RunTest(const FString& Parameters)
 {
@@ -605,7 +605,7 @@ bool FKiteSurfTrickHookedFlipUnderRotates::RunTest(const FString& Parameters)
 
 // T3.3, pure: one hand on the bar pulls from its own shoulder, off the body's middle, so a line straight in
 // front rolls the body (a torque about Front); with both hands the attach is on the middle and it does not.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickOneHandAttachRolls, "KiteSurf.Trick.OneHandAttachRolls", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickOneHandAttachRolls, "KiteSurf.Trick.OneHandAttachRolls", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickOneHandAttachRolls::RunTest(const FString& Parameters)
 {
@@ -635,7 +635,7 @@ bool FKiteSurfTrickOneHandAttachRolls::RunTest(const FString& Parameters)
 // T3.3: unhooked, a grab button takes that hand off the bar first: the back hand's Indy leaves the front
 // hand alone on the bar (the lines pull at the front shoulder), the drawn hand reaches the board, and
 // both hands are back on the bar for the landing.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedGrabTakesHandOff, "KiteSurf.Trick.UnhookedGrabTakesHandOff", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedGrabTakesHandOff, "KiteSurf.Trick.UnhookedGrabTakesHandOff", TrickRaleyTest::Flags)
 
 bool FKiteSurfTrickUnhookedGrabTakesHandOff::RunTest(const FString& Parameters)
 {

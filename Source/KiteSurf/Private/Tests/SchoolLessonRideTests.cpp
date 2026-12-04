@@ -623,6 +623,9 @@ bool FKiteSurfSchoolRideA4::RunTest(const FString& Parameters)
 		TestNearlyEqual(TEXT("Player default: the bar starts at the middle"), Run.StartBar, 0.5f, 1e-3f);
 		FTacker Tacker;
 		Tacker.CourseDeg = 25.0f;
+		// End the dive into the new tack at 35 deg rather than 45: at the bar's middle the kite now
+		// answers sooner (KiteSurf.Steering.*), and held to 45 it overshot to the bottom of the window.
+		Tacker.DiveToClockDeg = 35.0f;
 		// Turn once this tack's leg has counted (the objective's reference moved).
 		int32 CountSeen = 0;
 		Tacker.TurnWhen = [&CountSeen](FLessonRun& R)

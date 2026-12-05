@@ -207,7 +207,9 @@ bool FKiteSurfAssetsRiderMeshes::RunTest(const FString& Parameters)
 			{
 				CheckMaterial(Slot.MaterialInterface, FString::Printf(TEXT("The %s preview's slot %s"), Path, *Slot.MaterialSlotName.ToString()));
 			}
+#if WITH_EDITORONLY_DATA // IsNaniteEnabled() only exists with editor data; game builds (iOS) have no Nanite settings
 			TestFalse(FString::Printf(TEXT("The %s preview is not Nanite, so a phone draws the full mesh"), Path), Preview->IsNaniteEnabled());
+#endif
 			const float PreviewHeightCm = static_cast<float>(Preview->GetBounds().BoxExtent.Z) * 2.0f;
 			TestTrue(FString::Printf(TEXT("The %s preview rider stands 140 to 200 cm tall (%.0f)"), Path, PreviewHeightCm), PreviewHeightCm >= 140.0f && PreviewHeightCm <= 200.0f);
 		}

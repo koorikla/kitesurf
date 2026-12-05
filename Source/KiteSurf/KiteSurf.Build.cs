@@ -30,7 +30,8 @@ public class KiteSurf : ModuleRules
 			"MediaAssets",
 			"MoviePlayer",
 			"Projects",
-			"RHI"
+			"RHI",
+			"RenderCore"
 		});
 
 		// KiteSurf.Assets.KiteModelsAreInflatables measures the kite canopies from their source meshes.

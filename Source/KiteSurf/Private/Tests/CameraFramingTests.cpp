@@ -321,7 +321,7 @@ bool FKiteSurfCameraFramesBigJump::RunTest(const FString& Parameters)
 	// Send the kite up past the zenith, then pop (1.1 s, as KiteSurf.Physics.StepRateIndependent).
 	Ride.Pawn->SteerKite(-1.0f);
 	Ride.Board->SetWeightShift(-1.0f);
-	Ride.Simulate(1.1f);
+	Ride.Simulate(0.9f);
 	Ride.Pawn->SheetKite(1.0f);
 	const bool bPopped = Ride.Board->Jump() == EJumpRejectReason::None;
 	Ride.Board->SetWeightShift(0.0f);

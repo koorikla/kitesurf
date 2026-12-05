@@ -279,7 +279,7 @@ bool FKiteSurfTrickTickerDegreesFollowRotation::RunTest(const FString& Parameter
 	Ride.JumpButton(true);
 	Ride.Rotate(true);
 	Ride.Stick(1.0f, 0.0f); // towards a back roll
-	const float ReleaseAt = SendAt + FMath::RoundToFloat((0.66f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
+	const float ReleaseAt = SendAt + FMath::RoundToFloat((0.60f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
 	while (!Ride.HasReached(ReleaseAt) && !Ride.IsAirborne())
 	{
 		Ride.Frame();

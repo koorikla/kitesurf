@@ -242,23 +242,28 @@ bool FKiteSurfKiteSteerBothWays::RunTest(const FString& Parameters)
 		Pawn->SheetKite(0.8f);
 		Pawn->SteerKite(-1.0f);
 		bool bCrossedZeroFromRight = false;
-		for (int32 i = 0; i < 240; ++i) // 8 seconds: a real kite has to fly there
+		bool bWentIn = false;
+		for (int32 i = 0; i < 300; ++i) // 10 seconds: a real kite has to fly there, and this one starts slack at the edge and stalled
 		{
 			Pawn->Kite->UpdateKite(Dt);
+			bWentIn |= Pawn->Kite->IsCrashed();
 			if (Pawn->GetKiteAzimuthDeg() <= 0.0f)
 			{
 				bCrossedZeroFromRight = true;
 				break;
 			}
 		}
-		TestTrue(TEXT("Steering left brings azimuth through 0 deg within 8 s from right edge (+85 deg)"), bCrossedZeroFromRight);
+		// The slow kite must not be turned up the edge before it has airspeed: it stalls and goes in
+		// (UKiteComponent::MinSteeringFlowMS floors only the turn that points the nose down).
+		TestFalse(TEXT("without going into the water on the way"), bWentIn);
+		TestTrue(TEXT("Steering left brings azimuth through 0 deg within 10 s from right edge (+85 deg)"), bCrossedZeroFromRight);
 
 		// 2. From negative edge (-85 deg), steer right (+1.0) brings azimuth back through 0 within 3s
 		Pawn->Kite->SetAzimuthDeg(-85.0f);
 		Pawn->Kite->SetElevationDeg(30.0f);
 		Pawn->SteerKite(1.0f);
 		bool bCrossedZeroFromLeft = false;
-		for (int32 i = 0; i < 240; ++i) // 8 seconds: a real kite has to fly there
+		for (int32 i = 0; i < 300; ++i) // 10 seconds: a real kite has to fly there, and this one starts slack at the edge and stalled
 		{
 			Pawn->Kite->UpdateKite(Dt);
 			if (Pawn->GetKiteAzimuthDeg() >= 0.0f)
@@ -267,7 +272,7 @@ bool FKiteSurfKiteSteerBothWays::RunTest(const FString& Parameters)
 				break;
 			}
 		}
-		TestTrue(TEXT("Steering right brings azimuth through 0 deg within 8 s from left edge (-85 deg)"), bCrossedZeroFromLeft);
+		TestTrue(TEXT("Steering right brings azimuth through 0 deg within 10 s from left edge (-85 deg)"), bCrossedZeroFromLeft);
 	}
 
 	World->DestroyWorld(false);

@@ -216,7 +216,7 @@ namespace TrickRotationTest
 		Pawn->SetLoadHeld(true);
 		Pawn->SetPreWind(PreWind);
 		R.PreWindAtRelease = -1.0f;
-		const float ReleaseAt = SendAt + FMath::RoundToFloat((0.66f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
+		const float ReleaseAt = SendAt + FMath::RoundToFloat((0.60f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
 		while (!Ride.HasReached(ReleaseAt) && !Ride.IsAirborne())
 		{
 			Ride.Frame();

@@ -5,9 +5,14 @@ Kept cheap for phones (SM5 deferred, no translucency):
                      through when the sun is behind it, and the model's texture as a parameter.
   M_KiteCanopy*      one instance per kite model with its canopy texture (kite_textures.py).
   M_KiteGear         the Dacron tubes, valves, pulleys, bar and chicken loop: one palette texture (T_KiteGearPalette).
-  M_KiteLines        the flying lines: pushed out along their normals by the distance to the camera so they stay
-                     about two and a half pixels wide however far away, instead of breaking up into dots.
-  M_KiteBridle       an instance of M_KiteLines for the bridle on the kite, finer.
+  M_KiteLines        the flying lines (UKiteLinesComponent): 2 mm tubes pushed out along their normals by the
+                     distance to the camera so they stay MinPixels wide however far away, instead of breaking up
+                     into dots. Their colour is the mesh's vertex colour: a quiet grey, with the steering lines'
+                     red and blue ends. No light of their own, so they do not bloom.
+  M_KiteBridle       an instance of M_KiteLines for the bridle on the kite: finer, and the grey as a parameter,
+                     since the kite meshes carry no vertex colours.
+
+update_kite_line_materials.py rebuilds just these two in place.
 """
 import unreal
 
@@ -99,18 +104,29 @@ def make_gear(recreate):
     return material
 
 
+# The line grey (linear), the same as UKiteLinesComponent's LineColour: darker than the sky, lighter than deep water.
+LINE_COLOUR = unreal.LinearColor(0.20, 0.21, 0.23, 1.0)
+# The least width of a flying line on screen (pixels) and a line's own radius (cm, UKiteLinesComponent::LineRadiusCm).
+LINE_MIN_PIXELS = 1.5
+LINE_RADIUS_CM = 0.1
+
+
 def make_lines(recreate):
-    """Light grey line; world position offset = normal * max(MinPixels * tan(fov / 2) * distance / view width - Radius, 0)."""
+    """Base colour = lerp(Colour, vertex colour, VertexColour);
+    world position offset = normal * max(MinPixels * tan(fov / 2) * distance / view width - Radius, 0)."""
     material = recreate('M_KiteLines', unreal.Material, unreal.MaterialFactoryNew())
-    colour = mel.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -400, -200)
-    colour.set_editor_property('constant', unreal.LinearColor(0.78, 0.78, 0.76, 1.0))
-    mel.connect_material_property(colour, '', unreal.MaterialProperty.MP_BASE_COLOR)
-    # A little of its own light, so a line on the shadowed side still reads against the water.
-    glow = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -200, -100)
-    mel.connect_material_expressions(colour, '', glow, 'A')
-    mel.connect_material_expressions(_constant(material, 0.12, -400, -60), '', glow, 'B')
-    mel.connect_material_property(glow, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.connect_material_property(_constant(material, 0.7, -200, 0), '', unreal.MaterialProperty.MP_ROUGHNESS)
+    colour = mel.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -700, -300)
+    colour.set_editor_property('parameter_name', 'Colour')
+    colour.set_editor_property('default_value', LINE_COLOUR)
+    vertex_colour = mel.create_material_expression(material, unreal.MaterialExpressionVertexColor, -700, -100)
+    base = mel.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -400, -200)
+    mel.connect_material_expressions(colour, '', base, 'A')
+    mel.connect_material_expressions(vertex_colour, '', base, 'B')
+    mel.connect_material_expressions(_scalar_parameter(material, 'VertexColour', 1.0, -700, 60), '', base, 'Alpha')
+    mel.connect_material_property(base, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    # Matt cord: no emissive and little specular, so a line is never brighter than what lights it.
+    mel.connect_material_property(_constant(material, 0.85, -200, 0), '', unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(_constant(material, 0.2, -200, 80), '', unreal.MaterialProperty.MP_SPECULAR)
 
     world = mel.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -1400, 300)
     camera = mel.create_material_expression(material, unreal.MaterialExpressionCameraPositionWS, -1400, 400)
@@ -139,10 +155,10 @@ def make_lines(recreate):
     mel.connect_material_expressions(per_pixel, '', radius_at_distance, 'B')
     target = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -700, 420)
     mel.connect_material_expressions(radius_at_distance, '', target, 'A')
-    mel.connect_material_expressions(_scalar_parameter(material, 'MinPixels', 2.5, -900, 300), '', target, 'B')
+    mel.connect_material_expressions(_scalar_parameter(material, 'MinPixels', LINE_MIN_PIXELS, -900, 300), '', target, 'B')
     extra = mel.create_material_expression(material, unreal.MaterialExpressionSubtract, -550, 420)
     mel.connect_material_expressions(target, '', extra, 'A')
-    mel.connect_material_expressions(_scalar_parameter(material, 'Radius', 0.6, -750, 560), '', extra, 'B')
+    mel.connect_material_expressions(_scalar_parameter(material, 'Radius', LINE_RADIUS_CM, -750, 560), '', extra, 'B')
     clamped = mel.create_material_expression(material, unreal.MaterialExpressionMax, -400, 420)
     mel.connect_material_expressions(extra, '', clamped, 'A')
     mel.connect_material_expressions(_constant(material, 0.0, -550, 560), '', clamped, 'B')
@@ -160,6 +176,8 @@ def make_bridle(recreate, lines):
     instance = recreate('M_KiteBridle', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     instance.set_editor_property('parent', lines)
     mel.set_material_instance_scalar_parameter_value(instance, 'MinPixels', 0.9)
+    mel.set_material_instance_scalar_parameter_value(instance, 'VertexColour', 0.0)
+    mel.set_material_instance_vector_parameter_value(instance, 'Colour', LINE_COLOUR)
     mel.set_material_instance_scalar_parameter_value(instance, 'Radius', 0.4)
     _save(instance, 'M_KiteBridle')
     return instance

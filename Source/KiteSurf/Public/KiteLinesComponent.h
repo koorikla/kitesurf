@@ -25,6 +25,12 @@ struct FKiteLinesInput
 	FVector End[NumLines] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
 	/** The rig's line length (cm): fixed. A line never gets longer or shorter than the rig makes it. */
 	float LineLengthCm = 2400.0f;
+	/**
+	 * Each line's own rest length (cm), from its start to the kite: what the rig cut it to. A line is never
+	 * drawn longer, and shows no more slack than this less the chord between its ends. 0 is a line whose
+	 * length is not known: it is as long as its chord plus the rig's slack.
+	 */
+	float RestLengthCm[NumLines] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	/** How far the kite is from the rider (cm), measured as the kite's own tether measures it. Less than LineLengthCm is slack. */
 	float KiteDistanceCm = 2400.0f;
 	/** Total line tension (N). */
@@ -57,9 +63,10 @@ namespace KiteLineShape
 }
 
 /**
- * Draws the kite's four flying lines as thin tubes in one mesh section with one material.
+ * Draws the kite's four flying lines as hair-thin tubes in one mesh section with one material.
  *
- * The lines are not simulated, and they do not stretch. The rig gives the line length, and the only
+ * The lines are not simulated, and they do not stretch: each has a rest length (FKiteLinesInput::RestLengthCm)
+ * and is never drawn longer, whatever its sag, the water or its spring would make of it. The rig gives the line length, and the only
  * slack there is, is that length less the kite's distance from the rider. With none, a line is the
  * straight chord between its ends, bowed a few centimetres by load * L^2 / (8 * tension) as the tension
  * falls. With slack, the same length of line hangs between the ends as a parabola exactly that much
@@ -82,18 +89,22 @@ public:
 	/** Straight pieces per line. */
 	static constexpr int32 NumSegments = 16;
 	/** Sides of each line's tube. */
-	static constexpr int32 NumSides = 5;
+	static constexpr int32 NumSides = 3;
 	/** Triangles in all four lines. */
 	static constexpr int32 NumTriangles = NumLines * NumSegments * NumSides * 2;
-	/** A line's own radius (cm): a 2 mm line. M_KiteLines (its Radius parameter) widens it to MinPixels on screen further away. */
-	static constexpr float LineRadiusCm = 0.1f;
+	/**
+	 * A line's own radius (cm): a 1.2 mm line. From where the camera sits that is a small fraction of a pixel, so
+	 * M_KiteLines (its Radius parameter) draws it MinPixels wide and as faint as the share of that width the line
+	 * really covers: opacity = clamp(OpacityGain * true width in pixels / MinPixels, OpacityFloor, OpacityMax).
+	 */
+	static constexpr float LineRadiusCm = 0.06f;
 	/** The steering lines are red (left) and blue (right) for this far up from the bar (cm), then fade to the line colour over ColourFadeCm. */
-	static constexpr float ColouredLengthCm = 300.0f;
-	static constexpr float ColourFadeCm = 300.0f;
+	static constexpr float ColouredLengthCm = 150.0f;
+	static constexpr float ColourFadeCm = 150.0f;
 
 	/** Each line's share of the kite's total tension: the front lines carry most of it. */
 	static float GetTensionShare(EKiteLine Line);
-	/** The colour of a line at DistanceCm from its start (linear): a quiet grey, with the steering lines' coloured ends. */
+	/** The colour of a line at DistanceCm from its start (linear): a soft grey, with the steering lines' muted coloured ends. */
 	static FLinearColor GetLineColour(EKiteLine Line, float DistanceCm);
 
 	/** The ends and the kite's state for this frame. The first call places the lines without a transition. */
@@ -114,8 +125,12 @@ public:
 	float GetMaxDeviationCm(EKiteLine Line) const;
 	/** The slack the rig has now (cm): its line length less the kite's distance, past SlackDeadbandCm. 0 with the kite at full length. */
 	float GetSlackCm() const;
-	/** The line's length now (cm): the chord between its ends plus the rig's slack. */
+	/** The line's length now (cm): the chord between its ends plus the slack it shows. */
 	float GetLineLengthCm(EKiteLine Line) const;
+	/** The line's rest length (cm): what the rig cut it to (the rig's line length where the kite gave none). It is never drawn longer. */
+	float GetRestLengthCm(EKiteLine Line) const;
+	/** The slack this line shows now (cm): the rig's, and no more than its rest length leaves over its chord. */
+	float GetLineSlackCm(EKiteLine Line) const;
 	/** The length of the line as drawn (cm): along its points. */
 	float GetDrawnLengthCm(EKiteLine Line) const;
 
@@ -165,6 +180,8 @@ private:
 
 	FVector GetSagTarget(int32 Index, const FVector& PreviousSag) const;
 	void ComputePoints(int32 Index, FVector* OutPoints) const;
+	void ComputeShape(int32 Index, FVector* OutPoints) const;
+	void LimitToRestLength(int32 Index, FVector* Points) const;
 	void RebuildMesh();
 
 	FKiteLinesInput Input;

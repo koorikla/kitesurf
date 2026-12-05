@@ -14,9 +14,9 @@ namespace
 	// The water is only sampled for a line that comes within this of the water under its start (cm): the tallest swell.
 	constexpr float WaterCheckHeightCm = 600.0f;
 
-	const FLinearColor LineColour(0.20f, 0.21f, 0.23f);		// weathered grey Dyneema: darker than the sky, lighter than deep water
-	const FLinearColor LeftColour(0.50f, 0.045f, 0.035f);	// red: the left steering line
-	const FLinearColor RightColour(0.035f, 0.13f, 0.50f);	// blue: the right steering line
+	const FLinearColor LineColour(0.30f, 0.315f, 0.34f);	// soft grey Dyneema, drawn faint: a shade under the sky and over deep water
+	const FLinearColor LeftColour(0.50f, 0.17f, 0.15f);	// muted red: the left steering line
+	const FLinearColor RightColour(0.15f, 0.22f, 0.50f);	// muted blue: the right steering line
 }
 
 float KiteLineShape::TensionSagCm(float ChordCm, float TensionN, float LoadNPerM)
@@ -98,7 +98,7 @@ UKiteLinesComponent::UKiteLinesComponent(const FObjectInitializer& ObjectInitial
 	Mobility = EComponentMobility::Movable;
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SetGenerateOverlapEvents(false);
-	CastShadow = false; // a 2 mm line casts none worth its cost
+	CastShadow = false; // a 1.2 mm line casts none worth its cost
 	bUseComplexAsSimpleCollision = false;
 	bUseAsyncCooking = false;
 }
@@ -144,6 +144,24 @@ float UKiteLinesComponent::GetSlackCm() const
 	return FMath::Max(Input.LineLengthCm - Input.KiteDistanceCm - SlackDeadbandCm, 0.0f);
 }
 
+float UKiteLinesComponent::GetRestLengthCm(EKiteLine Line) const
+{
+	const float RestCm = Input.RestLengthCm[static_cast<int32>(Line)];
+	return RestCm > 0.0f ? RestCm : Input.LineLengthCm;
+}
+
+float UKiteLinesComponent::GetLineSlackCm(EKiteLine Line) const
+{
+	const int32 Index = static_cast<int32>(Line);
+	const float SlackCm = GetSlackCm();
+	if (Input.RestLengthCm[Index] <= 0.0f)
+	{
+		return SlackCm;
+	}
+	// No more line than there is: what the rest length leaves over the chord.
+	return FMath::Clamp(Input.RestLengthCm[Index] - static_cast<float>(FVector::Dist(Input.Start[Index], Input.End[Index])), 0.0f, SlackCm);
+}
+
 FVector UKiteLinesComponent::GetSagTarget(int32 Index, const FVector& PreviousSag) const
 {
 	const FVector Chord = Input.End[Index] - Input.Start[Index];
@@ -174,7 +192,7 @@ FVector UKiteLinesComponent::GetSagTarget(int32 Index, const FVector& PreviousSa
 
 	const float TensionN = FMath::Max(Input.TensionN, 0.0f) * GetTensionShare(static_cast<EKiteLine>(Index));
 	float SagCm = FMath::Min(KiteLineShape::TensionSagCm(ChordCm, TensionN, LoadNPerM), MaxTautSagFraction * ChordCm);
-	const float SlackCm = GetSlackCm();
+	const float SlackCm = GetLineSlackCm(static_cast<EKiteLine>(Index));
 	if (SlackCm > 0.0f)
 	{
 		// The same length of line between ends that are closer: the parabola that is exactly the slack longer than the chord.
@@ -232,6 +250,13 @@ void UKiteLinesComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 void UKiteLinesComponent::ComputePoints(int32 Index, FVector* OutPoints) const
 {
+	ComputeShape(Index, OutPoints);
+	// A line cannot be longer than it is, whatever its sag, its spring or the water made of it.
+	LimitToRestLength(Index, OutPoints);
+}
+
+void UKiteLinesComponent::ComputeShape(int32 Index, FVector* OutPoints) const
+{
 	const FVector& Start = Input.Start[Index];
 	const FVector& End = Input.End[Index];
 	// The sag is kept across the line as its ends move.
@@ -269,6 +294,51 @@ void UKiteLinesComponent::ComputePoints(int32 Index, FVector* OutPoints) const
 		const float ChordZ = FMath::Lerp(Start.Z, End.Z, static_cast<float>(Point) / NumSegments);
 		Board->SampleWaterSurface(OutPoints[Point], WaterZ, WaterNormal);
 		OutPoints[Point].Z = FMath::Max(OutPoints[Point].Z, FMath::Min(WaterZ + WaterClearanceCm, ChordZ));
+	}
+}
+
+void UKiteLinesComponent::LimitToRestLength(int32 Index, FVector* Points) const
+{
+	const float RestCm = Input.RestLengthCm[Index];
+	if (RestCm <= 0.0f)
+	{
+		return;
+	}
+	auto LengthCm = [Points]()
+	{
+		double Sum = 0.0;
+		for (int32 Point = 1; Point <= NumSegments; ++Point)
+		{
+			Sum += FVector::Dist(Points[Point - 1], Points[Point]);
+		}
+		return Sum;
+	};
+	const FVector Start = Points[0];
+	const FVector End = Points[NumSegments];
+	const double ChordCm = FVector::Dist(Start, End);
+	// The bow's extra length goes with the square of its depth: pull the points towards the chord by the root of what is allowed.
+	for (int32 Pass = 0; Pass < 4; ++Pass)
+	{
+		const double Length = LengthCm();
+		if (Length <= RestCm)
+		{
+			return;
+		}
+		const double Allowed = FMath::Max(RestCm - ChordCm, 0.0);
+		const double Keep = Length - ChordCm > UE_KINDA_SMALL_NUMBER ? 0.98 * FMath::Sqrt(Allowed / (Length - ChordCm)) : 0.0;
+		for (int32 Point = 1; Point < NumSegments; ++Point)
+		{
+			const FVector OnChord = FMath::Lerp(Start, End, static_cast<double>(Point) / NumSegments);
+			Points[Point] = OnChord + (Points[Point] - OnChord) * Keep;
+		}
+	}
+	if (LengthCm() > RestCm)
+	{
+		// Whatever shape that was: the straight line between the ends is the shortest there is.
+		for (int32 Point = 1; Point < NumSegments; ++Point)
+		{
+			Points[Point] = FMath::Lerp(Start, End, static_cast<double>(Point) / NumSegments);
+		}
 	}
 }
 
@@ -408,7 +478,7 @@ float UKiteLinesComponent::GetMaxDeviationCm(EKiteLine Line) const
 float UKiteLinesComponent::GetLineLengthCm(EKiteLine Line) const
 {
 	const int32 Index = static_cast<int32>(Line);
-	return static_cast<float>(FVector::Dist(Input.Start[Index], Input.End[Index])) + GetSlackCm();
+	return static_cast<float>(FVector::Dist(Input.Start[Index], Input.End[Index])) + GetLineSlackCm(Line);
 }
 
 float UKiteLinesComponent::GetDrawnLengthCm(EKiteLine Line) const

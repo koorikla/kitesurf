@@ -255,32 +255,21 @@ void UKiteComponent::UpdateVisuals(float Alpha)
 
 	// Drawn between the last two simulation states, so the canopy moves smoothly however the
 	// frame rate divides the fixed step.
-	const FVector DrawPosition = PrevKiteWorldPosition.IsZero() ? KiteWorldPosition : FMath::Lerp(PrevKiteWorldPosition, KiteWorldPosition, FMath::Clamp(Alpha, 0.0f, 1.0f));
+	const FVector SimPosition = PrevKiteWorldPosition.IsZero() ? KiteWorldPosition : FMath::Lerp(PrevKiteWorldPosition, KiteWorldPosition, FMath::Clamp(Alpha, 0.0f, 1.0f));
 
 	// The canopy faces out along the lines with its leading edge towards the kite's heading,
 	// banked into the turn.
 	FRotator BaseRot = FRotationMatrix::MakeFromXZ(KiteHeading, KiteDir).Rotator();
-	BaseRot.Roll += Steer * 25.0f;
+	BaseRot.Roll += Steer * VisualBankDeg;
 	KiteWorldRotation = BaseRot;
-
-	if (KiteMesh)
-	{
-		KiteMesh->SetWorldLocationAndRotation(DrawPosition, KiteWorldRotation);
-	}
 
 	// Update line attachments: connecting from rider control bar to kite wing tips
 	const FVector LeftBarPos = GetBarEndWorldPosition(true);
 	const FVector RightBarPos = GetBarEndWorldPosition(false);
 
-	// The steering lines run to the wingtips' pigtails and the power lines to the bridle's, as the mesh has them.
-	const float SizeScale = GetSizeScale();
-	const FLineAttachPoints Attach = GetLineAttachPoints(KiteMesh ? KiteMesh->GetStaticMesh() : nullptr);
-	const FVector LeftTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.BackLeft * SizeScale);
-	const FVector RightTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.BackRight * SizeScale);
-
 	// The chicken loop: on the harness hook when hooked in, otherwise hanging below the bar on the depower line.
 	const FVector BarCentre = (LeftBarPos + RightBarPos) * 0.5f;
-	const FVector UpTheLines = (DrawPosition - (bChickenLoopHooked ? ChickenLoopHook : BarCentre)).GetSafeNormal();
+	const FVector UpTheLines = (SimPosition - (bChickenLoopHooked ? ChickenLoopHook : BarCentre)).GetSafeNormal();
 	const FVector ChickenLoopPos = bChickenLoopHooked ? ChickenLoopHook : BarCentre - UpTheLines * UnhookedChickenLoopDropCm;
 	if (ChickenLoopMesh)
 	{
@@ -300,27 +289,91 @@ void UKiteComponent::UpdateVisuals(float Alpha)
 	{
 		CenterBarPos = ChickenLoopPos + UpTheLines * ChickenLoopLengthCm;
 	}
-	const FVector LeftCenterTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.FrontLeft * SizeScale);
-	const FVector RightCenterTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.FrontRight * SizeScale);
+
+	// The steering lines run to the wingtips' pigtails and the power lines to the bridle's, as the mesh has them.
+	const float SizeScale = GetSizeScale();
+	const FLineAttachPoints Attach = GetLineAttachPoints(KiteMesh ? KiteMesh->GetStaticMesh() : nullptr);
+	constexpr int32 NumLines = FKiteLinesInput::NumLines; // in EKiteLine's order
+	const FVector LineStarts[NumLines] = { LeftBarPos, RightBarPos, CenterBarPos, CenterBarPos };
+	const FVector LineEndOffsets[NumLines] = {
+		KiteWorldRotation.RotateVector(Attach.BackLeft * SizeScale), KiteWorldRotation.RotateVector(Attach.BackRight * SizeScale),
+		KiteWorldRotation.RotateVector(Attach.FrontLeft * SizeScale), KiteWorldRotation.RotateVector(Attach.FrontRight * SizeScale) };
+	const FLineRestLengths Rest = GetLineRestLengths();
+	const float LineRestCm[NumLines] = { Rest.Steer, Rest.Steer, Rest.Power, Rest.Power };
+
+	// The simulation holds the kite's centre at line length from the rider's origin, but the lines run from
+	// the bar to pigtails on a banked canopy: drawn there, a line would be as long as that chord happened
+	// to be. So the kite is drawn hanging on its lines: moved along them until the longest is exactly at
+	// its rest length, and no line is ever drawn longer than it is. Slack in the rig brings it that much nearer.
+	const FVector HangDir = (SimPosition - CenterBarPos).GetSafeNormal(UE_SMALL_NUMBER, KiteDir);
+	auto LongestOverRestCm = [&](float ShiftCm)
+	{
+		float OverCm = -TNumericLimits<float>::Max();
+		for (int32 Index = 0; Index < NumLines; ++Index)
+		{
+			OverCm = FMath::Max(OverCm, static_cast<float>(FVector::Dist(SimPosition + HangDir * ShiftCm + LineEndOffsets[Index], LineStarts[Index])) - LineRestCm[Index]);
+		}
+		return OverCm;
+	};
+	// The lines are within a few degrees of HangDir, so a line's length changes by nearly what the kite moves: each pass leaves a hundredth of the error.
+	float HangShiftCm = 0.0f;
+	for (int32 Pass = 0; Pass < 4; ++Pass)
+	{
+		HangShiftCm -= LongestOverRestCm(HangShiftCm);
+	}
+	const float SimDistanceCm = static_cast<float>(FVector::Dist(SimPosition, GetRiderPosition()));
+	HangShiftCm = FMath::Min(HangShiftCm - FMath::Max(LineLengthCm - SimDistanceCm, 0.0f), MaxHangOutCm);
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		// Whatever the geometry (a lost bar, a kite beside the rider): shorter, never longer.
+		const float OverCm = LongestOverRestCm(HangShiftCm);
+		if (OverCm > -0.01f)
+		{
+			HangShiftCm -= 1.05f * OverCm + 0.02f;
+		}
+	}
+	LineHangShiftCm = HangShiftCm;
+	const FVector DrawPosition = SimPosition + HangDir * HangShiftCm;
+
+	if (KiteMesh)
+	{
+		KiteMesh->SetWorldLocationAndRotation(DrawPosition, KiteWorldRotation);
+	}
 
 	if (Lines)
 	{
-		// The lines only read: their ends, the rig's line length, how far the kite is, the tension and the air across them.
+		// The lines only read: their ends, their lengths, how far the kite is, the tension and the air across them.
 		FKiteLinesInput LinesInput;
-		LinesInput.Start[static_cast<int32>(EKiteLine::SteerLeft)] = LeftBarPos;
-		LinesInput.End[static_cast<int32>(EKiteLine::SteerLeft)] = LeftTipPos;
-		LinesInput.Start[static_cast<int32>(EKiteLine::SteerRight)] = RightBarPos;
-		LinesInput.End[static_cast<int32>(EKiteLine::SteerRight)] = RightTipPos;
-		LinesInput.Start[static_cast<int32>(EKiteLine::PowerLeft)] = CenterBarPos;
-		LinesInput.End[static_cast<int32>(EKiteLine::PowerLeft)] = LeftCenterTipPos;
-		LinesInput.Start[static_cast<int32>(EKiteLine::PowerRight)] = CenterBarPos;
-		LinesInput.End[static_cast<int32>(EKiteLine::PowerRight)] = RightCenterTipPos;
+		for (int32 Index = 0; Index < NumLines; ++Index)
+		{
+			LinesInput.Start[Index] = LineStarts[Index];
+			LinesInput.End[Index] = DrawPosition + LineEndOffsets[Index];
+			LinesInput.RestLengthCm[Index] = LineRestCm[Index];
+		}
 		LinesInput.LineLengthCm = LineLengthCm;
-		LinesInput.KiteDistanceCm = FVector::Dist(DrawPosition, GetRiderPosition());
+		LinesInput.KiteDistanceCm = SimDistanceCm;
 		LinesInput.TensionN = LineTensionN;
 		LinesInput.AirVelocity = GetWindAt((CenterBarPos + DrawPosition) * 0.5f) - (KiteVelocity + GetRiderVelocity()) * 0.5f;
 		Lines->SetInput(LinesInput);
 	}
+}
+
+UKiteComponent::FLineRestLengths UKiteComponent::GetLineRestLengths() const
+{
+	const float SizeScale = GetSizeScale();
+	const FLineAttachPoints Attach = GetLineAttachPoints(KiteMesh ? KiteMesh->GetStaticMesh() : nullptr);
+	// In the kite's frame Z runs out along the lines and Y along the span; the bar is square to the lines below it.
+	const float BarToKiteCm = LineLengthCm - NominalBarReachCm;
+	auto ChordCm = [&](const FVector& Socket, float BarY)
+	{
+		return static_cast<float>(FVector(Socket.X * SizeScale, Socket.Y * SizeScale - BarY, BarToKiteCm + Socket.Z * SizeScale).Size());
+	};
+	const float BankSin = FMath::Sin(FMath::DegreesToRadians(VisualBankDeg));
+	FLineRestLengths Rest;
+	Rest.Power = FMath::Max(ChordCm(Attach.FrontLeft, 0.0f), ChordCm(Attach.FrontRight, 0.0f));
+	Rest.Steer = FMath::Max(ChordCm(Attach.BackLeft, -BarHalfWidthCm) + FMath::Abs(Attach.BackLeft.Y) * SizeScale * BankSin,
+		ChordCm(Attach.BackRight, BarHalfWidthCm) + FMath::Abs(Attach.BackRight.Y) * SizeScale * BankSin);
+	return Rest;
 }
 
 void UKiteComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

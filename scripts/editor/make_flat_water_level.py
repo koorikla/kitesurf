@@ -1,4 +1,10 @@
+import os
+import sys
+
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import world_look  # noqa: E402
 
 # Run with a renderer, or the ocean is saved without a mesh and is invisible in game:
 #   scripts/run-python.sh scripts/editor/make_open_water_level.py -AllowCommandletRendering -vulkan -RenderOffScreen
@@ -10,9 +16,8 @@ print("=== Creating Open-Water Level L_FlatWater ===")
 
 map_path = '/Game/Maps/L_FlatWater'
 
-# Sun elevation 40 deg, shining from behind-left of the downwind (+X) spawn heading.
-SUN_PITCH_DEG = -40.0
-SUN_YAW_DEG = -30.0
+# The look of this spot: sun, sky, clouds, fog, grade and ocean colour (scripts/editor/world_look.py).
+SPOT_LOOK = 'flat'
 
 # The ocean is 100 km square, so a session cannot reach its edge (about an hour in a straight
 # line at 27 kn from the centre).
@@ -27,9 +32,6 @@ LOCAL_TESSELLATION_EXTENT_CM = 256 * WATER_TILE_SIZE_CM
 # origin (WaterBodyOceanComponent.cpp, GenerateWaterBodyMesh). The default island is a
 # 200 m square around the actor, so park the actor near the zone corner, 70 km from spawn.
 OCEAN_ISLAND_OFFSET_CM = -(ZONE_EXTENT_CM / 2.0 - 50000.0)
-
-# Light sea haze; the engine default (0.02) hides the horizon and the water surface.
-FOG_DENSITY = 0.004
 
 # 1. Create or load the level
 level_editor_subsystem = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -47,66 +49,8 @@ for actor in existing_actors:
     if actor.get_class().get_name() not in ['WorldSettings']:
         unreal.EditorLevelLibrary.destroy_actor(actor)
 
-# 2. Spawn Directional Light (Sun)
-sun_actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
-    unreal.DirectionalLight,
-    unreal.Vector(0, 0, 1000),
-    # Positional Rotator args are (roll, pitch, yaw), so name them.
-    unreal.Rotator(roll=0.0, pitch=SUN_PITCH_DEG, yaw=SUN_YAW_DEG)
-)
-if sun_actor:
-    sun_actor.set_actor_label('DirectionalLight_Sun')
-    light_comp = sun_actor.get_component_by_class(unreal.DirectionalLightComponent)
-    if light_comp:
-        light_comp.set_editor_property('mobility', unreal.ComponentMobility.MOVABLE)
-        light_comp.set_editor_property('atmosphere_sun_light', True)
-        light_comp.set_editor_property('intensity', 10.0)
-    print("Spawned and configured DirectionalLight")
-
-# 3. Spawn SkyAtmosphere
-sky_atm = unreal.EditorLevelLibrary.spawn_actor_from_class(
-    unreal.SkyAtmosphere,
-    unreal.Vector(0, 0, 0)
-)
-if sky_atm:
-    sky_atm.set_actor_label('SkyAtmosphere')
-    print("Spawned SkyAtmosphere")
-
-# 4. Spawn SkyLight
-skylight = unreal.EditorLevelLibrary.spawn_actor_from_class(
-    unreal.SkyLight,
-    unreal.Vector(0, 0, 500)
-)
-if skylight:
-    skylight.set_actor_label('SkyLight')
-    sl_comp = skylight.get_component_by_class(unreal.SkyLightComponent)
-    if sl_comp:
-        sl_comp.set_editor_property('mobility', unreal.ComponentMobility.MOVABLE)
-        sl_comp.set_editor_property('real_time_capture', True)
-    print("Spawned and configured SkyLight")
-
-# 5. Spawn ExponentialHeightFog
-fog = unreal.EditorLevelLibrary.spawn_actor_from_class(
-    unreal.ExponentialHeightFog,
-    unreal.Vector(0, 0, 0)
-)
-if fog:
-    fog.set_actor_label('ExponentialHeightFog')
-    fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
-    if fog_comp:
-        fog_comp.set_editor_property('fog_density', FOG_DENSITY)
-        # Volumetric fog adds a dense near-field haze over open water and costs GPU time.
-        fog_comp.set_editor_property('enable_volumetric_fog', False)
-    print("Spawned and configured ExponentialHeightFog")
-
-# 6. Spawn VolumetricCloud
-cloud = unreal.EditorLevelLibrary.spawn_actor_from_class(
-    unreal.VolumetricCloud,
-    unreal.Vector(0, 0, 0)
-)
-if cloud:
-    cloud.set_actor_label('VolumetricCloud')
-    print("Spawned VolumetricCloud")
+# 2. Light, sky, fog, clouds and colour grade: the spot's look (world_look.PRESETS['flat']).
+world_look.spawn_environment(SPOT_LOOK)
 
 # 7. Spawn the WaterZone first so the ocean fills it when it is created
 water_zone = unreal.EditorLevelLibrary.spawn_actor_from_class(
@@ -177,6 +121,9 @@ if abs(ocean_extents.x - ZONE_EXTENT_CM) > 1.0 or abs(ocean_extents.y - ZONE_EXT
 
 # The fallback mesh for everything outside the tessellated window.
 ocean_comp.set_water_body_static_mesh_enabled(True)
+
+# The spot's stylised ocean materials (the waves are the generator's, untouched).
+world_look.style_ocean(ocean, water_zone, SPOT_LOOK)
 
 # Refuse to save an ocean with no mesh (see the note at the top of this file).
 info_meshes = ocean.get_components_by_class(unreal.WaterBodyInfoMeshComponent)

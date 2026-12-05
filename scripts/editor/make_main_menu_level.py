@@ -4,8 +4,13 @@ make_main_menu_level.py
 Creates Content/Maps/L_MainMenu.umap configured with AKiteSurfMainMenuGameMode
 and an atmospheric backdrop for the menu UI.
 """
-import unreal
+import os
 import sys
+
+import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import world_look  # noqa: E402
 
 def create_main_menu_level():
     subsystem = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -29,23 +34,9 @@ def create_main_menu_level():
             print(f"ERROR: Failed to create level at {map_path}")
             return False
 
-    # Directional Light
-    sun_actor = editor_actor_subsystem.spawn_actor_from_class(
-        unreal.DirectionalLight,
-        unreal.Vector(0, 0, 1000),
-        unreal.Rotator(-20.0, 160.0, 0.0)
-    )
-    if sun_actor and sun_actor.root_component:
-        sun_actor.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-        sun_actor.root_component.set_editor_property("intensity", 50000.0)
-        sun_actor.root_component.set_editor_property("atmosphere_sun_light", True)
-
-    # Sky Atmosphere & Light
-    editor_actor_subsystem.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
-    sky_light = editor_actor_subsystem.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator(0, 0, 0))
-    if sky_light and sky_light.light_component:
-        sky_light.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-        sky_light.light_component.set_editor_property("real_time_capture", True)
+    # Sun, sky, fog, clouds and grade: the open-water look (scripts/editor/world_look.py), seen
+    # behind the menu when its video is not playing.
+    world_look.spawn_environment('menu')
 
     # Post Process
     ppv = editor_actor_subsystem.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))

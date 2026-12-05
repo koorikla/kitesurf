@@ -68,8 +68,15 @@ class KITESURF_API UKiteSurfMenuVideoSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+#if PLATFORM_IOS
+	// iPhones and iPads have no VP9 hardware decoder: the 4K WebM decodes in software at a few
+	// frames a second. They play a 1080p H.264 copy, which the media engine decodes in hardware.
+	static constexpr const TCHAR* IntroPath = TEXT("Movies/Intro.mp4");
+	static constexpr const TCHAR* LoopPath = TEXT("Movies/MenuLoop.mp4");
+#else
 	static constexpr const TCHAR* IntroPath = TEXT("Movies/Intro.webm");
 	static constexpr const TCHAR* LoopPath = TEXT("Movies/MenuLoop.webm");
+#endif
 
 	/** Full path of a video under Content/. */
 	static FString GetVideoFilePath(const TCHAR* ContentRelativePath);

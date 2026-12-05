@@ -338,10 +338,13 @@ bool FKiteSurfSchoolHintsFollowDevice::RunTest(const FString& Parameters)
 	TestEqual(TEXT("A2 step 1 on a keyboard"), PanelGlyph(Keys), FString(TEXT("[Left/Right]")));
 
 	// The result card's actions.
-	TestEqual(TEXT("Card on a keyboard"), LessonHUD::FormatCardActions(true, TEXT("A3"), Keys), FString(TEXT("[Space] Next: A3    [R] Retry    [Esc] Lesson menu")));
-	TestEqual(TEXT("Card on a pad"), LessonHUD::FormatCardActions(true, TEXT("A3"), Pad), FString(TEXT("[A] Next: A3    [B] Retry    [Start] Lesson menu")));
-	TestEqual(TEXT("Card on touch: JUMP for Next, II for the lesson menu (no reset button)"), LessonHUD::FormatCardActions(true, TEXT("A3"), Tilt), FString(TEXT("[JUMP] Next: A3    [II] Lesson menu (retry from there)")));
-	TestEqual(TEXT("Card on touch after a fail"), LessonHUD::FormatCardActions(false, NAME_None, Tilt), FString(TEXT("[II] Lesson menu (retry from there)")));
+	TestEqual(TEXT("Card on a keyboard"), LessonHUD::FormatCardActions(true, TEXT("A3"), Keys), FString(TEXT("[Space] NEXT: A3    [R] RETRY    [Esc] LESSON MENU")));
+	TestEqual(TEXT("Card on a pad"), LessonHUD::FormatCardActions(true, TEXT("A3"), Pad), FString(TEXT("[A] NEXT: A3    [B] RETRY    [Start] LESSON MENU")));
+	TestEqual(TEXT("Card on touch: buttons to tap, no keys named"), LessonHUD::FormatCardActions(true, TEXT("A3"), Tilt), FString(TEXT("NEXT: A3    RETRY    LESSON MENU")));
+	TestEqual(TEXT("Card on touch after a fail: RETRY works without a reset button"), LessonHUD::FormatCardActions(false, NAME_None, Tilt), FString(TEXT("RETRY    LESSON MENU")));
+	TestEqual(TEXT("Card on touch after a fail, with an easier lesson"), LessonHUD::FormatCardActions(false, NAME_None, Tilt, TEXT("A1")), FString(TEXT("RETRY    EASIER: A1    LESSON MENU")));
+	TestEqual(TEXT("Card on a keyboard after a fail: F for EASIER"), LessonHUD::FormatCardActions(false, NAME_None, Keys, TEXT("A1")), FString(TEXT("[R] RETRY    [F] EASIER: A1    [Esc] LESSON MENU")));
+	TestEqual(TEXT("Card on a pad after a fail: Y for EASIER"), LessonHUD::FormatCardActions(false, NAME_None, Pad, TEXT("A1")), FString(TEXT("[B] RETRY    [Y] EASIER: A1    [Start] LESSON MENU")));
 
 	// The drop-back offer: a hold of reset with keys or a pad; the pause menu on touch.
 	FLessonHUDInput Offer = WaterStartStep(Keys);
@@ -377,6 +380,70 @@ bool FKiteSurfTouchActiveInputDevice::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Back to the touch screen: touch"), static_cast<int32>(KiteTouch::ActiveInputDevice(true, K::Touch, 0)), static_cast<int32>(K::Touch));
 	TestEqual(TEXT("Controls forced on a desktop, no input yet: touch"), static_cast<int32>(KiteTouch::ActiveInputDevice(false, K::Unknown, 1)), static_cast<int32>(K::Touch));
 	TestEqual(TEXT("Controls forced off on a phone, no input yet: unknown"), static_cast<int32>(KiteTouch::ActiveInputDevice(true, K::Unknown, 2)), static_cast<int32>(K::Unknown));
+	return true;
+}
+
+
+// The result card's buttons on a phone, a tablet and the desktop preview: each at least 44 pt tall, on the
+// card and the screen, apart from each other, clear of the touch controls' buttons and sticks, and found by
+// a tap on its middle.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolResultCardButtonsClearTouch, "KiteSurf.School.ResultCardButtonsClearTouchControls", SchoolTouchLayoutTest::Flags)
+
+bool FKiteSurfSchoolResultCardButtonsClearTouch::RunTest(const FString& Parameters)
+{
+	using namespace SchoolTouchLayoutTest;
+	const FLessonDef* A4 = LessonCatalog::Find(TEXT("A4"));
+	if (!TestNotNull(TEXT("A4"), A4))
+	{
+		return false;
+	}
+	FLessonHUDInput TimeUp;
+	TimeUp.Phase = ELessonPhase::Result;
+	TimeUp.Outcome = ELessonOutcome::Failed;
+	TimeUp.LessonId = A4->Id;
+	TimeUp.Title = A4->Title;
+	TimeUp.DropBackLessonId = TEXT("A3");
+	TimeUp.bHasRecord = true;
+	TimeUp.BestStars = 0;
+	TimeUp.Hints = FKiteInputHintContext(EKiteInputDevice::Touch);
+	FLessonHUDInput Passed = TimeUp;
+	Passed.Outcome = ELessonOutcome::Passed;
+	Passed.Stars = 2;
+	Passed.NextLessonId = TEXT("A5");
+	Passed.HigherBarText = FText::FromString(TEXT("Hold it for longer"));
+
+	for (const FLayoutCase& Case : LayoutCases)
+	{
+		const FScreens S = Lay(Case, EKiteTouchKiteMode::Tilt);
+		const FKiteHUDLayout& L = S.HUD;
+		// Canvas px per point: the phone and tablet cases are in points, the desktop preview at about 1.5 px per point.
+		const float PixelsPerPoint = Case.bPlatformSafeZone ? Case.PixelsPerUnit : 1.5f;
+		const float MinH = LessonHUD::CardButtonMinHeight(L.Scale, PixelsPerPoint);
+		for (const FLessonHUDInput* In : { &TimeUp, &Passed })
+		{
+			FLessonHUDLayer Layer;
+			Layer.UpdateFromInput(*In, 0.016f);
+			const FLessonCardGeometry G = Layer.ComputeResultCard(L, static_cast<float>(L.Screen.Y) * 0.26f, MinH, &Measure);
+			const FString Where = FString::Printf(TEXT("%s, %s"), Case.Name, In == &TimeUp ? TEXT("time up") : TEXT("passed"));
+			if (!TestTrue(FString::Printf(TEXT("%s: the card is laid out with its three buttons"), *Where), G.IsValid() && G.Buttons.Num() == 3))
+			{
+				continue;
+			}
+			TestTrue(FString::Printf(TEXT("%s: the card is on the screen"), *Where), G.Card.Min.X >= 0.0 && G.Card.Min.Y >= 0.0 && G.Card.Max.X <= L.Screen.X && G.Card.Max.Y <= L.Screen.Y);
+			for (int32 I = 0; I < G.Buttons.Num(); ++I)
+			{
+				const FBox2D& B = G.Buttons[I];
+				TestTrue(FString::Printf(TEXT("%s: button %d is at least 44 pt tall (%.1f pt)"), *Where, I, B.GetSize().Y / PixelsPerPoint), B.GetSize().Y / PixelsPerPoint >= 44.0 - 0.01);
+				TestTrue(FString::Printf(TEXT("%s: button %d is on the card"), *Where, I), G.Card.IsInside(B.Min) && G.Card.IsInside(B.Max));
+				TestFalse(FString::Printf(TEXT("%s: button %d overlaps no touch control"), *Where, I), L.OverlapsReserved(B));
+				TestEqual(FString::Printf(TEXT("%s: a tap on button %d's middle finds it"), *Where, I), LessonHUD::HitCardButton(G.Buttons, B.GetCenter()), I);
+				for (int32 J = I + 1; J < G.Buttons.Num(); ++J)
+				{
+					TestFalse(FString::Printf(TEXT("%s: buttons %d and %d are apart"), *Where, I, J), B.Intersect(G.Buttons[J]) && B.Overlap(G.Buttons[J]).GetArea() > 0.5);
+				}
+			}
+		}
+	}
 	return true;
 }
 

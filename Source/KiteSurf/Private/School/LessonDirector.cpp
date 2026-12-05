@@ -826,6 +826,21 @@ bool ALessonDirector::AcceptDropBack()
 	return BeginLesson(*Previous, Rider.Get(), FLessonRunOptions());
 }
 
+bool ALessonDirector::StartEasierLesson()
+{
+	if (Phase != ELessonPhase::Result || Outcome != ELessonOutcome::Failed || !Rider.IsValid())
+	{
+		return false;
+	}
+	const FLessonDef* Easier = LessonCatalog::Find(GetDropBackLessonId());
+	if (!Easier)
+	{
+		return false;
+	}
+	UE_LOG(LogKiteSchool, Display, TEXT("Lesson %s: failed, going to the easier lesson %s"), *Lesson.Id.ToString(), *Easier->Id.ToString());
+	return BeginLesson(*Easier, Rider.Get(), FLessonRunOptions());
+}
+
 void ALessonDirector::ExitToFreeRide()
 {
 	if (Phase != ELessonPhase::Idle)

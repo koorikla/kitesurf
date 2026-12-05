@@ -7,7 +7,7 @@ All six feature PRs are merged into `main` (#6 wind, #4 level, #3 board, #2 kite
 17/17 `KiteSurf.*` automation tests pass on the RTX 5060 (Vulkan), the game runs
 on `L_OpenWater`, CI is green on the self-hosted runner.
 
-- [x] Environment: UE 5.8 at `/opt/unreal-engine`, Vulkan SM6, `scripts/*.sh`.
+- [x] Environment: UE 5.9 at `/opt/unreal-engine-5.9` (5.8 at `/opt/unreal-engine`), Vulkan SM6, `scripts/*.sh`.
 - [x] Wind: `UWindComponent` gust field (Perlin), direction drift, log shear; `UKiteWindMath` shared helpers.
 - [x] Kite aerodynamics: `UKiteComponent` lift/drag, line tension, wind-window dynamics, depower drift.
 - [x] Board hydrodynamics: `UBoardMovementComponent` buoyancy, displacement/planing drag, edge grip; owns all velocity integration (`AddExternalForce`).

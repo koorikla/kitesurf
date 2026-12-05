@@ -274,7 +274,12 @@ Left for the user:
   - **Reset progress**, with a confirm. It never resets the trick book.
   - **Navigation:** keyboard and gamepad through `FKiteMenuNavigator`, like the other menus.
   - **Within a lesson:** the pause menu offers Retry, Lesson menu and Free ride. The result card
-    after a pass offers Next lesson, Retry for more stars, and Lesson menu.
+    after a pass offers Next lesson, Retry for more stars, and Lesson menu; after TIME UP it offers
+    Retry, Easier (the lesson's first prerequisite, when it has one) and Lesson menu.
+  - **The result card's buttons** are real pills, at least 44 pt tall on a touch screen, tapped or
+    clicked (`SKiteLessonCardInput` puts a hit area over each, above the touch controls), and each
+    names its key for the device in use: jump (Next), reset (Retry), hook (Easier, F or Y) and pause
+    (Lesson menu). On touch they name no key, and the touch controls' II opens the pause menu.
 - **Each lesson is a short scene:** a set-up, one to three drills, and a pass test.
   - The set-up fixes the map, the wind, the gear, the start state and the assists.
   - Every lesson takes one to three minutes. Free riding is always one button away.

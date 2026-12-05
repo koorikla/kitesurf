@@ -1,6 +1,6 @@
 # KiteSurf
 
-A kitesurfing game on Unreal Engine 5.8 (C++, Linux, Vulkan), being developed into a big
+A kitesurfing game on Unreal Engine 5.9 (C++, Linux, Vulkan), being developed into a big
 air game: very high jumps, kite loops, tricks and scoring.
 
 ## Where things are

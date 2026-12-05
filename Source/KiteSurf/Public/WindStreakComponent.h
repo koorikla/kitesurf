@@ -20,9 +20,10 @@ struct FWindStreak
 };
 
 /**
- * Wind lines on the sea: long thin streaks of foam lying along the wind and drifting down it, in
- * a field that follows the rider. They are how the wind's direction is read off the water. Like
- * the wake, a small CPU-simulated pool drawn as instanced meshes.
+ * Gust ripples on the sea: short, soft, faint streaks lying along the wind and drifting down it, in
+ * a field that follows the rider. They are how the wind's direction is read off the water, and they
+ * should read as wind on the surface, never as lines drawn on the picture. Like the wake, a small
+ * CPU-simulated pool drawn as instanced meshes, sized from WaterFxBudget.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class KITESURF_API UWindStreakComponent : public UActorComponent

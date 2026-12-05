@@ -90,9 +90,12 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      instance in `kite_materials.py`, and an entry in `KiteGear::GetMeshPath`.
    - `scripts/editor/import_gear_preview_assets.py` builds the gear preview's backdrop card
      (`SM_PreviewBackdrop`) and its unlit sky-and-sea gradient (`M_PreviewBackdrop`).
-   - `scripts/editor/make_water_fx_materials.py` builds `M_WaterFoam` and `M_WaterSpray`,
-     the per-instance-fading materials used by `UBoardWakeComponent`, and `M_WindStreak` for
-     `UWindStreakComponent`.
+   - `scripts/editor/make_water_fx_materials.py` builds `M_WaterFoam` (wake, splash rings and
+     whitecaps: the Water plugin's foam texture in world space, broken up and holed by per-instance
+     data), `M_WaterSpray` (soft puffs for rail spray and splash drops) and `M_WindStreak` (gust
+     ripples). The pools that wear them are in `UBoardWakeComponent`, `UWaterSplashComponent`,
+     `UWaveFoamComponent` and `UWindStreakComponent`; the per-instance data layout is in
+     `WaterFxCommon.h`, and the components set `Brightness` from the level's sun.
    Extend the existing script so one run still rebuilds the whole asset.
 2. **Write the script against the `unreal` module** and make it idempotent: load the asset
    if it exists, create it if not, then set every property explicitly.

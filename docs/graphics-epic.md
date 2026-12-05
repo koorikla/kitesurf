@@ -328,6 +328,22 @@ splash's trigger and the effect caps.
 `BoardWakeComponent.*`, `WindStreakComponent.*`, a new `WaterSplashComponent`, the water
 materials and `SM_SprayPuff`.
 
+**Status.** The first part is in: the wake is a V (a foam core that breaks up, two arms that
+open with speed and close on an edge); rail spray and splash drops are soft stretched puffs;
+`UWaterSplashComponent` throws the take-off burst and the landing splash with its ring of foam,
+scaled by the landing's g; `UWaveFoamComponent` lays whitecaps on the crests (heavy in the
+storm, the odd one on open water, none on the lagoon), as instanced foam round the rider and not
+in the ocean material, so the plugin's material and the waves are untouched; the wind streaks
+are short, faint ripples; the pools are capped at 400 instances (`WaterFxBudget`,
+`KiteSurf.WaterFx.EffectCaps`). Measured cost: `docs/graphics-budget.md` section 3.
+
+Still open: the ocean material itself (stylised sun sparkle, the soft horizon blend, depth
+colour over the sandbars and round the island, shoreline foam, caustics on desktop); whitecaps
+beyond 95 m of the rider (the far crests are bare; wants foam in the material or a far ring of
+larger patches); a gust seen as a darker patch travelling over the water; the underwater tint
+and fog; a look at the flat-water spot with the new effects (only storm and open water were
+filmed); the landing ring reads as a patch more than a ring from the chase camera.
+
 ### D. Lighting, post and readability
 
 **Goal.** Each spot gets the mood of section 2, and the rider and kite read in all of them, on

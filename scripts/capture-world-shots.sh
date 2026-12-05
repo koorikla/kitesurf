@@ -34,6 +34,10 @@
 # (/home/me/shots/audit-1bc6ab7/audit) for a set kept elsewhere.
 #
 # KITESURF_SHOT_MAPS="L_OpenWater /Game/Dev/L_X" limits or changes the maps.
+# KITESURF_EXTRA_CMDS="kitesurf.WaterFx 0" runs extra console commands at the start of every run (here: the
+# water effects off, to measure their cost against a run with them on).
+# KITESURF_ONSCREEN=1 opens each run in a window on this machine's display, to watch it being filmed
+# (same size and commands; the run does not queue on the GPU lock, so start one at a time).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -121,6 +125,8 @@ preset_settings() {
         lumen)   RES=(-ResX=1600 -ResY=900); EXTRA=(); PRE="" ;;
         *) echo "Unknown preset $1" >&2; exit 2 ;;
     esac
+    [[ -n "${KITESURF_EXTRA_CMDS:-}" ]] && PRE+="${KITESURF_EXTRA_CMDS}, "
+    return 0
 }
 
 # run_game <tag> <map path> <console commands> [engine args...]: one offscreen run, its PNGs moved to OUT.
@@ -128,7 +134,9 @@ run_game() {
     local tag="$1" map_path="$2" cmds="$3"
     shift 3
     echo "=== $tag ==="
-    "$SCRIPT_DIR/run-editor.sh" "$map_path" -game -RenderOffScreen -windowed -ForceRes "${RES[@]}" \
+    local offscreen=(-RenderOffScreen)
+    [[ "${KITESURF_ONSCREEN:-0}" == 1 ]] && offscreen=()
+    "$SCRIPT_DIR/run-editor.sh" "$map_path" -game ${offscreen[@]+"${offscreen[@]}"} -windowed -ForceRes "${RES[@]}" \
         -log -unattended -ini:Engine:[Audio]:UnfocusedVolumeMultiplier=0.0 \
         ${EXTRA[@]+"${EXTRA[@]}"} "$@" -ExecCmds="$cmds" > "$OUT/${tag}.log" 2>&1 || echo "WARNING: $tag exited with $?"
     # The scripted ride logs as <tag>_ride but names its shots <tag>_<shot>, like the basic run.

@@ -18,6 +18,7 @@ air game: very high jumps, kite loops, tricks and scoring.
 | `docs/tutorials.md` | Interactive kite school: lesson progression, design and plan |
 | `docs/tricks.md` | Trick catalogue (big air, freestyle, strapless) and the trick implementation plan |
 | `docs/graphics-epic.md` | Graphics epic: visual audit, art direction, iPhone budget, Blender asset pipeline and the six workstreams |
+| `docs/story.md` | Story and career mode (Storm Season): cast, stops, session goals, progression, kite shack and the workstreams CR1 to CR12 |
 | `.agents/skills/` | Skills for working in this repository (index below) |
 
 ## Working rules

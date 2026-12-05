@@ -24,6 +24,7 @@ public class KiteSurf : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
 			"ApplicationCore",
+			"AssetRegistry",
 			"AudioMixer",
 			"MetasoundEngine",
 			"MediaAssets",

@@ -51,7 +51,7 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      triangle count without the editor.
    - `scripts/editor/import_geometry.py` generates and imports the board mesh
      (`generate_mesh_objs.py`) and the kite gear: the four kites, `SM_ControlBar` and
-     `SM_ChickenLoop` (`kite_meshes.py`, with their line sockets and Nanite off for phones), one
+     `SM_ChickenLoop` (`kite_meshes.py`, with their line sockets), all with Nanite off for phones, one
      canopy texture per kite model and the gear palette (`kite_textures.py`, pure Python);
      run `scripts/editor/create_materials.py` after it to assign materials (the kite gear's are
      in `kite_materials.py`). `python3 scripts/editor/kite_meshes.py` prints each kite's
@@ -99,6 +99,11 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
 
 - **Editing only the binary.** A change made by hand in the editor is lost the next time
   the script runs. Change the script.
+- **Nanite meshes look blocky on the phone.** The iPhone renderer has no Nanite and draws a
+  Nanite mesh as its coarse fallback. Every script that imports a static mesh turns Nanite off
+  (`nanite_settings.enabled = False`) and keeps the mesh within a phone triangle budget instead;
+  `KiteSurf.Assets.NoNaniteOnMobileMeshes` checks every mesh under `/Game`, so a new mesh
+  imported with the importer's default fails it.
 - **Non-idempotent scripts.** A script that appends on every run duplicates actors or
   mappings. Clear and rebuild, or look up before creating.
 - **Absolute paths.** Do not hardcode a home directory; one existing script writes to

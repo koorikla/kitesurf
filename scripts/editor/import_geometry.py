@@ -71,9 +71,10 @@ palette.set_editor_property('filter', unreal.TextureFilter.TF_NEAREST)
 palette.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_PIXELS2D)
 unreal.EditorAssetLibrary.save_loaded_asset(palette, only_if_is_dirty=False)
 
-# The kites, bar and chicken loop draw as plain meshes: a few thousand triangles each, on phones without
-# Nanite, where a Nanite mesh would draw its coarse fallback instead (the kite's 4,000 triangles as 750).
-for asset_name in kite_meshes.ASSETS:
+# The kites, bar, chicken loop and board draw as plain meshes: a few thousand triangles each, on phones
+# without Nanite, where a Nanite mesh would draw its coarse fallback instead (the kite's 4,000 triangles as
+# 750). KiteSurf.Assets.NoNaniteOnMobileMeshes checks every mesh under /Game.
+for asset_name in obj_paths:
     mesh = unreal.EditorAssetLibrary.load_asset(f'/Game/Meshes/{asset_name}')
     settings = mesh.get_editor_property('nanite_settings')
     settings.enabled = False

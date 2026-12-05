@@ -668,6 +668,120 @@ public:
 	bool IsRiderAirborne() const { return bRiderAirborne; }
 
 	/**
+	 * How high the rider in the air is above the water (cm; the pawn says each step, from the board).
+	 * The landing approach is timed from it (LandingApproachSeconds). Negative, the default, is "not
+	 * known": a kite flown without it holds 12 all the way down, as before.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Kite")
+	void SetRiderHeightAboveWaterCm(float InHeightCm) { RiderHeightAboveWaterCm = InHeightCm; }
+
+	/**
+	 * The landing approach: with the rider in the air, the bar centred and the water this many seconds
+	 * away or less (a fall from their height at their vertical speed under AirHangGravityFactor of
+	 * gravity), the hold stops keeping the
+	 * kite at 12 and flies it forward and down to LandingParkClockDeg on the side the rider is
+	 * travelling, as firmly as a bar held over (LandingRedirectHeadingDeg). That is the redirect a rider
+	 * lands a big jump with: the kite speeds up through the window in front, its pull catches the fall
+	 * and then drags the board out of the landing instead of sitting overhead or behind. A hop shorter
+	 * than this never sends the kite to 12 at all. It needs a take-off with speed across the wind and
+	 * the rider's height (SetRiderHeightAboveWaterCm). Once begun it lasts until the landing or until
+	 * the bar is moved. 0 turns it off. Estimate, tuned on KiteSurf.Feel.*.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float LandingApproachSeconds;
+
+	/** The share of gravity the landing approach's clock lets the rider fall under: the kite carries the rest. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float AirHangGravityFactor;
+
+	/**
+	 * Where a centred bar holds the kite through a jump when the rider took off with speed across the
+	 * wind: this far from straight overhead towards the side they are travelling to (deg; a point of
+	 * the sky in the true wind's frame, not the felt wind's, which swings as the rider drifts). A kite
+	 * a little in front pulls the rider on across the wind as it carries them, where a kite at 12 or
+	 * behind drags them straight downwind until there is no wind left in the lines to land with. 0, or
+	 * a take-off with no speed across, holds 12 in the felt wind as before (AirborneZenithGain).
+	 * Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float AirHoldForwardDeg;
+
+	/** Further from the hold's point than this (deg) the nose is flown straight at it; nearer, more and more into the wind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "1.0", ClampMax = "90.0"))
+	float AirHoldCaptureDeg;
+
+	/**
+	 * Which way the nose is kept once the kite is at the hold's point: this far upwind (true wind) of
+	 * the direction of travel (deg). Under a falling rider the kite glides the way its nose points and
+	 * tows them along, so it is kept forward and upwind; into the felt wind, a rider drifting downwind
+	 * as fast as the wind has the kite glide downwind and tow them faster still. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float AirGlideUpwindDeg;
+
+	/**
+	 * The hold's point leans upwind by this many degrees for each m/s the rider is drifting downwind,
+	 * up to AirDriftBrakeMaxDeg: the kite goes over their head and holds them back. Left downwind of
+	 * them it tows them up to the wind's own speed, and they land with no wind in the lines. 0 is no
+	 * lean. Estimate, tuned on KiteSurf.Feel.*.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float AirDriftBrakeDegPerMS;
+
+	/** ...up to this much (deg). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float AirDriftBrakeMaxDeg;
+
+	/**
+	 * How far inside the window the landing approach brings the kite down (deg downwind of the line
+	 * across the true wind, at LandingParkClockDeg from overhead). Brought down at the very edge, the
+	 * kite is left upwind of it when the fall stops feeding it and the lines go slack as the board
+	 * touches; inside, it is flying and pulling when they do. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float LandingApproachDepthDeg;
+
+	/** The stall guard (AirStallGuardMarginDeg) stays on this long after a landing (s), while the kite comes back down to ride. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float StallGuardAfterLandingSeconds;
+
+	/**
+	 * An arcade assist, not physics: a kite looped with the rider in the air flies in the true wind
+	 * plus this share of the rider's drift downwind. A rider in the air has nothing to hold against,
+	 * so the kite's pull has them drifting at half the wind's speed or more by the top of a jump, and a
+	 * loop flown in what is left over the canopy has no yank (0.7 body weights in 20 kn). 0 is the
+	 * plain apparent wind; at 1 the loop feels none of the drift and its pull is hard to bound (7 body
+	 * weights and thrown riders in 30 kn). Estimate, tuned on KiteSurf.Feel.AirLoopCompletes.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float AirLoopDriftWindShare;
+
+	/**
+	 * A loop with the rider in the air turns at least as fast as in this much air over the canopy
+	 * (m/s; the turn rate is the flow over MinTurnRadiusCm), nose up or down. A loop slower than the
+	 * jump has time for ends in the water. 0 is the plain law (MinSteeringFlowMS, nose down only).
+	 * Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float AirLoopMinSteeringFlowMS;
+
+	/** True while the landing approach is flying the kite forward (LandingApproachSeconds). */
+	UFUNCTION(BlueprintPure, Category = "Kite")
+	bool IsLandingApproach() const { return bLandingApproach; }
+
+	/**
+	 * The stall guard in the air: with the rider off the water and hooked in, their hands ease the bar
+	 * as the canopy nears the stall, so however far in the bar is the angle of attack stays this many
+	 * degrees short of StallAngleDeg (as far as letting the bar right out can take it; a kite slower
+	 * and deeper than that still stalls). Without it, pulling the bar in at the pop with the kite slowed
+	 * by the send stalls the canopy for the whole flight (40 to 50 deg, 0.2 body weights): no hang, no
+	 * loop, a hard landing. On the water the bar is the rider's alone. Negative turns the guard off.
+	 * Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist")
+	float AirStallGuardMarginDeg;
+
+	/**
 	 * With the rider in the air and the bar centred, the assist leans the kite's nose towards 12 by
 	 * this many degrees per degree of clock it still has to go... (on the water, ZenithDriftGain). At 2
 	 * a kite sent for the timed jump in 30 kn reaches 12 about 1.5 s after take-off and is above 60 deg
@@ -955,6 +1069,14 @@ protected:
 	bool bPlacementPending;
 	bool bLoopHeld;
 	bool bRiderAirborne = false;
+	/** SetRiderHeightAboveWaterCm; negative when nobody has said. */
+	float RiderHeightAboveWaterCm = -1.0f;
+	/** The landing approach has begun (LandingApproachSeconds). */
+	bool bLandingApproach = false;
+	/** The side the rider took off travelling to across the true wind (+1 right of downwind, 0 none). */
+	float AirTravelSide = 0.0f;
+	/** How long the rider has been back on the water (s); large until they have flown. */
+	float SecondsSinceRiderAirborne = 1000.0f;
 	bool bLooping;
 	float LoopSide;
 	/** The rider was in the air at the last ComputeSteering: tells the step they left the water on. */

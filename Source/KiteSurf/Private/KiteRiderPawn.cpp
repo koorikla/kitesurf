@@ -1213,6 +1213,7 @@ void AKiteRiderPawn::StepSimulation(float StepSeconds)
 		// The kite's assist flies differently with the rider in the air (the board's state from its
 		// last step).
 		Kite->SetRiderAirborne(BoardMovement && BoardMovement->GetBoardState() == EBoardState::Airborne);
+		Kite->SetRiderHeightAboveWaterCm(BoardMovement ? FMath::Max(BoardMovement->GetCurrentJumpHeight(), 0.0f) : -1.0f);
 		Kite->StepKite(StepSeconds);
 	}
 	if (Kite && BoardMovement)

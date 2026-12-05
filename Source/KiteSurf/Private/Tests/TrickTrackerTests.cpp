@@ -6,6 +6,7 @@
 #include "KiteRiderPawn.h"
 #include "KiteSurf.h"
 #include "KiteSurfGameMode.h"
+#include "LegacyAirKite.h"
 #include "KiteSurfHUD.h"
 #include "KiteSurfUnits.h"
 #include "WindComponent.h"
@@ -138,6 +139,9 @@ namespace TrickTrackerTestsLocal
 			return Out;
 		}
 		Out.bValid = true;
+		// The loop's timing in this jump was scripted on the kite in the air from before the feel epic
+		// (LegacyAirKite.h): what is tested is the tracker naming it. Re-timed with the tricks (workstream E).
+		KiteTestAir::UsePreEpicAirKite(Ride.Kite);
 		Ride.Simulate(8.0f);
 
 		Ride.Pawn->SteerKite(-1.0f);

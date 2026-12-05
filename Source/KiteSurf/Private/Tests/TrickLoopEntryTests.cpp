@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -225,6 +226,7 @@ namespace TrickLoopEntryTestsLocal
 				// The loop timings in a jump were measured in the 10.7 m timed jump of the take-off before the
 				// feel epic (LegacyPop.h); they are re-tuned with the airborne kite (workstream C).
 				KiteTestPop::UsePreEpicTakeoff(Board);
+				KiteTestAir::UsePreEpicAirKite(Kite); // and the kite in the air from before it (LegacyAirKite.h)
 			}
 		}
 

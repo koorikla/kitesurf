@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -70,6 +71,7 @@ namespace TrickRaleyTest
 			// The raley's swing was measured on the take-off before the feel epic (LegacyPop.h): a harder
 			// pop leaves the lines less to swing the body out with. Re-tuned with the tricks (workstream E).
 			KiteTestPop::UsePreEpicTakeoff(Board);
+			KiteTestAir::UsePreEpicAirKite(Kite); // and the kite in the air from before it (LegacyAirKite.h)
 			// Sampled positions are the simulation's, not the drawn ones between steps.
 			Pawn->bInterpolateRendering = false;
 		}

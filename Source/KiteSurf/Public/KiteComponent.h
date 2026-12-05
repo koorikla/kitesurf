@@ -366,6 +366,37 @@ public:
 	 */
 	static FLineAttachPoints GetLineAttachPoints(const UStaticMesh* Mesh);
 
+	/** The flying lines' rest lengths (cm), from the bar to the kite's pigtails: fixed by the rig, the kite's size and its mesh. */
+	struct FLineRestLengths
+	{
+		float Steer = 0.0f;
+		float Power = 0.0f;
+	};
+
+	/**
+	 * What the rig cuts its lines to. The simulation holds the kite's centre LineLengthCm from the rider's
+	 * origin; the lines run from the bar, NominalBarReachCm up them from there, to pigtails that hang below
+	 * the canopy, so the power lines are the chord between those with the kite square to its lines. The
+	 * steering lines are that chord and what the canopy's bank (VisualBankDeg) takes at a wingtip, so the
+	 * bank never asks a line for more than it has; the slack this leaves at the other tip is not drawn.
+	 */
+	FLineRestLengths GetLineRestLengths() const;
+
+	/** How far up the lines from the rider's origin the bar is held, for the rest lengths (cm). */
+	static constexpr float NominalBarReachCm = 65.0f;
+	/** Half the bar's width, where the steering lines leave it (cm). */
+	static constexpr float BarHalfWidthCm = 25.0f;
+	/** The canopy's bank at full steer (degrees): drawn only. */
+	static constexpr float VisualBankDeg = 25.0f;
+	/** The kite is drawn no further than this past where it flies to reach the end of its lines (cm). */
+	static constexpr float MaxHangOutCm = 150.0f;
+
+	/**
+	 * How far along its lines the kite is drawn from where the simulation has it (cm, positive away from the
+	 * bar): it hangs on the lines, so the longest is exactly at its rest length while they are tight.
+	 */
+	float GetLineHangShiftCm() const { return LineHangShiftCm; }
+
 	/** From the harness hook to where the power lines leave the chicken loop (cm): kite_meshes.CHICKEN_LOOP_LENGTH_CM. */
 	static constexpr float ChickenLoopLengthCm = 20.0f;
 	/** How far below the bar the chicken loop hangs while unhooked (cm). */
@@ -376,6 +407,11 @@ public:
 	UStaticMeshComponent* GetChickenLoopMesh() const { return ChickenLoopMesh; }
 	/** The four flying lines (UKiteLinesComponent): UpdateVisuals gives it their ends and the kite's tension. */
 	UKiteLinesComponent* GetLines() const { return Lines; }
+
+private:
+	float LineHangShiftCm = 0.0f;
+
+public:
 
 	/** Derived from the kite's position each update; use the setters to place the kite. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Kite|State")

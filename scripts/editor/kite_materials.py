@@ -104,17 +104,30 @@ def make_gear(recreate):
     return material
 
 
-# The line grey (linear), the same as UKiteLinesComponent's LineColour: darker than the sky, lighter than deep water.
-LINE_COLOUR = unreal.LinearColor(0.20, 0.21, 0.23, 1.0)
-# The least width of a flying line on screen (pixels) and a line's own radius (cm, UKiteLinesComponent::LineRadiusCm).
+# The flying lines' grey (linear), the same as UKiteLinesComponent's LineColour: a soft mid grey, drawn faint: a shade under the sky and over deep water.
+LINE_COLOUR = unreal.LinearColor(0.30, 0.315, 0.34, 1.0)
+# The bridle on the kite: opaque cord, darker than the sky and lighter than deep water.
+BRIDLE_COLOUR = unreal.LinearColor(0.20, 0.21, 0.23, 1.0)
+# A flying line's own radius (cm, UKiteLinesComponent::LineRadiusCm): a 1.2 mm line, a small fraction of a pixel
+# from where the camera sits. It is drawn LINE_MIN_PIXELS wide (a pixel and a half: any narrower and it breaks into dots), and as faint as the
+# share of that width it really covers: opacity = clamp(GAIN * true width in pixels / MinPixels, FLOOR, MAX).
+# The gain stands in for the eye picking a thin line out; the floor keeps a line from vanishing altogether.
+LINE_RADIUS_CM = 0.06
 LINE_MIN_PIXELS = 1.5
-LINE_RADIUS_CM = 0.1
+LINE_OPACITY_GAIN = 6.0
+LINE_OPACITY_FLOOR = 0.18
+LINE_OPACITY_MAX = 0.7
 
 
 def make_lines(recreate):
     """Base colour = lerp(Colour, vertex colour, VertexColour);
-    world position offset = normal * max(MinPixels * tan(fov / 2) * distance / view width - Radius, 0)."""
+    world position offset = normal * max(MinPixels * tan(fov / 2) * distance / view width - Radius, 0);
+    opacity = clamp(OpacityGain * Radius / (tan(fov / 2) * distance / view width) / MinPixels, OpacityFloor, OpacityMax):
+    translucent, so a line a fraction of a pixel wide is drawn a pixel wide and that fraction as strong."""
     material = recreate('M_KiteLines', unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    # Lit per pixel like the opaque line it replaces (a few hundred pixels): the lighting volume is too coarse for a hair.
+    material.set_editor_property('translucency_lighting_mode', unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     colour = mel.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -700, -300)
     colour.set_editor_property('parameter_name', 'Colour')
     colour.set_editor_property('default_value', LINE_COLOUR)
@@ -155,10 +168,12 @@ def make_lines(recreate):
     mel.connect_material_expressions(per_pixel, '', radius_at_distance, 'B')
     target = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -700, 420)
     mel.connect_material_expressions(radius_at_distance, '', target, 'A')
-    mel.connect_material_expressions(_scalar_parameter(material, 'MinPixels', LINE_MIN_PIXELS, -900, 300), '', target, 'B')
+    min_pixels = _scalar_parameter(material, 'MinPixels', LINE_MIN_PIXELS, -900, 300)
+    mel.connect_material_expressions(min_pixels, '', target, 'B')
     extra = mel.create_material_expression(material, unreal.MaterialExpressionSubtract, -550, 420)
     mel.connect_material_expressions(target, '', extra, 'A')
-    mel.connect_material_expressions(_scalar_parameter(material, 'Radius', LINE_RADIUS_CM, -750, 560), '', extra, 'B')
+    radius = _scalar_parameter(material, 'Radius', LINE_RADIUS_CM, -750, 560)
+    mel.connect_material_expressions(radius, '', extra, 'B')
     clamped = mel.create_material_expression(material, unreal.MaterialExpressionMax, -400, 420)
     mel.connect_material_expressions(extra, '', clamped, 'A')
     mel.connect_material_expressions(_constant(material, 0.0, -550, 560), '', clamped, 'B')
@@ -167,18 +182,42 @@ def make_lines(recreate):
     mel.connect_material_expressions(normal, '', offset, 'A')
     mel.connect_material_expressions(clamped, '', offset, 'B')
     mel.connect_material_property(offset, '', unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+    # The line's true width in pixels over the width it is drawn at: how much of the drawn line is line.
+    drawn_radius = mel.create_material_expression(material, unreal.MaterialExpressionMax, -700, 800)
+    mel.connect_material_expressions(target, '', drawn_radius, 'A')
+    mel.connect_material_expressions(_constant(material, 1.0e-4, -900, 900), '', drawn_radius, 'B')
+    coverage = mel.create_material_expression(material, unreal.MaterialExpressionDivide, -550, 800)
+    mel.connect_material_expressions(radius, '', coverage, 'A')
+    mel.connect_material_expressions(drawn_radius, '', coverage, 'B')
+    gained = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -400, 800)
+    mel.connect_material_expressions(coverage, '', gained, 'A')
+    mel.connect_material_expressions(_scalar_parameter(material, 'OpacityGain', LINE_OPACITY_GAIN, -550, 920), '', gained, 'B')
+    floored = mel.create_material_expression(material, unreal.MaterialExpressionMax, -250, 800)
+    mel.connect_material_expressions(gained, '', floored, 'A')
+    mel.connect_material_expressions(_scalar_parameter(material, 'OpacityFloor', LINE_OPACITY_FLOOR, -400, 920), '', floored, 'B')
+    opacity = mel.create_material_expression(material, unreal.MaterialExpressionMin, -100, 800)
+    mel.connect_material_expressions(floored, '', opacity, 'A')
+    mel.connect_material_expressions(_scalar_parameter(material, 'OpacityMax', LINE_OPACITY_MAX, -250, 920), '', opacity, 'B')
+    mel.connect_material_property(opacity, '', unreal.MaterialProperty.MP_OPACITY)
     mel.recompile_material(material)
     _save(material, 'M_KiteLines')
     return material
 
 
 def make_bridle(recreate, lines):
+    """The bridle on the kite meshes: the lines' material, but opaque cord at its own thickness."""
     instance = recreate('M_KiteBridle', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     instance.set_editor_property('parent', lines)
+    overrides = instance.get_editor_property('base_property_overrides')
+    overrides.set_editor_property('override_blend_mode', True)
+    overrides.set_editor_property('blend_mode', unreal.BlendMode.BLEND_OPAQUE)
+    instance.set_editor_property('base_property_overrides', overrides)
     mel.set_material_instance_scalar_parameter_value(instance, 'MinPixels', 0.9)
     mel.set_material_instance_scalar_parameter_value(instance, 'VertexColour', 0.0)
-    mel.set_material_instance_vector_parameter_value(instance, 'Colour', LINE_COLOUR)
+    mel.set_material_instance_vector_parameter_value(instance, 'Colour', BRIDLE_COLOUR)
     mel.set_material_instance_scalar_parameter_value(instance, 'Radius', 0.4)
+    mel.update_material_instance(instance)
     _save(instance, 'M_KiteBridle')
     return instance
 

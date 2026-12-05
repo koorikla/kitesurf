@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "KiteLinesComponent.h"
+#include "FeelBench.h"
 #include "KiteRiderPawn.h"
 #include "KiteComponent.h"
 #include "KiteSurfGameMode.h"
@@ -652,22 +653,36 @@ bool FKiteSurfLinesAreThinAndQuiet::RunTest(const FString& Parameters)
 		const FVector First = Lines->GetComponentTransform().TransformPosition(Section->ProcVertexBuffer[0].Position);
 		TestNearlyEqual(TEXT("A line's own radius (cm)"), static_cast<float>(FVector::Dist(First, Lines->GetLineStart(EKiteLine::SteerLeft))), UKiteLinesComponent::LineRadiusCm, 0.001f);
 	}
-	TestTrue(TEXT("A real line is about 2 mm thick"), UKiteLinesComponent::LineRadiusCm >= 0.075f && UKiteLinesComponent::LineRadiusCm <= 0.15f);
+	TestTrue(TEXT("A real line is 1 to 1.5 mm thick"), UKiteLinesComponent::LineRadiusCm >= 0.05f && UKiteLinesComponent::LineRadiusCm <= 0.075f);
 	TestFalse(TEXT("The lines cast no shadow"), Lines->CastShadow);
 	TestEqual(TEXT("The lines draw with one material"), Lines->GetNumMaterials(), 1);
 
-	// Thin on screen: the material widens the tube to a minimum number of pixels, and has to know the tube's radius.
+	// Barely there: the material draws the tube a pixel wide and as faint as the share of that pixel a 1.2 mm
+	// line covers, so it has to know the tube's radius.
 	const UMaterialInterface* Material = Lines->GetMaterial(0);
 	TestTrue(TEXT("The lines use M_KiteLines"), Material && Material->GetName() == TEXT("M_KiteLines"));
 	if (Material)
 	{
-		float MinPixels = 0.0f, Radius = 0.0f, VertexColour = 0.0f;
+		float MinPixels = 0.0f, Radius = 0.0f, VertexColour = 0.0f, Gain = 0.0f, Floor = 0.0f, Max = 0.0f;
 		TestTrue(TEXT("M_KiteLines has MinPixels, Radius and VertexColour"), Material->GetScalarParameterValue(TEXT("MinPixels"), MinPixels)
 			&& Material->GetScalarParameterValue(TEXT("Radius"), Radius) && Material->GetScalarParameterValue(TEXT("VertexColour"), VertexColour));
-		TestTrue(FString::Printf(TEXT("A line is at least one and at most two pixels wide far away (%.2f)"), MinPixels), MinPixels >= 1.0f && MinPixels <= 2.0f);
+		TestTrue(TEXT("and OpacityGain, OpacityFloor and OpacityMax"), Material->GetScalarParameterValue(TEXT("OpacityGain"), Gain)
+			&& Material->GetScalarParameterValue(TEXT("OpacityFloor"), Floor) && Material->GetScalarParameterValue(TEXT("OpacityMax"), Max));
+		TestTrue(FString::Printf(TEXT("A line is drawn a pixel or so wide far away, enough not to break into dots (%.2f)"), MinPixels), MinPixels >= 1.0f && MinPixels <= 1.5f);
 		TestNearlyEqual(TEXT("The material's radius is the tube's (cm)"), Radius, UKiteLinesComponent::LineRadiusCm, 0.001f);
 		TestNearlyEqual(TEXT("The lines take their colour from the mesh"), VertexColour, 1.0f, 0.001f);
-		TestTrue(TEXT("The lines are opaque and lit"), Material->GetBlendMode() == BLEND_Opaque && Material->GetShadingModels().HasShadingModel(MSM_DefaultLit));
+		TestTrue(TEXT("The lines are translucent and lit"), Material->GetBlendMode() == BLEND_Translucent && Material->GetShadingModels().HasShadingModel(MSM_DefaultLit));
+		// The rule the material's graph computes, on a phone (1311 pixels across a 90 degree view): how wide a line reads, in pixels.
+		auto EffectivePixels = [&](float DistanceCm, float ViewWidthPx)
+		{
+			const float TruePixels = Radius / (DistanceCm / ViewWidthPx);
+			return FMath::Max(TruePixels, MinPixels) * FMath::Clamp(Gain * TruePixels / MinPixels, Floor, Max);
+		};
+		const float At10m = EffectivePixels(1000.0f, 1311.0f);
+		const float At25m = EffectivePixels(2500.0f, 1311.0f);
+		TestTrue(FString::Printf(TEXT("On a phone a line reads as well under a pixel: %.2f px of ink at 10 m, %.2f px at 25 m"), At10m, At25m), At10m < 0.5f && At25m < 0.3f && At25m <= At10m);
+		TestTrue(FString::Printf(TEXT("and never vanishes: at least %.2f of a pixel however far"), Floor * MinPixels), Floor >= 0.08f && Floor <= 0.25f && EffectivePixels(20000.0f, 1311.0f) >= 0.08f);
+		TestTrue(FString::Printf(TEXT("nor is ever solid, even at arm's length (%.2f)"), Max), Max > Floor && Max <= 0.8f);
 #if WITH_EDITORONLY_DATA // the material's graph only exists with editor data
 		const UMaterial* Base = Material->GetMaterial();
 		TestTrue(TEXT("The lines give off no light of their own: nothing to bloom"), Base && !Base->GetEditorOnlyData()->EmissiveColor.IsConnected());
@@ -679,20 +694,22 @@ bool FKiteSurfLinesAreThinAndQuiet::RunTest(const FString& Parameters)
 	{
 		float VertexColour = 1.0f;
 		FLinearColor Colour = FLinearColor::White;
-		TestTrue(TEXT("The bridle on the kite takes the line colour as a parameter, the kite meshes having no vertex colours"),
+		TestTrue(TEXT("The bridle on the kite takes its colour as a parameter, the kite meshes having no vertex colours"),
 			Bridle->GetScalarParameterValue(TEXT("VertexColour"), VertexColour) && VertexColour == 0.0f && Bridle->GetVectorParameterValue(TEXT("Colour"), Colour));
-		TestTrue(FString::Printf(TEXT("and is the lines' grey (%s)"), *Colour.ToString()), Colour.Equals(UKiteLinesComponent::GetLineColour(EKiteLine::PowerLeft, 0.0f), 0.01f));
+		TestTrue(FString::Printf(TEXT("and is opaque grey cord (%s)"), *Colour.ToString()), Bridle->GetBlendMode() == BLEND_Opaque
+			&& Colour.GetLuminance() > 0.08f && Colour.GetLuminance() < 0.4f && FMath::Max3(Colour.R, Colour.G, Colour.B) - FMath::Min3(Colour.R, Colour.G, Colour.B) < 0.06f);
 	}
 
-	// Quiet: a mid grey, not white, with the steering lines' ends red on the left and blue on the right.
+	// Quiet: a soft grey, not white, with the steering lines' ends a muted red on the left and blue on the right.
 	const FLinearColor Grey = UKiteLinesComponent::GetLineColour(EKiteLine::PowerLeft, 0.0f);
-	TestTrue(FString::Printf(TEXT("The lines are a mid grey, well short of white (luminance %.2f)"), Grey.GetLuminance()), Grey.GetLuminance() > 0.08f && Grey.GetLuminance() < 0.4f);
+	TestTrue(FString::Printf(TEXT("The lines are a soft grey, well short of white (luminance %.2f)"), Grey.GetLuminance()), Grey.GetLuminance() > 0.2f && Grey.GetLuminance() < 0.45f);
 	TestTrue(TEXT("and nearly colourless"), FMath::Max3(Grey.R, Grey.G, Grey.B) - FMath::Min3(Grey.R, Grey.G, Grey.B) < 0.06f);
 	const FLinearColor Left = UKiteLinesComponent::GetLineColour(EKiteLine::SteerLeft, 0.0f);
 	const FLinearColor Right = UKiteLinesComponent::GetLineColour(EKiteLine::SteerRight, 0.0f);
 	TestTrue(TEXT("The left steering line leaves the bar red"), Left.R > 2.0f * Left.G && Left.R > 2.0f * Left.B);
 	TestTrue(TEXT("The right steering line leaves the bar blue"), Right.B > 2.0f * Right.R && Right.B > 2.0f * Right.G);
-	TestTrue(TEXT("Neither colour is bright enough to glow"), Left.R <= 0.6f && Right.B <= 0.6f);
+	TestTrue(TEXT("Neither colour is bright enough to glow, and both are muted"), Left.R <= 0.6f && Right.B <= 0.6f && Left.G >= 0.1f && Right.R >= 0.1f);
+	TestTrue(TEXT("The colour is a short section by the bar"), UKiteLinesComponent::ColouredLengthCm + UKiteLinesComponent::ColourFadeCm <= 400.0f);
 	const float PastTheColour = UKiteLinesComponent::ColouredLengthCm + UKiteLinesComponent::ColourFadeCm;
 	TestTrue(TEXT("Up the line both are the same grey as the power lines"),
 		UKiteLinesComponent::GetLineColour(EKiteLine::SteerLeft, PastTheColour).Equals(Grey) && UKiteLinesComponent::GetLineColour(EKiteLine::SteerRight, PastTheColour).Equals(Grey));
@@ -701,7 +718,150 @@ bool FKiteSurfLinesAreThinAndQuiet::RunTest(const FString& Parameters)
 		// As drawn: the first ring of the left line is red, the last grey.
 		const int32 LastRing = UKiteLinesComponent::NumSegments * UKiteLinesComponent::NumSides;
 		TestTrue(TEXT("The mesh carries the colours: red at the bar, grey at the kite"),
-			Section->ProcVertexBuffer[0].Color.R > 2 * Section->ProcVertexBuffer[0].Color.B && FMath::Abs(Section->ProcVertexBuffer[LastRing].Color.R - Section->ProcVertexBuffer[LastRing].Color.B) < 12);
+			Section->ProcVertexBuffer[0].Color.R > 2 * Section->ProcVertexBuffer[0].Color.B && FMath::Abs(Section->ProcVertexBuffer[LastRing].Color.R - Section->ProcVertexBuffer[LastRing].Color.B) < 16);
+	}
+	return true;
+}
+
+// The owner's report after #151: "the lines still look like they stretch". A scripted ride, a sent jump and
+// a kite loop in the air, as the game runs them (the pawn's tick flies the kite and gives the lines their
+// ends), measuring every drawn line against its rest length. "LINELEN" in the log is the table.
+//
+// What it found: the simulation holds the kite's centre at exactly the rig's 2400 cm from the rider's
+// origin, but no line had a length of its own: each was drawn as the chord from the bar to its pigtail,
+// 2141 to 2317 cm over this script as the bar moved on the rider and the canopy banked. Now each line has
+// a rest length and the kite is drawn hanging on them (UKiteComponent::UpdateVisuals).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfLinesNeverLongerThanRestLength, "KiteSurf.Gear.LinesNeverLongerThanRestLength", KiteLinesTest::Flags)
+
+bool FKiteSurfLinesNeverLongerThanRestLength::RunTest(const FString& Parameters)
+{
+	using namespace KiteLinesTest;
+	TGuardValue<bool> ScriptExecutionGuard(GAllowActorScriptExecutionInEditor, true);
+	struct FRig { float WindKnots; bool bLoop; };
+	for (const FRig& Rig : { FRig{ 20.0f, false }, FRig{ 20.0f, true }, FRig{ 35.0f, true } })
+	{
+		KiteFeel::FFeelRide Ride(Rig.WindKnots);
+		TestTrue(TEXT("Ride created"), Ride.IsValid());
+		if (!Ride.IsValid())
+		{
+			return false;
+		}
+		// The kite makes its lines and its mesh when play begins; the feel rides fly without them.
+		Ride.Pawn->DispatchBeginPlay();
+		AKiteSurfGameMode::InitializeRide(Ride.Pawn, KiteFeel::KnotsToCmS(12.0f), 1.0f);
+		Ride.Pawn->SheetKite(Ride.StartSheet);
+		UKiteLinesComponent* Lines = Ride.Kite->GetLines();
+		TestNotNull(TEXT("The kite draws its lines"), Lines);
+		if (!Lines)
+		{
+			return false;
+		}
+		const float RestCm = Ride.Kite->LineLengthCm;
+		struct FPhase
+		{
+			const TCHAR* Name;
+			int32 Frames = 0;
+			float MinKiteCm = TNumericLimits<float>::Max();
+			float MaxKiteCm = 0.0f;
+			float MaxDrawnKiteCm = 0.0f;
+			float MaxChordCm[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			float MaxDrawnCm[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			float MaxOverRestCm[4] = { -1.e9f, -1.e9f, -1.e9f, -1.e9f };
+			float MinDrawnCm[4] = { 1.e9f, 1.e9f, 1.e9f, 1.e9f };
+			float MinHangCm = 1.e9f;
+			float MaxHangCm = -1.e9f;
+			float MaxTautLongestShortCm = 0.0f;
+		};
+		FPhase Phases[] = { { TEXT("riding") }, { TEXT("airborne") }, { TEXT("landed") } };
+		bool bWasAirborne = false;
+		bool bLanded = false;
+		auto Frame = [&]()
+		{
+			Ride.Frame();
+			Lines->Advance(KiteFeel::FrameSeconds);
+			bLanded |= bWasAirborne && !Ride.IsAirborne();
+			bWasAirborne = Ride.IsAirborne();
+			FPhase& Phase = Phases[Ride.IsAirborne() ? 1 : (bLanded ? 2 : 0)];
+			++Phase.Frames;
+			const float KiteCm = static_cast<float>(FVector::Dist(Ride.Kite->GetKiteWorldPosition(), Ride.Pawn->GetActorLocation()));
+			Phase.MinKiteCm = FMath::Min(Phase.MinKiteCm, KiteCm);
+			Phase.MaxKiteCm = FMath::Max(Phase.MaxKiteCm, KiteCm);
+			Phase.MaxDrawnKiteCm = FMath::Max(Phase.MaxDrawnKiteCm, Lines->GetInput().KiteDistanceCm);
+			Phase.MinHangCm = FMath::Min(Phase.MinHangCm, Ride.Kite->GetLineHangShiftCm());
+			Phase.MaxHangCm = FMath::Max(Phase.MaxHangCm, Ride.Kite->GetLineHangShiftCm());
+			float LongestOverCm = -1.e9f;
+			for (const EKiteLine Line : AllLines)
+			{
+				LongestOverCm = FMath::Max(LongestOverCm, static_cast<float>(FVector::Dist(Lines->GetLineStart(Line), Lines->GetLineEnd(Line))) - Lines->GetRestLengthCm(Line));
+			}
+			if (Ride.Kite->AreLinesTaut() && Lines->GetSlackCm() <= 0.0f && Ride.Kite->GetLineHangShiftCm() < UKiteComponent::MaxHangOutCm - 1.0f)
+			{
+				Phase.MaxTautLongestShortCm = FMath::Max(Phase.MaxTautLongestShortCm, -LongestOverCm);
+			}
+			for (const EKiteLine Line : AllLines)
+			{
+				const int32 Index = static_cast<int32>(Line);
+				Phase.MinDrawnCm[Index] = FMath::Min(Phase.MinDrawnCm[Index], Lines->GetDrawnLengthCm(Line));
+				Phase.MaxChordCm[Index] = FMath::Max(Phase.MaxChordCm[Index], static_cast<float>(FVector::Dist(Lines->GetLineStart(Line), Lines->GetLineEnd(Line))));
+				const float DrawnCm = Lines->GetDrawnLengthCm(Line);
+				Phase.MaxDrawnCm[Index] = FMath::Max(Phase.MaxDrawnCm[Index], DrawnCm);
+				Phase.MaxOverRestCm[Index] = FMath::Max(Phase.MaxOverRestCm[Index], DrawnCm - Lines->GetRestLengthCm(Line));
+			}
+		};
+
+		const float Side = Ride.RidingSide();
+		for (float T = 0.0f; T < 5.0f; T += KiteFeel::FrameSeconds)
+		{
+			Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
+			Frame();
+		}
+		// The sent jump of KiteSurf.Feel.Trace, with one kite loop begun as the climb runs out.
+		Ride.Pawn->SetLoadHeld(true);
+		Ride.Pawn->SteerKite(-Side);
+		bool bPopped = false;
+		bool bLoopStarted = false;
+		bool bLoopDone = false;
+		float Air = 0.0f;
+		for (float T = 0.0f; T < 12.0f; T += KiteFeel::FrameSeconds)
+		{
+			Frame();
+			if (!bPopped && (Ride.IsAirborne() || Ride.Kite->GetClockDeg() * Side <= 10.0f))
+			{
+				bPopped = true;
+				Ride.Pop();
+				Ride.Pawn->SheetKite(1.0f);
+				Ride.Pawn->SteerKite(0.0f);
+			}
+			if (bPopped && Rig.bLoop)
+			{
+				Air += Ride.IsAirborne() ? KiteFeel::FrameSeconds : 0.0f;
+				bLoopStarted |= Ride.IsAirborne() && Air >= 0.6f && Ride.Board->Velocity.Z < 200.0f;
+				bLoopDone |= FMath::Abs(Ride.Kite->GetTurnDeg()) >= 345.0f || (bLoopStarted && !Ride.IsAirborne());
+				Ride.Pawn->SteerKite(bLoopStarted && !bLoopDone ? -Side : 0.0f);
+			}
+		}
+
+		const FString RigName = FString::Printf(TEXT("%.0f kn%s"), Rig.WindKnots, Rig.bLoop ? TEXT(" with a kite loop") : TEXT(""));
+		TestTrue(FString::Printf(TEXT("%s: the script rode, jumped %.1f m and landed"), *RigName, Ride.MaxHeightCm / 100.0f), Phases[0].Frames > 0 && Phases[1].Frames > 30 && Phases[2].Frames > 0);
+		for (const FPhase& Phase : Phases)
+		{
+			UE_LOG(LogKiteSurf, Display, TEXT("LINELEN %s %s (%d frames): rig %.0f cm, rest steer %.1f power %.1f | simulated kite %.1f to %.1f cm from the rider (interpolated up to %.1f), drawn %.1f to %.1f cm along the lines from there | drawn steerL %.1f-%.1f steerR %.1f-%.1f powerL %.1f-%.1f powerR %.1f-%.1f | most over rest %.2f %.2f %.2f %.2f | tight, the longest line is within %.2f cm of its rest length"),
+				*RigName, Phase.Name, Phase.Frames, RestCm, Lines->GetRestLengthCm(EKiteLine::SteerLeft), Lines->GetRestLengthCm(EKiteLine::PowerLeft), Phase.MinKiteCm, Phase.MaxKiteCm, Phase.MaxDrawnKiteCm, Phase.MinHangCm, Phase.MaxHangCm,
+				Phase.MinDrawnCm[0], Phase.MaxDrawnCm[0], Phase.MinDrawnCm[1], Phase.MaxDrawnCm[1], Phase.MinDrawnCm[2], Phase.MaxDrawnCm[2], Phase.MinDrawnCm[3], Phase.MaxDrawnCm[3],
+				Phase.MaxOverRestCm[0], Phase.MaxOverRestCm[1], Phase.MaxOverRestCm[2], Phase.MaxOverRestCm[3], Phase.MaxTautLongestShortCm);
+			for (const EKiteLine Line : AllLines)
+			{
+				const int32 Index = static_cast<int32>(Line);
+				TestTrue(FString::Printf(TEXT("%s, %s: the %s is never drawn longer than its rest length of %.0f cm (%.2f cm over at worst)"), *RigName, Phase.Name, LineNames[Index], Lines->GetRestLengthCm(Line), Phase.MaxOverRestCm[Index]),
+					Phase.MaxOverRestCm[Index] <= 0.0f);
+			}
+			// Within the few centimetres the kite counts as full length (SlackDeadbandCm): that much slack is in the rig and is not drawn.
+			TestTrue(FString::Printf(TEXT("%s, %s: with the lines tight the kite hangs on them: the longest is within %.2f cm of its rest length"), *RigName, Phase.Name, Phase.MaxTautLongestShortCm),
+				Phase.MaxTautLongestShortCm < UKiteLinesComponent::SlackDeadbandCm + 1.0f);
+			TestTrue(FString::Printf(TEXT("%s, %s: the kite is drawn within a metre and a half of where it flies (%.0f to %.0f cm along the lines)"), *RigName, Phase.Name, Phase.MinHangCm, Phase.MaxHangCm),
+				Phase.MinHangCm > -150.0f && Phase.MaxHangCm <= UKiteComponent::MaxHangOutCm);
+		}
+		TestFalse(TEXT("Nothing went NaN"), Ride.bNaN);
 	}
 	return true;
 }

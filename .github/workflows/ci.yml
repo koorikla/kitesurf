@@ -41,7 +41,9 @@ jobs:
     runs-on: [self-hosted, linux, unreal]
     needs: build-and-test
     continue-on-error: true
-    concurrency: gpu
+    # No concurrency group: a group keeps only one pending job and cancels the rest, which kept
+    # cancelling smoke runs whenever several PRs queued. The one runner already runs one job at
+    # a time, and smoke-test.sh takes the GPU lock (common.sh).
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

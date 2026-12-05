@@ -281,7 +281,7 @@ bool FKiteSurfHUDLessonPhases::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Failed title"), V.CardTitle, FString(TEXT("TIME UP")));
 		TestEqual(TEXT("Failed: no stars"), V.CardStars, 0);
 		TestEqual(TEXT("Failed: no result value"), V.CardResult, FString());
-		TestEqual(TEXT("Failed: Retry and the lesson menu, no Next"), V.CardActions, FString(TEXT("[R | B] Retry    [Esc | Start] Lesson menu")));
+		TestEqual(TEXT("Failed: Retry and the lesson menu, no Next"), V.CardActions, FString(TEXT("[R | B] RETRY    [Esc | Start] LESSON MENU")));
 	}
 	return true;
 }
@@ -303,8 +303,8 @@ bool FKiteSurfHUDLessonResultCard::RunTest(const FString& Parameters)
 	TestEqual(TEXT("3 stars: nothing to ask"), LessonHUD::FormatNextStar(3, true, Stomped, 0), FString());
 	TestEqual(TEXT("No pass: nothing to ask"), LessonHUD::FormatNextStar(0, false, Stomped, 1), FString());
 
-	TestEqual(TEXT("After a pass with a next lesson"), LessonHUD::FormatCardActions(true, TEXT("B3")), FString(TEXT("[Space | A] Next: B3    [R | B] Retry    [Esc | Start] Lesson menu")));
-	TestEqual(TEXT("After a pass with none"), LessonHUD::FormatCardActions(true, NAME_None), FString(TEXT("[R | B] Retry    [Esc | Start] Lesson menu")));
+	TestEqual(TEXT("After a pass with a next lesson"), LessonHUD::FormatCardActions(true, TEXT("B3")), FString(TEXT("[Space | A] NEXT: B3    [R | B] RETRY    [Esc | Start] LESSON MENU")));
+	TestEqual(TEXT("After a pass with none"), LessonHUD::FormatCardActions(true, NAME_None), FString(TEXT("[R | B] RETRY    [Esc | Start] LESSON MENU")));
 
 	const FLessonDef* B2 = LessonCatalog::Find(TEXT("B2"));
 	if (!TestNotNull(TEXT("B2"), B2))
@@ -345,7 +345,7 @@ bool FKiteSurfHUDLessonResultCard::RunTest(const FString& Parameters)
 		TEXT("Result  1.6 m"),
 		TEXT("Best  2/3 stars   1.8 m   3 passes"),
 		TEXT("Next star: Stomped landings, or fewer assists"),
-		TEXT("[Space | A] Next: B3    [R | B] Retry    [Esc | Start] Lesson menu"),
+		TEXT("[Space | A] NEXT: B3    [R | B] RETRY    [Esc | Start] LESSON MENU"),
 	};
 	TestEqual(TEXT("The card's lines"), FString::Join(V.ResultCardLines(), TEXT("|")), FString::Join(Expected, TEXT("|")));
 	In.bPassedHigherBar = true;
@@ -706,7 +706,7 @@ bool FKiteSurfHUDLessonDirectorResult::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Stars text"), V.CardStarsText, FString::Printf(TEXT("STARS %d/3"), Fx.Director->GetStars()));
 	TestTrue(TEXT("The pass value"), V.CardResult.StartsWith(TEXT("Result  ")) && V.CardResult.Contains(TEXT("kn")));
 	TestTrue(TEXT("The best from the progress book: one pass"), V.CardBest.StartsWith(FString::Printf(TEXT("Best  %d/3 stars"), Fx.Director->GetStars())) && V.CardBest.EndsWith(TEXT("1 pass")));
-	TestEqual(TEXT("Next, Retry and Lesson menu"), V.CardActions, FString(TEXT("[Space | A] Next: A4    [R | B] Retry    [Esc | Start] Lesson menu")));
+	TestEqual(TEXT("Next, Retry and Lesson menu"), V.CardActions, FString(TEXT("[Space | A] NEXT: A4    [R | B] RETRY    [Esc | Start] LESSON MENU")));
 
 	// The pause key: nothing bound, so the HUD falls back to the pause menu.
 	TestFalse(TEXT("No lesson menu bound: not handled"), Fx.HUD->HandleLessonAction(ELessonHUDAction::Menu));
@@ -732,11 +732,187 @@ bool FKiteSurfHUDLessonDirectorResult::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The card after a time-out"), Fx.View().bResultCard && !Fx.View().bPassed);
 	TestEqual(TEXT("TIME UP"), Fx.View().CardTitle, FString(TEXT("TIME UP")));
 	TestEqual(TEXT("No stars"), Fx.View().CardStars, 0);
-	TestEqual(TEXT("Retry and Lesson menu only"), Fx.View().CardActions, FString(TEXT("[R | B] Retry    [Esc | Start] Lesson menu")));
+	TestEqual(TEXT("Retry, the easier lesson (A4 needs A3) and the lesson menu"), Fx.View().CardActions, FString(TEXT("[R | B] RETRY    [F | Y] EASIER: A3    [Esc | Start] LESSON MENU")));
 	TestFalse(TEXT("The jump key does nothing after a time-out"), Fx.HUD->HandleLessonAction(ELessonHUDAction::Confirm));
 	TestTrue(TEXT("The reset key retries"), Fx.HUD->HandleLessonAction(ELessonHUDAction::Retry));
 	TestEqual(TEXT("A4 again"), Fx.Director->GetLessonId(), FName(TEXT("A4")));
 	TestNotEqual(TEXT("Not on the result any more"), Fx.Director->GetPhase(), ELessonPhase::Result);
+	Fx.Director->ExitToFreeRide();
+	return true;
+}
+
+
+// The result card's buttons per device: after a pass NEXT, RETRY and LESSON MENU; after a fail RETRY, EASIER
+// (when the lesson has a prerequisite) and LESSON MENU. Each names the key that does the same (jump, reset,
+// hook, pause) on a keyboard or a pad, and none on touch, where the button itself is tapped.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolResultCardButtons, "KiteSurf.School.ResultCardButtonsPerDevice", SchoolHUDTest::Flags)
+
+bool FKiteSurfSchoolResultCardButtons::RunTest(const FString& Parameters)
+{
+	using A = ELessonHUDAction;
+	auto Describe = [](const TArray<FLessonCardButton>& Buttons)
+	{
+		TArray<FString> Parts;
+		for (const FLessonCardButton& B : Buttons)
+		{
+			Parts.Add(FString::Printf(TEXT("%s%s%s%s"), B.bPrimary ? TEXT("*") : TEXT(""), *B.Label, B.KeyHint.IsEmpty() ? TEXT("") : TEXT(" "), *B.KeyHint));
+		}
+		return FString::Join(Parts, TEXT(" | "));
+	};
+	const FKiteInputHintContext Keys(EKiteInputDevice::KeyboardMouse);
+	const FKiteInputHintContext Pad(EKiteInputDevice::Gamepad);
+	const FKiteInputHintContext Touch(EKiteInputDevice::Touch);
+
+	TestEqual(TEXT("Pass, keyboard"), Describe(LessonHUD::CardButtons(true, TEXT("B3"), TEXT("B1"), Keys)), FString(TEXT("*NEXT: B3 [Space] | RETRY [R] | LESSON MENU [Esc]")));
+	TestEqual(TEXT("Pass, pad"), Describe(LessonHUD::CardButtons(true, TEXT("B3"), TEXT("B1"), Pad)), FString(TEXT("*NEXT: B3 [A] | RETRY [B] | LESSON MENU [Start]")));
+	TestEqual(TEXT("Pass, touch: no keys"), Describe(LessonHUD::CardButtons(true, TEXT("B3"), TEXT("B1"), Touch)), FString(TEXT("*NEXT: B3 | RETRY | LESSON MENU")));
+	TestEqual(TEXT("Pass with no next lesson: RETRY first"), Describe(LessonHUD::CardButtons(true, NAME_None, NAME_None, Touch)), FString(TEXT("*RETRY | LESSON MENU")));
+	TestEqual(TEXT("Time up, keyboard"), Describe(LessonHUD::CardButtons(false, NAME_None, TEXT("A1"), Keys)), FString(TEXT("*RETRY [R] | EASIER: A1 [F] | LESSON MENU [Esc]")));
+	TestEqual(TEXT("Time up, pad"), Describe(LessonHUD::CardButtons(false, NAME_None, TEXT("A1"), Pad)), FString(TEXT("*RETRY [B] | EASIER: A1 [Y] | LESSON MENU [Start]")));
+	TestEqual(TEXT("Time up, touch"), Describe(LessonHUD::CardButtons(false, NAME_None, TEXT("A1"), Touch)), FString(TEXT("*RETRY | EASIER: A1 | LESSON MENU")));
+	TestEqual(TEXT("Time up on A1 (nothing easier)"), Describe(LessonHUD::CardButtons(false, TEXT("A2"), NAME_None, Touch)), FString(TEXT("*RETRY | LESSON MENU")));
+
+	// Each button does what its key does: the action its key's handler sends (OnLessonJumpInput Confirm,
+	// OnLessonResetInput Retry, OnLessonHookInput Easier, the pause key Menu).
+	const TArray<FLessonCardButton> Fail = LessonHUD::CardButtons(false, NAME_None, TEXT("A1"), Keys);
+	TestTrue(TEXT("RETRY: the reset key's action"), Fail[0].Action == A::Retry && Fail[0].KeyHint == KiteInputHints::Control(TEXT("IA_Reset"), Keys));
+	TestTrue(TEXT("EASIER: the hook key's action"), Fail[1].Action == A::Easier && Fail[1].KeyHint == KiteInputHints::Control(TEXT("IA_Hook"), Keys));
+	TestTrue(TEXT("LESSON MENU: the pause key's action"), Fail[2].Action == A::Menu && Fail[2].KeyHint == KiteInputHints::Control(TEXT("IA_Pause"), Keys));
+	const TArray<FLessonCardButton> Pass = LessonHUD::CardButtons(true, TEXT("B3"), NAME_None, Keys);
+	TestTrue(TEXT("NEXT: the jump key's action"), Pass[0].Action == A::Confirm && Pass[0].KeyHint == KiteInputHints::Control(TEXT("IA_Jump"), Keys));
+
+	// The pause input on the card: Esc and Start are LESSON MENU; on touch II pauses (the card has the button).
+	TestTrue(TEXT("Esc on the card: the lesson menu"), LessonHUD::PauseOnCardOpensLessonMenu(Keys));
+	TestTrue(TEXT("Start on the card: the lesson menu"), LessonHUD::PauseOnCardOpensLessonMenu(Pad));
+	TestFalse(TEXT("II on the card: the pause menu"), LessonHUD::PauseOnCardOpensLessonMenu(Touch));
+
+	// At least 44 pt tall where a point's size is known; the design height otherwise.
+	TestNearlyEqual(TEXT("Desktop: 52 design px at scale 1"), LessonHUD::CardButtonMinHeight(1.0f, 0.0f), 52.0f, 0.01f);
+	TestNearlyEqual(TEXT("iPhone at 3 px per point: 44 pt"), LessonHUD::CardButtonMinHeight(1.0f, 3.0f), 132.0f, 0.01f);
+	TestNearlyEqual(TEXT("A large HUD scale wins over 44 pt"), LessonHUD::CardButtonMinHeight(3.0f, 1.0f), 156.0f, 0.01f);
+
+	// Hit-testing.
+	const TArray<FBox2D> Boxes = { FBox2D(FVector2D(0, 0), FVector2D(100, 50)), FBox2D(FVector2D(110, 0), FVector2D(200, 50)) };
+	TestEqual(TEXT("A tap on the first"), LessonHUD::HitCardButton(Boxes, FVector2D(50, 25)), 0);
+	TestEqual(TEXT("A tap on the second"), LessonHUD::HitCardButton(Boxes, FVector2D(150, 10)), 1);
+	TestEqual(TEXT("A tap in the gap"), LessonHUD::HitCardButton(Boxes, FVector2D(105, 25)), INDEX_NONE);
+	return true;
+}
+
+// The bug from an iPhone: on TIME UP nothing reacted to touches, and the card asked for R or the pause key.
+// On a real director the time-up card now has RETRY, EASIER and LESSON MENU buttons, and a tap on each (no
+// keyboard) does what its key does: RETRY restarts the lesson, EASIER starts its prerequisite, LESSON MENU
+// asks for the lesson menu; after a pass NEXT goes on. A tap beside the buttons does nothing.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolTimeUpCardTaps, "KiteSurf.School.TimeUpCardWorksWithoutKeyboard", SchoolHUDTest::Flags)
+
+bool FKiteSurfSchoolTimeUpCardTaps::RunTest(const FString& Parameters)
+{
+	FHUDFixture Fx;
+	if (!TestTrue(TEXT("Fixture"), Fx.IsValid()))
+	{
+		return false;
+	}
+	// The desktop preview of the phone (kitesurf.HUD.TouchLayout 1 at 1311x603), its buttons 44 pt at 1.5 px per point.
+	const FKiteHUDLayout Layout = FKiteHUDLayout::Compute(FVector2D(1311.0, 603.0), FMargin(0.0f), true);
+	const float MinH = LessonHUD::CardButtonMinHeight(Layout.Scale, 1.5f);
+	auto Lay = [&]()
+	{
+		Fx.HUD->UpdateLessonLayer(HUDFrameSeconds);
+		Fx.HUD->LayOutLessonCard(Layout, 603.0f * 0.26f, MinH);
+	};
+	auto Find = [&](const TCHAR* Prefix)
+	{
+		const TArray<FLessonCardButton>& Buttons = Fx.View().CardButtons;
+		for (int32 I = 0; I < Buttons.Num(); ++I)
+		{
+			if (Buttons[I].Label.StartsWith(Prefix))
+			{
+				return I;
+			}
+		}
+		return int32(INDEX_NONE);
+	};
+	auto TapCentre = [&](int32 Index)
+	{
+		const TArray<FBox2D>& Boxes = Fx.HUD->GetLessonCardButtonBoxes();
+		return Boxes.IsValidIndex(Index) && Fx.HUD->TapLessonCard(Boxes[Index].GetCenter());
+	};
+	auto TimeOut = [&](const TCHAR* What)
+	{
+		Fx.Director->LessonTimeLimitSeconds = 0.5f;
+		const bool bFailed = Fx.FramesUntil(5.0f, [&] { return Fx.Director->GetOutcome() == ELessonOutcome::Failed; });
+		TestTrue(FString::Printf(TEXT("%s times out"), What), bFailed);
+		Lay();
+		return bFailed;
+	};
+
+	Fx.Director->IntroSeconds = 0.0f;
+	if (!TestTrue(TEXT("A4 begins"), Fx.Director->BeginLesson(*LessonCatalog::Find(TEXT("A4")), Fx.Pawn)) || !TimeOut(TEXT("A4")))
+	{
+		return false;
+	}
+	TestEqual(TEXT("TIME UP"), Fx.View().CardTitle, FString(TEXT("TIME UP")));
+	TestEqual(TEXT("Three buttons"), Fx.View().CardButtons.Num(), 3);
+	TestEqual(TEXT("...each laid out"), Fx.HUD->GetLessonCardButtonBoxes().Num(), 3);
+	TestTrue(TEXT("The buttons take taps"), Fx.HUD->IsLessonCardInputLive());
+	for (int32 I = 0; I < Fx.HUD->GetLessonCardButtonBoxes().Num(); ++I)
+	{
+		const FBox2D Box = Fx.HUD->GetLessonCardButtonBoxes()[I];
+		TestTrue(FString::Printf(TEXT("Button %d is at least 44 pt tall (%.0f px of %.0f)"), I, Box.GetSize().Y, MinH), Box.GetSize().Y >= MinH - 0.01f);
+		TestTrue(FString::Printf(TEXT("Button %d is on the card"), I), Fx.HUD->GetLessonCardGeometry().Card.IsInside(Box.GetCenter()));
+		const FBox2D View = Fx.HUD->GetLessonCardButtonViewBox(I);
+		TestTrue(FString::Printf(TEXT("Button %d's view box is its Canvas box over the screen"), I), View.bIsValid
+			&& FMath::IsNearlyEqual(View.Min.X, Box.Min.X / 1311.0, 1e-4) && FMath::IsNearlyEqual(View.Max.Y, Box.Max.Y / 603.0, 1e-4));
+	}
+	TestFalse(TEXT("A tap beside the buttons does nothing"), Fx.HUD->TapLessonCard(Fx.HUD->GetLessonCardGeometry().Card.Min + FVector2D(2.0, 2.0)));
+	TestEqual(TEXT("...the card stays"), Fx.Director->GetOutcome(), ELessonOutcome::Failed);
+
+	// RETRY.
+	TestTrue(TEXT("A tap on RETRY"), TapCentre(Find(TEXT("RETRY"))));
+	TestEqual(TEXT("A4 again"), Fx.Director->GetLessonId(), FName(TEXT("A4")));
+	TestNotEqual(TEXT("Off the result"), Fx.Director->GetPhase(), ELessonPhase::Result);
+	TestFalse(TEXT("The pressed card's buttons stop taking taps"), Fx.HUD->IsLessonCardInputLive());
+
+	// EASIER: A4 needs A3.
+	if (!TimeOut(TEXT("A4 again")))
+	{
+		return false;
+	}
+	const int32 Easier = Find(TEXT("EASIER"));
+	TestEqual(TEXT("EASIER names A3"), Easier != INDEX_NONE ? Fx.View().CardButtons[Easier].Label : FString(), FString(TEXT("EASIER: A3")));
+	TestTrue(TEXT("A tap on EASIER"), TapCentre(Easier));
+	TestEqual(TEXT("A3 runs"), Fx.Director->GetLessonId(), FName(TEXT("A3")));
+
+	// LESSON MENU: asks the lesson menu hook.
+	if (!TimeOut(TEXT("A3")))
+	{
+		return false;
+	}
+	int32 MenuRequests = 0;
+	const FDelegateHandle Handle = Fx.Lessons->OnLessonMenuRequested.AddLambda([&MenuRequests] { ++MenuRequests; });
+	TestTrue(TEXT("A tap on LESSON MENU"), TapCentre(Find(TEXT("LESSON MENU"))));
+	TestEqual(TEXT("The lesson menu was asked for"), MenuRequests, 1);
+	Fx.Lessons->OnLessonMenuRequested.Remove(Handle);
+
+	// The keys still do the same on the card.
+	TestTrue(TEXT("The hook key: EASIER (A2)"), Fx.HUD->HandleLessonAction(ELessonHUDAction::Easier));
+	TestEqual(TEXT("A2 runs"), Fx.Director->GetLessonId(), FName(TEXT("A2")));
+	TestFalse(TEXT("Off the card the hook key does nothing for the lesson"), Fx.HUD->HandleLessonAction(ELessonHUDAction::Easier));
+
+	// NEXT after a pass.
+	Fx.Director->LessonTimeLimitSeconds = 300.0f;
+	const FLessonDef Quick = QuickPassLesson(TEXT("A3"));
+	TestTrue(TEXT("A quick A3 begins"), Fx.Director->BeginLesson(Quick, Fx.Pawn));
+	const bool bPassed = Fx.FramesUntil(3.0f, [&] { return Fx.Director->GetOutcome() == ELessonOutcome::Passed; });
+	if (!TestTrue(TEXT("It passes"), bPassed))
+	{
+		return false;
+	}
+	Lay();
+	TestEqual(TEXT("NEXT is the first button"), Fx.View().CardButtons.Num() > 0 ? Fx.View().CardButtons[0].Label : FString(), FString(TEXT("NEXT: A4")));
+	TestEqual(TEXT("No EASIER after a pass"), Find(TEXT("EASIER")), int32(INDEX_NONE));
+	TestTrue(TEXT("A tap on NEXT"), TapCentre(0));
+	TestEqual(TEXT("A4 runs"), Fx.Director->GetLessonId(), FName(TEXT("A4")));
 	Fx.Director->ExitToFreeRide();
 	return true;
 }

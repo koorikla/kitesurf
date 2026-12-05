@@ -206,7 +206,10 @@ TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* 
 	const FName LessonId = Director->GetLessonId();
 	const bool bCard = Director->GetPhase() == ELessonPhase::Result
 		&& (Director->GetOutcome() == ELessonOutcome::Passed || Director->GetOutcome() == ELessonOutcome::Failed);
-	const FString Pause = KiteInputHints::Control(TEXT("IA_Pause"), Hints);
+	// The lesson menu: the pause key on a keyboard or pad; on touch the card's own LESSON MENU button (II pauses).
+	const FString LessonMenu = Hints.IsTouch()
+		? FString(TEXT("the LESSON MENU"))
+		: FString::Printf(TEXT("the lesson menu %s"), *KiteInputHints::Control(TEXT("IA_Pause"), Hints));
 
 	if (bCompletedThisSession && LessonId == LastLessonId && bCard && Director->GetOutcome() == ELessonOutcome::Passed)
 	{
@@ -219,11 +222,11 @@ TArray<FString> USchoolOnboardingSubsystem::GetHintLines(const ALessonDirector* 
 		const ULessonSubsystem* Lessons = Director->GetLessonSubsystem();
 		if (Lessons && Lessons->IsUnlocked(FirstJumpLessonId))
 		{
-			Lines.Add(FString::Printf(TEXT("Your first jump: %s is open in the lesson menu %s"), *LessonName(FirstJumpLessonId), *Pause));
+			Lines.Add(FString::Printf(TEXT("Your first jump: %s is open in %s"), *LessonName(FirstJumpLessonId), *LessonMenu));
 		}
 		else
 		{
-			Lines.Add(FString::Printf(TEXT("Jumps start at %s. Every lesson is in the lesson menu %s"), *LessonName(TEXT("B1")), *Pause));
+			Lines.Add(FString::Printf(TEXT("Jumps start at %s. Every lesson is in %s"), *LessonName(TEXT("B1")), *LessonMenu));
 		}
 		Lines.Add(TEXT("Or free ride: FREE RIDE in the pause menu"));
 		return Lines;

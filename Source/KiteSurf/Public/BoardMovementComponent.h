@@ -781,7 +781,8 @@ public:
 	 * RelaxedCourseBelowBeamDeg downwind of a beam reach across the true wind. Stick held either way is
 	 * the rider steering the board, and the drag-round fades out with it (and with the load, which is
 	 * edging hard): by RelaxedBearAwayFullStick it has gone, and about a tenth of the stick towards
-	 * the wind holds a course. Estimate.
+	 * the wind holds a course. It also fades out below the planing hump's speed (PlaningTrimHumpSpeedCmS,
+	 * none under 0.8 of it): a board barely planing keeps its course. Estimate.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.0"))
 	float RelaxedBearAwayRateDegPerS;
@@ -793,6 +794,14 @@ public:
 	/** The stick (either way, 0..1) by which the rider has taken the board over and the relaxed stance's drag-round is gone. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.01", ClampMax = "1.0"))
 	float RelaxedBearAwayFullStick;
+
+	/**
+	 * With bRelaxedStance, the rate a loaded rider (the jump button held, LoadAmount 1) brings a board
+	 * pointing below a beam reach back up to it with the stick left alone (deg/s): the crouch drives
+	 * the edge in. It stops at the beam reach. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.0"))
+	float LoadedLuffRateDegPerS;
 
 	/** The rate the relaxed stance turned the board at in the last step (deg/s, 0 or more): 0 when the rider held the edge, or the board was not planing in the harness. */
 	UFUNCTION(BlueprintPure, Category = "Board|Physics")

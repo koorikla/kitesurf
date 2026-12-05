@@ -204,7 +204,7 @@ bool FKiteSurfFeelCruiseTrace::RunTest(const FString& Parameters)
 	Ride.Pawn->SetActorRotation(Heading);
 	Ride.Board->Velocity = Heading.Vector() * Ride.Board->Velocity.Size2D();
 	int32 Frame = 0;
-	for (float T = 0.0f; T < 20.0f; T += FrameSeconds, ++Frame)
+	for (float T = 0.0f; T < 20.0f; T += KiteFeel::FrameSeconds, ++Frame)
 	{
 		Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
 		Ride.Frame();
@@ -270,8 +270,9 @@ bool FKiteSurfFeelGetsUpAndRides::RunTest(const FString& Parameters)
 	// The water start: 2.4 s since the lift-off hold (the dive no longer hops the rider off the water),
 	// with no take-off nobody asked for.
 	// Hands off the board planes for all of the 30 s (1.00, from 0.22): the kite holds its clock.
-	const float MaxSecondsToPlaning = 3.0f;
-	const float MinPlaningShare = 0.8f;
+	// Workstream D: 2.0 s to planing and 1.00 of the worked cruise, running off on the relaxed course.
+	const float MaxSecondsToPlaning = 2.5f;
+	const float MinPlaningShare = 0.95f;
 	const float MinHandsOffPlaningShare = 0.95f;
 
 	FFeelRide Start(DefaultWindKnots, DefaultKiteAreaM2);

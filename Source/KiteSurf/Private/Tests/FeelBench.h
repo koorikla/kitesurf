@@ -164,18 +164,6 @@ namespace KiteFeel
 			}
 			Kite->SetKiteModel(Model);
 			Kite->SetKiteSize(KiteAreaM2 > 0.0f ? KiteAreaM2 : UKiteComponent::RecommendKiteSizeM2(WindKnots));
-			// WSD-TUNE-BEGIN temporary command-line overrides for sweeping tunables
-			{
-				float V = 0.0f;
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdTrimHalf="), V)) { Kite->TrimHalfBarDeg = V; }
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdBearRate="), V)) { Board->RelaxedBearAwayRateDegPerS = V; }
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdRelaxCourse="), V)) { Board->RelaxedCourseBelowBeamDeg = V; }
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdFloatRise="), V)) { Board->FloatRiseTensionN = V; }
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdFloatDrag="), V)) { Board->FloatingDragAreaM2 = V; }
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdFloatResp="), V)) { Board->FloatResponse = V; }
-				if (FParse::Value(FCommandLine::Get(), TEXT("WsdPar="), V)) { Kite->ProjectedAreaRatio = V; }
-			}
-			// WSD-TUNE-END
 			AKiteSurfGameMode::InitializeRide(Pawn, KnotsToCmS(12.0f), TackSide);
 #if !FEEL_NO_NEUTRAL
 			// As AKiteSurfGameMode::InitializePlayerRide leaves a player's bar: at the middle.

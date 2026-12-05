@@ -129,8 +129,9 @@ UBoardMovementComponent::UBoardMovementComponent()
 	// The relaxed stance (docs/physics/feel.md): left alone, the board is dragged round to a broad reach.
 	bRelaxedStance = false;              // a player's ride switches it on (AKiteSurfGameMode::InitializePlayerRide)
 	RelaxedBearAwayRateDegPerS = 6.0f;   // from a beam reach to the relaxed course in 2.5 s
-	RelaxedCourseBelowBeamDeg = 15.0f;   // about 1.7 m/s downwind at 15 kn: 100 m a minute. At 25 the ride loses a fifth of its pull
+	RelaxedCourseBelowBeamDeg = 8.0f;    // 0.9 m/s downwind at 13 kn: 55 m a minute. At 15 the kite answers later and the pop is a fifth lower
 	RelaxedBearAwayFullStick = 0.5f;
+	LoadedLuffRateDegPerS = 40.0f;       // the crouch's 0.4 s brings the board the relaxed course's 8 deg back up
 
 	// Jump tunables (Spec defaults)
 	PopImpulseKgCmPerS = 21000.0f; // kg*cm/s: about 2.5 m/s from the legs alone; height comes from the kite
@@ -968,7 +969,11 @@ void UBoardMovementComponent::StepBoard(float StepSeconds)
 		if (bRelaxedStance && bHarnessActive && bPlaning && !bSwitchedEnds && CurrentBoardState != EBoardState::Landing && RelaxedBearAwayRateDegPerS > 0.0f)
 		{
 			const float Held = FMath::Max(FMath::Abs(SmoothedCarveInput) / FMath::Max(RelaxedBearAwayFullStick, 0.01f), LoadAmount);
-			const float Relaxed = FMath::Clamp(1.0f - Held, 0.0f, 1.0f);
+			// A board barely on the plane has no speed to give away: the drag-round comes in over the last
+			// fifth of the way to the planing hump's speed (9.3 to 11.7 kn on the twin-tip), so a light-wind
+			// ride keeps the course that keeps it planing.
+			const float PastTheHump = FMath::Clamp((Velocity.Size2D() - 0.8f * PlaningTrimHumpSpeedCmS) / FMath::Max(0.2f * PlaningTrimHumpSpeedCmS, 1.0f), 0.0f, 1.0f);
+			const float Relaxed = FMath::Clamp(1.0f - Held, 0.0f, 1.0f) * PastTheHump;
 			const FVector Downwind = HarnessKite->GetDownwindDir();
 			const FVector HeadingNow = FRotator(0.0f, TargetRotation.Yaw, 0.0f).Vector();
 			const float AboveBeamDeg = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-FVector::DotProduct(HeadingNow, Downwind), -1.0f, 1.0f)));
@@ -980,6 +985,16 @@ void UBoardMovementComponent::StepBoard(float StepSeconds)
 				const float StepDeg = FMath::Min(RelaxedBearAwayRateDegPerS * Relaxed * DeltaTime, ToGoDeg);
 				TargetRotation.Yaw = FRotator::NormalizeAxis(TargetRotation.Yaw + TowardsDownwind * StepDeg);
 				LastStepDebug.RelaxedBearAwayDegPerS = DeltaTime > KINDA_SMALL_NUMBER ? StepDeg / DeltaTime : 0.0f;
+			}
+			// Loading is edging hard: the crouched rider drives the edge in and the board comes back up
+			// to the beam reach it was dragged off, so a pop from the relaxed course loads the edge as
+			// one from a held course does. Never past the beam: pointing higher takes the stick.
+			if (LoadAmount > 0.0f && AboveBeamDeg < 0.0f && LoadedLuffRateDegPerS > 0.0f)
+			{
+				const float StickFree = FMath::Clamp(1.0f - FMath::Abs(SmoothedCarveInput) / FMath::Max(RelaxedBearAwayFullStick, 0.01f), 0.0f, 1.0f);
+				const float AwayFromDownwind = FVector::CrossProduct(HeadingNow, Downwind).Z >= 0.0f ? -1.0f : 1.0f;
+				const float StepDeg = FMath::Min(LoadedLuffRateDegPerS * LoadAmount * StickFree * DeltaTime, -AboveBeamDeg);
+				TargetRotation.Yaw = FRotator::NormalizeAxis(TargetRotation.Yaw + AwayFromDownwind * StepDeg);
 			}
 		}
 

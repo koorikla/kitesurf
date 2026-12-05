@@ -252,10 +252,7 @@ AKiteRiderPawn::AKiteRiderPawn()
 	RiderHandoverSeconds = 0.2f;
 
 	// Unhooked riding (T3.1, docs/tricks/T3.md 1.2 and 1.3).
-	// T3.1 PR 3: the lowest the plan allows, the most ballistic pop with the kite at 45 deg. It was 0.45
-	// on the bar's single straight trim line; 0.419 is the same canopy trim, -6.85 deg, now that the
-	// line bends at the middle of the bar (UKiteComponent::TrimHalfBarDeg).
-	UnhookedStopperSheet = 0.419f;
+	UnhookedStopperSheet = 0.45f; // T3.1 PR 3: the lowest the plan allows, the most ballistic pop with the kite at 45 deg
 	LowParkElevationDeg = 45.0f;
 	UnhookedArmExtensionDefault = 0.7f;
 	// Freestyle hands (T3.2, T3.3).

@@ -194,7 +194,7 @@ measured rides on the physics of 2026-10-03. The tables above keep the original 
 | # | Set-up before → after | Pass before → after | Competent ride measured | Mistake ride → line shown |
 | --- | --- | --- | --- | --- |
 | A1 | 12 kn → **14 kn** | Back above 70° within 2 s → **within 10 s** (6 dives, under 55°, never under 30°) | Dives of about 8 s to 46-48°; six in 62 s | Turned back at 40°: down to 29.9° → "Turn it back up before 45°" |
-| A2 | — | Planing within 4 s → **6 s**, then 50 m on each tack | Planing at 3.8 s; both legs done at 28 s | Weight on the nose once up: the board carves off the kite and the leg is lost → "Point the nose at the kite" |
+| A2 | — | Planing within 4 s → **6 s**, then 50 m on each tack | Planing at 3.8 s; both legs done at 28 s. With the phone's tilt alone (a 20 deg roll, no pitch for the start): planing at 4.3 s, the lesson passed at 37 s (`KiteSurf.School.WaterStartWithTilt`) | The board pointed 45 deg upwind, away from the kite → "Point the nose at the kite" (the weight on the nose used to fail only because the held bar looped the kite on the water, which the school's no-loop hands now prevent) |
 | A3 | — | ±15% of 15 kn → **±15% of 12 kn** for 20 s, kite 35-55° | Held 6.2 m/s; passed at 32 s with two stars (higher bar met) | Kite parked high: never past step 1; the HUD hint reads "Kite too high: fly it at 45°" |
 | A4 | — | 50 m upwind on each tack (unchanged) | 25° above the beam, about 2.2 m/s upwind; passed at 99 s, no failed legs | Carved 55° up at once: speed gone, leg lost → "Ease the edge" |
 | A5 | 12 kn → **14 kn** | 3 turns keeping 70% of the speed (unchanged) | Kept 0.78, 0.94 and 0.78 | Kite steered slowly through the turn → "Steer the kite faster through the turn" |

@@ -16,6 +16,7 @@
 #include "Tricks/JumpRecord.h"
 #include "Tricks/TrickTrackerComponent.h"
 #include "UI/KiteSurfGameInstance.h"
+#include "UI/KiteSurfTouchInput.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -30,7 +31,9 @@
 
 namespace SchoolRideTest
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+	// Not "Flags": this file pulls the namespace into file scope, and in a unity build that name
+	// shadows the engine's Flags parameters in headers compiled after it (-Wshadow).
+	constexpr EAutomationTestFlags RideFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
 	const float RideFrameSeconds = 1.0f / 60.0f;
 
 	/** A rider and a lesson director in a throwaway world; results go to a subsystem that never writes to disk. */
@@ -309,7 +312,7 @@ namespace SchoolRideTest
 // Lesson A1, kite power dive: six dives to under 55 deg and back over 70 deg within the window pass
 // (tuned: 14 kn, 10 s; a dive over a floating rider takes about 8 s); a dive taken too deep fails with
 // "Turn it back up before 45°".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA1, "KiteSurf.School.RideA1", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA1, "KiteSurf.School.RideA1", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA1::RunTest(const FString& Parameters)
 {
@@ -349,6 +352,8 @@ namespace SchoolRideTest
 		float DiveClockDeg = 60.0f;
 		/** The A2 mistake: the weight on the front foot once up (-1 tail .. +1 nose). */
 		float RideWeight = 0.0f;
+		/** The course held, degrees upwind of the beam reach (the other A2 mistake: pointing the board away from the kite). */
+		float CourseDeg = 0.0f;
 		bool bDived = false;
 		float RideClockDeg = 60.0f;
 		float RideBar = 1.0f;
@@ -372,7 +377,7 @@ namespace SchoolRideTest
 					bDived = true;
 					H.SteerToClock(DiveSide * DiveClockDeg, 40.0f, 0.5f, 0.3f);
 				}
-				H.HoldCourse(0.0f);
+				H.HoldCourse(CourseDeg);
 				if (H.Board()->GetBoardState() == EBoardState::Planing && PhaseSeconds > 1.0f)
 				{
 					Phase = EPhase::Ride;
@@ -382,7 +387,7 @@ namespace SchoolRideTest
 			case EPhase::Ride:
 				H.Bar(RideBar);
 				H.SteerToClock(Side * RideClockDeg, 40.0f, 0.5f, 0.3f);
-				H.HoldCourse(0.0f);
+				H.HoldCourse(CourseDeg);
 				H.Board()->SetWeightShift(RideWeight);
 				if (PhaseSeconds > LegSeconds)
 				{
@@ -407,9 +412,9 @@ namespace SchoolRideTest
 }
 
 // Lesson A2, water start: a dive towards where the board points gets the rider planing within 6 s
-// (3.8 s), then 50 m on each tack pass; the weight on the nose once up carves the board off the kite,
-// the ride is lost, and the line is "Point the nose at the kite".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA2, "KiteSurf.School.RideA2", SchoolRideTest::Flags)
+// (3.8 s), then 50 m on each tack pass; the board pointed 45 deg upwind of the beam reach, away from
+// the kite, stalls the ride and the line is "Point the nose at the kite".
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA2, "KiteSurf.School.RideA2", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA2::RunTest(const FString& Parameters)
 {
@@ -426,11 +431,15 @@ bool FKiteSurfSchoolRideA2::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("A2: passed after %.0f s"), Run.Fx.Time));
 	}
 	{
+		// The mistake ridden was the weight on the nose (RideWeight 1). That ride was lost only because
+		// the dive's held bar looped the kite on the water; with the school's beginner hands
+		// (UKiteComponent::bNoWaterLoopAssist) the kite no longer loops there and that ride holds, so
+		// the bad ride is now the mistake the line names: the board pointed away from the kite.
 		FLessonRun Run(TEXT("A2"), TEXT("A2bad"));
 		FWaterStarter Starter;
-		Starter.RideWeight = 1.0f;
+		Starter.CourseDeg = 45.0f;
 		const ELessonOutcome Outcome = Run.Ride(60.0f, true, [&](FLessonRun& R) { Starter.Step(R); });
-		TestEqual(TEXT("Weight on the nose once up turns the board off the kite and loses the ride"), Outcome, ELessonOutcome::AttemptFailed);
+		TestEqual(TEXT("The board pointed 45 deg upwind, away from the kite, loses the ride"), Outcome, ELessonOutcome::AttemptFailed);
 		TestEqual(TEXT("with the line"), Run.Director()->GetLastFaultLine().ToString(), FString(TEXT("Point the nose at the kite")));
 	}
 	return true;
@@ -463,7 +472,7 @@ namespace SchoolRideTest
 // Lesson A3, speed control: the kite at 45 deg and the bar worked to hold the target speed (tuned: 12 kn)
 // for 20 s pass; the kite parked high never gets past step 1. A held objective has no failed attempt:
 // its feedback is the HUD's hint line, which shows "Kite too high: fly it at 45°".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA3, "KiteSurf.School.RideA3", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA3, "KiteSurf.School.RideA3", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA3::RunTest(const FString& Parameters)
 {
@@ -610,7 +619,7 @@ namespace SchoolRideTest
 
 // Lesson A4, upwind: planing first, then a course 25 deg upwind of the beam on each tack gains 50 m
 // on each; carving up hard at once collapses the speed and fails with "Ease the edge".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA4, "KiteSurf.School.RideA4", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA4, "KiteSurf.School.RideA4", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA4::RunTest(const FString& Parameters)
 {
@@ -693,7 +702,7 @@ namespace SchoolRideTest
 // Lesson A5, transition (tuned: 14 kn): slowing down, the kite to 12, then three turns with the kite
 // flown over and dived down the new side keep 70% of the speed and pass; steering the kite slowly
 // through the turn sinks the rider and fails with "Steer the kite faster through the turn".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA5, "KiteSurf.School.RideA5", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA5, "KiteSurf.School.RideA5", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA5::RunTest(const FString& Parameters)
 {
@@ -725,7 +734,7 @@ bool FKiteSurfSchoolRideA5::RunTest(const FString& Parameters)
 
 // Lesson A7, carving transition: left unpassable on today's physics (below). The kite flown across early
 // with the board only following it fails with "The kite left the power too soon".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA7, "KiteSurf.School.RideA7", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA7, "KiteSurf.School.RideA7", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 {
@@ -990,7 +999,7 @@ namespace SchoolRideTest
 // Lesson B1, pop: an edge held, then the load and a pop with the kite kept low pass (the kite moves 2 to
 // 4 deg around the take-off); a fast send popped while the kite climbs (a kite jump: it rises 11 to 14 deg)
 // fails with "You lifted the kite: pop with the board".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB1, "KiteSurf.School.RideB1", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB1, "KiteSurf.School.RideB1", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB1::RunTest(const FString& Parameters)
 {
@@ -1029,7 +1038,7 @@ bool FKiteSurfSchoolRideB1::RunTest(const FString& Parameters)
 // (LessonTiming::SheetPerfectMinDeg, tuned to 75 deg) land five 1 to 2 m jumps Clean in a row and pass,
 // with the slow-motion cue and the sheet-in grade agreeing on the moment; the bar in while the kite
 // climbs fails with "Bar out while it climbs, in at 12".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB2, "KiteSurf.School.RideB2", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB2, "KiteSurf.School.RideB2", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB2::RunTest(const FString& Parameters)
 {
@@ -1079,7 +1088,7 @@ bool FKiteSurfSchoolRideB2::RunTest(const FString& Parameters)
 // Lesson B3, landing dive: jumps of 1.5 m or more (tuned from 3 m) with the kite at 12 until the last
 // second land Clean and pass; a hard, flat send lands with the kite still climbing, never dived, and
 // fails with "Dived late: no pull, you sank".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB3, "KiteSurf.School.RideB3", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB3, "KiteSurf.School.RideB3", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB3::RunTest(const FString& Parameters)
 {
@@ -1111,7 +1120,7 @@ bool FKiteSurfSchoolRideB3::RunTest(const FString& Parameters)
 // Lesson B5, jump transition: the speed killed at the top, a pop with the kite just past 12 and the kite
 // flown on across in the air land the rider going the other way and pass; a hard send popped at speed
 // (over 2.5 m/s, tuned from 10) fails with "Pop harder to kill your speed".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB5, "KiteSurf.School.RideB5", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB5, "KiteSurf.School.RideB5", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB5::RunTest(const FString& Parameters)
 {
@@ -1217,7 +1226,7 @@ namespace SchoolRideTest
 // Lesson B6, downloop transition (tuned: 14 kn on the loop kite): the kite flown up, over the top and
 // looped down through the window on the new side pulls the rider round onto the other tack and passes;
 // letting go mid-loop fails with "Keep steering until the kite climbs".
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB6, "KiteSurf.School.RideB6", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB6, "KiteSurf.School.RideB6", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB6::RunTest(const FString& Parameters)
 {
@@ -1269,7 +1278,7 @@ namespace SchoolRideTest
 // rule agree. A loaded send that stops climbing at 72 deg is at the top: the cue fires there, the bar in
 // there grades Perfect and is not "sheeted in while climbing". The bar in on a kite still climbing
 // through 72 deg is Good, and the rule sees it.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolKiteTopAgrees, "KiteSurf.School.KiteTopAgrees", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolKiteTopAgrees, "KiteSurf.School.KiteTopAgrees", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolKiteTopAgrees::RunTest(const FString& Parameters)
 {
@@ -1335,7 +1344,7 @@ bool FKiteSurfSchoolKiteTopAgrees::RunTest(const FString& Parameters)
 
 // A rule read at a ride event (a tack change) needs a recent one when no event is being judged: a
 // held objective's hint long after a turn does not blame the turn. With the judged event given, it reads it.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolFaultIgnoresStaleTackChange, "KiteSurf.School.FaultIgnoresStaleTackChange", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolFaultIgnoresStaleTackChange, "KiteSurf.School.FaultIgnoresStaleTackChange", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolFaultIgnoresStaleTackChange::RunTest(const FString& Parameters)
 {
@@ -1376,7 +1385,7 @@ bool FKiteSurfSchoolFaultIgnoresStaleTackChange::RunTest(const FString& Paramete
 // UpwindGain and DistanceRidden: a leg the rider planed in and then came off the plane for
 // LessonEval::LegLostSeconds is a missed attempt (so its fault line can show); a tack change starts a
 // new leg on a bEachTack objective, so a turn off the plane is not a miss.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolLegLostIsAMiss, "KiteSurf.School.LegLostIsAMiss", SchoolRideTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolLegLostIsAMiss, "KiteSurf.School.LegLostIsAMiss", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolLegLostIsAMiss::RunTest(const FString& Parameters)
 {
@@ -1406,6 +1415,271 @@ bool FKiteSurfSchoolLegLostIsAMiss::RunTest(const FString& Parameters)
 	EachTack.Count = 2;
 	EachTack.bEachTack = true;
 	TestFalse(TEXT("Off the plane through a turn (bEachTack): a new leg, not a miss"), Evaluate(EachTack, true).bFailed);
+	return true;
+}
+
+
+namespace SchoolRideTest
+{
+	/**
+	 * The phone's tilt bar as the hands (playtest: lesson A2 on an iPhone, tilt only). The roll goes
+	 * through FKiteTiltBar and into the steer action exactly as UKiteSurfTouchControls injects it
+	 * (KiteTouch::UnshapeStickSteer, then the rider's own ShapeStickSteer); the phone is never
+	 * pitched, so the bar rests in the middle as the player's spring holds it.
+	 */
+	struct FTiltHands
+	{
+		FKiteTiltBar Tilt;
+
+		FTiltHands() { Tilt.Calibrate(KiteTilt::ScreenUpFor(0.0f, KiteTilt::DefaultHoldPitchDeg)); }
+
+		/** The phone rolled RollDeg (right end down positive) and its top edge tipped PitchDeg towards the player (the bar pulled in). */
+		void Roll(FLessonRun& Run, float RollDeg, float PitchDeg = 0.0f)
+		{
+			AKiteRiderPawn* Pawn = Run.Fx.Pawn;
+			const FVector Up = KiteTilt::ScreenUpFor(RollDeg, KiteTilt::DefaultHoldPitchDeg + PitchDeg);
+			const float Steer = Tilt.GetSteer(Up);
+			Pawn->OnSteerTriggered(FInputActionValue(KiteTouch::UnshapeStickSteer(Steer, Pawn->StickSteerDeadZone, Pawn->StickSteerFullBarAt)));
+			Pawn->OnSheetTriggered(FInputActionValue(Tilt.GetSheet(Up)));
+		}
+	};
+
+	/** What a tilt water start did. */
+	struct FTiltStart
+	{
+		float PlaningSeconds = -1.0f;
+		float StepOneSeconds = -1.0f;
+		bool bKiteCrashed = false;
+		ELessonOutcome Outcome = ELessonOutcome::None;
+	};
+
+	/**
+	 * A2 with the phone: roll RollDeg towards where the board points until the kite is under DiveToDeg
+	 * high, back the other way until it is over BackUpDeg (or never, with bHoldDive: the roll held the
+	 * whole time, as the playtester did), then the phone level; the phone is not pitched for the start,
+	 * so the bar stays in the middle. Up and riding, the phone tipped towards the player pulls the bar in
+	 * (as A2's competent ride rides with the bar in) and held there the park hands hold the kite; after
+	 * LegSeconds a roll the other way takes the kite across for the other tack. No board input: A2's
+	 * auto-edge points the board.
+	 */
+	FTiltStart RideA2WithTilt(float RollDeg, bool bHoldDive, float Seconds, float DiveToDeg = 45.0f, float BackUpDeg = 55.0f)
+	{
+		FTiltStart Result;
+		FLessonRun Run(TEXT("A2"), bHoldDive ? TEXT("A2tiltHeld") : TEXT("A2tilt"));
+		if (!Run.IsValid())
+		{
+			return Result;
+		}
+		FTiltHands Hands;
+		UKiteComponent* Kite = Run.Fx.Pawn->GetKite();
+		UBoardMovementComponent* Board = Run.Fx.Pawn->GetBoardMovement();
+		enum class EPhase { Dive, BackUp, Ride, Across };
+		EPhase Phase = EPhase::Dive;
+		float PhaseSeconds = 0.0f;
+		float Side = 1.0f;
+		const float LegSeconds = 20.0f;
+		const float BarInPitchDeg = FKiteTiltBar::BaseSheetFullDeg;
+		Result.Outcome = Run.Ride(Seconds, true, [&](FLessonRun& R)
+		{
+			PhaseSeconds += RideFrameSeconds;
+			switch (Phase)
+			{
+			case EPhase::Dive:
+				Hands.Roll(R, Side * RollDeg);
+				if (!bHoldDive && R.H.Elevation() < DiveToDeg)
+				{
+					Phase = EPhase::BackUp;
+				}
+				if (Board->GetBoardState() == EBoardState::Planing && R.Step() > 0.0f)
+				{
+					Phase = EPhase::Ride;
+					PhaseSeconds = 0.0f;
+				}
+				break;
+			case EPhase::BackUp:
+				Hands.Roll(R, -Side * RollDeg);
+				if (R.H.Elevation() > BackUpDeg || (Board->GetBoardState() == EBoardState::Planing && R.Step() > 0.0f))
+				{
+					Phase = EPhase::Ride;
+					PhaseSeconds = 0.0f;
+				}
+				break;
+			case EPhase::Ride:
+				Hands.Roll(R, 0.0f, BarInPitchDeg);
+				if (PhaseSeconds > LegSeconds)
+				{
+					Phase = EPhase::Across;
+					PhaseSeconds = 0.0f;
+					Side = -Side;
+				}
+				break;
+			case EPhase::Across:
+			{
+				// The kite taken across to 55 deg on the other side with a roll that eases off as it gets
+				// there (a player's wrist: the bar wanted, as a roll through the tilt bar's mapping).
+				const float Wanted = FMath::Clamp((Side * 55.0f - R.H.Clock() - 0.3f * R.H.ClockRate) / 20.0f, -1.0f, 1.0f);
+				const float Full = FKiteTiltBar::BaseSteerFullDeg;
+				const float Dead = FKiteTiltBar::BaseSteerDeadzoneDeg;
+				Hands.Roll(R, FMath::Abs(Wanted) < 0.02f ? 0.0f : FMath::Sign(Wanted) * (Dead + FMath::Abs(Wanted) * (Full - Dead)), BarInPitchDeg);
+				if (R.H.Tack() == static_cast<int32>(Side) && PhaseSeconds > 1.0f)
+				{
+					Phase = EPhase::Ride;
+					PhaseSeconds = 0.0f;
+				}
+				break;
+			}
+			}
+			if (Result.PlaningSeconds < 0.0f && Board->GetBoardState() == EBoardState::Planing)
+			{
+				Result.PlaningSeconds = R.Fx.Time;
+			}
+			if (Result.StepOneSeconds < 0.0f && R.Step() > 0.0f)
+			{
+				Result.StepOneSeconds = R.Fx.Time;
+			}
+			Result.bKiteCrashed |= Kite->IsCrashed();
+		});
+		return Result;
+	}
+}
+
+// Playtest, lesson A2 on an iPhone in 12 kn: "the kite fell into the water and I'm unable to even
+// water start". The default A2 kite (the lesson's 17 m^2 Boost) and the phone's tilt alone: a 20 deg
+// roll (the full bar) dives the kite, the other way brings it back, and the rider is planing well inside
+// A2's 6 s with the kite never in the water; the roll simply held (no reversal) also gets up without
+// putting the kite in, since the school's hands no longer loop it on the water; and the lesson passes
+// with tilt alone. Before: the held roll looped the kite into the water 6.4 s in (from 35 deg round)
+// and every relaunch looped it straight back in.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolWaterStartWithTilt, "KiteSurf.School.WaterStartWithTilt", SchoolRideTest::RideFlags)
+
+bool FKiteSurfSchoolWaterStartWithTilt::RunTest(const FString& Parameters)
+{
+	{
+		const FTiltStart Dive = RideA2WithTilt(20.0f, false, 6.0f);
+		AddInfo(FString::Printf(TEXT("Tilt dive: planing at %.2f s, A2 step 1 done at %.2f s"), Dive.PlaningSeconds, Dive.StepOneSeconds));
+		TestTrue(TEXT("A 20 deg roll dive gets the rider planing within A2's 6 s"), Dive.PlaningSeconds > 0.0f && Dive.PlaningSeconds <= 6.0f);
+		TestTrue(TEXT("and passes A2's first step"), Dive.StepOneSeconds > 0.0f && Dive.StepOneSeconds <= 6.0f);
+		TestFalse(TEXT("with the kite never in the water"), Dive.bKiteCrashed);
+	}
+	{
+		const FTiltStart Held = RideA2WithTilt(20.0f, true, 12.0f);
+		AddInfo(FString::Printf(TEXT("Roll held: planing at %.2f s, kite crashed %d"), Held.PlaningSeconds, Held.bKiteCrashed ? 1 : 0));
+		TestTrue(TEXT("The roll held, no reversal: still up within 6 s"), Held.PlaningSeconds > 0.0f && Held.PlaningSeconds <= 6.0f);
+		TestFalse(TEXT("and the kite is not looped into the water"), Held.bKiteCrashed);
+	}
+	{
+		const FTiltStart Lesson = RideA2WithTilt(20.0f, false, 90.0f);
+		AddInfo(FString::Printf(TEXT("Whole lesson with tilt: outcome %d"), int32(Lesson.Outcome)));
+		TestEqual(TEXT("A2 passes with the phone's tilt alone"), Lesson.Outcome, ELessonOutcome::Passed);
+		TestFalse(TEXT("without the kite going in"), Lesson.bKiteCrashed);
+	}
+	return true;
+}
+
+namespace SchoolRideTest
+{
+	/** What happened after the kite was put in the water, deep in the window on the right. */
+	struct FRelaunch
+	{
+		float CrashedAt = -1.0f;
+		float RelaunchedAt = -1.0f;
+		float UpAt = -1.0f;      // first back at RelaunchClimbElevationDeg or higher
+		float RecrashAt = -1.0f;
+		bool bLoopedWhileClimbing = false;
+	};
+
+	/**
+	 * Lesson A2's rider and kite (12 kn, floating), the kite dropped in the water; the bar goes over
+	 * SteerAfterCrash seconds after it is down (never, if negative), and after the relaunch it is held at
+	 * BarAfter. bParkAssist sets the school's park and no-loop hands.
+	 */
+	FRelaunch DropAndRelaunch(float SteerAfterCrash, float BarAfter, bool bParkAssist, float Seconds)
+	{
+		FRelaunch R;
+		FLessonRun Run(TEXT("A2"), TEXT("relaunch"));
+		if (!Run.IsValid())
+		{
+			return R;
+		}
+		UKiteComponent* Kite = Run.Fx.Pawn->GetKite();
+		Kite->bParkHoldAssist = bParkAssist;
+		Kite->bNoWaterLoopAssist = bParkAssist;
+		Kite->SetWindowPosition(85.0f, 40.0f); // just over the water, deep on the right: it goes in
+		for (float T = 0.0f; T < Seconds; T += RideFrameSeconds)
+		{
+			float Steer = 0.0f;
+			if (Kite->IsCrashed())
+			{
+				Steer = (SteerAfterCrash >= 0.0f && R.CrashedAt >= 0.0f && Run.Fx.Time - R.CrashedAt >= SteerAfterCrash) ? 1.0f : 0.0f;
+			}
+			else if (R.RelaunchedAt >= 0.0f)
+			{
+				Steer = BarAfter;
+			}
+			Run.H.Bar(0.5f);
+			Run.H.Steer(Steer);
+			Run.Fx.Frame();
+			if (R.CrashedAt < 0.0f && Kite->IsCrashed())
+			{
+				R.CrashedAt = Run.Fx.Time;
+			}
+			else if (R.CrashedAt >= 0.0f && R.RelaunchedAt < 0.0f && !Kite->IsCrashed())
+			{
+				R.RelaunchedAt = Run.Fx.Time;
+			}
+			else if (R.RelaunchedAt >= 0.0f && R.RecrashAt < 0.0f)
+			{
+				if (Kite->IsCrashed())
+				{
+					R.RecrashAt = Run.Fx.Time;
+				}
+				if (R.UpAt < 0.0f && Kite->GetElevationDeg() >= Kite->RelaunchClimbElevationDeg)
+				{
+					R.UpAt = Run.Fx.Time;
+				}
+				R.bLoopedWhileClimbing |= Kite->IsRelaunchClimbing() && Kite->IsLooping();
+			}
+		}
+		return R;
+	}
+}
+
+// Kite down (HUD: "KITE DOWN - relaunch in 3 s or steer"): the bar relaunches it promptly, it comes up
+// on the window edge with air to fly in, climbs to a flyable 35 deg by itself with the bar centred
+// (park hands on or off), and a bar still held over from the crash flies it round the window but does
+// not loop it straight back in. Before: a steered relaunch waited 1 s, the kite came up 10 deg high
+// where it went in (deep in the power zone), the park hands held it there, and a held bar looped it
+// back into the water about 1.5 s later.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteRelaunchSteeredAndClimbs, "KiteSurf.Kite.RelaunchSteeredAndClimbs", SchoolRideTest::RideFlags)
+
+bool FKiteSurfKiteRelaunchSteeredAndClimbs::RunTest(const FString& Parameters)
+{
+	{
+		const FRelaunch R = DropAndRelaunch(0.5f, 0.0f, true, 12.0f);
+		TestTrue(TEXT("The kite went in"), R.CrashedAt >= 0.0f);
+		AddInfo(FString::Printf(TEXT("Steered: down at %.2f s, up at %.2f s, 35 deg at %.2f s, back in at %.2f s"), R.CrashedAt, R.RelaunchedAt, R.UpAt, R.RecrashAt));
+		TestTrue(TEXT("Steering 0.5 s after it is down relaunches it within a frame"), R.RelaunchedAt >= 0.0f && R.RelaunchedAt - R.CrashedAt <= 0.5f + 2.0f * RideFrameSeconds);
+		TestTrue(TEXT("bar centred, it climbs the edge to 35 deg within 4 s"), R.UpAt >= 0.0f && R.UpAt - R.RelaunchedAt <= 4.0f);
+		TestTrue(TEXT("and stays out of the water"), R.RecrashAt < 0.0f);
+	}
+	{
+		const FRelaunch R = DropAndRelaunch(-1.0f, 0.0f, true, 12.0f);
+		TestTrue(TEXT("Left alone it relaunches after RelaunchDelaySeconds"), R.RelaunchedAt >= 0.0f && FMath::IsNearlyEqual(R.RelaunchedAt - R.CrashedAt, 3.0f, 2.0f * RideFrameSeconds));
+		TestTrue(TEXT("and climbs to 35 deg within 4 s"), R.UpAt >= 0.0f && R.UpAt - R.RelaunchedAt <= 4.0f);
+		TestTrue(TEXT("without going back in"), R.RecrashAt < 0.0f);
+	}
+	{
+		const FRelaunch R = DropAndRelaunch(0.5f, 0.0f, false, 12.0f);
+		TestTrue(TEXT("Without the park hands (free ride) it climbs to 35 deg within 4 s too"), R.UpAt >= 0.0f && R.UpAt - R.RelaunchedAt <= 4.0f);
+		TestTrue(TEXT("and stays up"), R.RecrashAt < 0.0f);
+	}
+	for (const bool bPark : { true, false })
+	{
+		const FRelaunch R = DropAndRelaunch(0.5f, 1.0f, bPark, 8.0f);
+		AddInfo(FString::Printf(TEXT("Bar held towards its own side (park %d): up at %.2f s, back in at %.2f s"), bPark ? 1 : 0, R.RelaunchedAt, R.RecrashAt));
+		TestFalse(*FString::Printf(TEXT("Bar held over from the crash does not loop the climbing kite (park %d)"), bPark ? 1 : 0), R.bLoopedWhileClimbing);
+		TestTrue(*FString::Printf(TEXT("nor put it back in the water within 5 s of the relaunch (park %d)"), bPark ? 1 : 0), R.RecrashAt < 0.0f || R.RecrashAt - R.RelaunchedAt > 5.0f);
+	}
 	return true;
 }
 

@@ -207,6 +207,7 @@ void ALessonDirector::TakeSnapshot()
 		Snapshot.KiteModel = Kite->GetKiteModel();
 		Snapshot.KiteSizeM2 = Kite->AreaM2;
 		Snapshot.bParkHoldAssist = Kite->bParkHoldAssist;
+		Snapshot.bNoWaterLoopAssist = Kite->bNoWaterLoopAssist;
 	}
 	if (const UBoardMovementComponent* Board = P->GetBoardMovement())
 	{
@@ -236,6 +237,7 @@ void ALessonDirector::RestoreSnapshot()
 		Kite->SetKiteModel(Snapshot.KiteModel);
 		Kite->SetKiteSize(Snapshot.KiteSizeM2);
 		Kite->bParkHoldAssist = Snapshot.bParkHoldAssist;
+		Kite->bNoWaterLoopAssist = Snapshot.bNoWaterLoopAssist;
 	}
 	if (UBoardMovementComponent* Board = P->GetBoardMovement())
 	{
@@ -302,6 +304,8 @@ void ALessonDirector::ApplyAssists(const FLessonAssists& Assists)
 	if (UKiteComponent* Kite = P->GetKite())
 	{
 		Kite->bParkHoldAssist = Assists.bAutoPark;
+		// The same beginner's hands keep a held bar from looping the kite into the water.
+		Kite->bNoWaterLoopAssist = Assists.bAutoPark;
 	}
 	if (UBoardMovementComponent* Board = P->GetBoardMovement())
 	{

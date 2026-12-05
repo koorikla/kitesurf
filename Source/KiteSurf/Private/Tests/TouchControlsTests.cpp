@@ -315,9 +315,10 @@ bool FKiteSurfTiltDeadzone::RunTest(const FString& Parameters)
 	auto Steer = [&Bar, HoldPitch](float Roll) { return Bar.GetSteer(KiteTilt::ScreenUpFor(Roll, HoldPitch)); };
 	auto Sheet = [&Bar, HoldPitch](float Pitch) { return Bar.GetSheet(KiteTilt::ScreenUpFor(0.0f, HoldPitch + Pitch)); };
 
-	TestEqual(TEXT("A hand's tremor (2 deg) does not steer"), Steer(2.0f), 0.0f);
+	// The steering deadzone is 2 deg (was 3), so the tremor is checked just inside it.
+	TestEqual(TEXT("A hand's tremor (1.8 deg) does not steer"), Steer(1.8f), 0.0f);
 	TestEqual(TEXT("or move the bar"), Sheet(2.0f), 0.0f);
-	TestNearlyEqual(TEXT("28 deg of roll is full lock"), Steer(FKiteTiltBar::BaseSteerFullDeg), 1.0f, 1e-3f);
+	TestNearlyEqual(TEXT("16 deg of roll is full lock"), Steer(FKiteTiltBar::BaseSteerFullDeg), 1.0f, 1e-3f);
 	TestNearlyEqual(TEXT("past it, still full"), Steer(70.0f), 1.0f, 1e-4f);
 	TestNearlyEqual(TEXT("20 deg towards you is the bar fully in"), Sheet(FKiteTiltBar::BaseSheetFullDeg), 1.0f, 1e-3f);
 	TestNearlyEqual(TEXT("20 deg away, fully out"), Sheet(-FKiteTiltBar::BaseSheetFullDeg), -1.0f, 1e-3f);
@@ -337,7 +338,7 @@ bool FKiteSurfTiltDeadzone::RunTest(const FString& Parameters)
 	Bar.Sensitivity = 2.0f;
 	TestNearlyEqual(TEXT("Twice as sensitive: full lock at half the roll"), Steer(FKiteTiltBar::BaseSteerFullDeg * 0.5f), 1.0f, 1e-3f);
 	TestNearlyEqual(TEXT("and the bar fully in at half the pitch"), Sheet(FKiteTiltBar::BaseSheetFullDeg * 0.5f), 1.0f, 1e-3f);
-	TestEqual(TEXT("The deadzone is not scaled"), Steer(2.0f), 0.0f);
+	TestEqual(TEXT("The deadzone is not scaled"), Steer(1.8f), 0.0f);
 	return true;
 }
 

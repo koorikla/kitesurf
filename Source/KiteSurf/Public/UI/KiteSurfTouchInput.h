@@ -217,9 +217,14 @@ struct KITESURF_API FKiteTiltBar
 	/** -1..1, top edge towards you pulls the bar in. 0 until calibrated. */
 	float GetSheet(const FVector& ScreenUp) const;
 
-	/** The default angles, before Sensitivity. */
-	static constexpr float BaseSteerFullDeg = 28.0f;
-	static constexpr float BaseSteerDeadzoneDeg = 3.0f;
+	/**
+	 * The default angles, before Sensitivity. Full lock is a small wrist turn, not a 45 deg bar: a
+	 * phone held in both hands rolls comfortably about 15 to 20 deg, so the full bar comes at 16 deg
+	 * and anything past it stays full; 2 deg either side of the hold is a hand's tremor (was 28 and 3,
+	 * which left a 15 deg roll at under half a bar). Estimate, tuned from playtest feedback.
+	 */
+	static constexpr float BaseSteerFullDeg = 16.0f;
+	static constexpr float BaseSteerDeadzoneDeg = 2.0f;
 	static constexpr float BaseSheetFullDeg = 20.0f;
 
 private:

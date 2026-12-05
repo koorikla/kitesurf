@@ -6,6 +6,9 @@
 #include "KiteRiderPawn.h"
 #include "KiteSurf.h"
 #include "KiteSurfGameMode.h"
+#include "KiteGear.h"
+#include "KiteMotionBar.h"
+#include "UI/KiteSurfTouchInput.h"
 #include "WindComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -378,6 +381,92 @@ bool FKiteSurfSteeringResponseFrameRateIndependent::RunTest(const FString& Param
 		TestNearlyEqual(FString::Printf(TEXT("Turning its way at %.0f Hz as at 60 Hz, within a 60 Hz frame (s)"), Rates[Index]), TurnsItsWay[Index], TurnsItsWay[0], 1.0f / 60.0f + KINDA_SMALL_NUMBER);
 		TestNearlyEqual(FString::Printf(TEXT("The kite is in the same place after 0.6 s at %.0f Hz (clock deg)"), Rates[Index]), Clock[Index], Clock[0], 1.0f);
 	}
+	return true;
+}
+
+// The phone's tilt reaches the kite whole (playtest: "the tilt should be even more rapid with a phone,
+// you don't want to turn it a full 45 degrees"). A roll goes through FKiteTiltBar, into the steer action
+// as the touch controls inject it (KiteTouch::UnshapeStickSteer), through the rider's ShapeStickSteer,
+// and after the dead time it is the bar at the kite, unchanged: shaped once, not attenuated. The full
+// bar is a 16 deg roll with 2 deg either side of the hold doing nothing (was 28 and 3: a 15 deg roll was
+// 0.48 of the bar, and the assist flew that as a gentle heading). Tilt Sensitivity still scales it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTiltRollReachesTheKite, "KiteSurf.Tilt.RollReachesTheKite", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfTiltRollReachesTheKite::RunTest(const FString& Parameters)
+{
+	using namespace SteeringResponse;
+	const float Hold = KiteTilt::DefaultHoldPitchDeg;
+	auto RollToKite = [this, Hold](float Sensitivity, float RollDeg, float Expected)
+	{
+		FFixture F(0.5f, 12.0f);
+		if (!F.IsValid())
+		{
+			AddError(TEXT("Fixture not created"));
+			return;
+		}
+		// The bar straight through to the kite, so what arrives is the bar itself, not the assist's heading.
+		F.Kite->SetLoopHeld(true);
+		FKiteTiltBar Tilt;
+		Tilt.Sensitivity = Sensitivity;
+		Tilt.Calibrate(KiteTilt::ScreenUpFor(0.0f, Hold));
+		const float TiltSteer = Tilt.GetSteer(KiteTilt::ScreenUpFor(RollDeg, Hold));
+		F.Pawn->OnSteerTriggered(FInputActionValue(KiteTouch::UnshapeStickSteer(TiltSteer, F.Pawn->StickSteerDeadZone, F.Pawn->StickSteerFullBarAt)));
+		F.Simulate(0.6f); // past the longest dead time (0.45 s, bar right out)
+		const FString At = FString::Printf(TEXT("%.1f deg of roll at sensitivity %.2f"), RollDeg, Sensitivity);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the tilt bar asks for %.3f"), *At, Expected), TiltSteer, Expected, 1e-3f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the rider's bar is that"), *At), F.Pawn->GetCurrentSteerInput(), Expected, 1e-3f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: and so is the bar at the kite (GetAppliedSteer)"), *At), F.Kite->GetAppliedSteer(), Expected, 1e-3f);
+	};
+
+	auto Expected = [](float RollDeg, float FullDeg) { return FMath::Sign(RollDeg) * FMath::Clamp((FMath::Abs(RollDeg) - 2.0f) / (FullDeg - 2.0f), 0.0f, 1.0f); };
+	for (const float Roll : { 5.0f, 9.0f, 12.0f, 15.0f, 16.0f, 25.0f, -15.0f })
+	{
+		RollToKite(1.0f, Roll, Expected(Roll, 16.0f));
+	}
+	// Half as sensitive: the full bar needs twice the roll; twice as sensitive, half (the deadzone is not scaled).
+	RollToKite(0.5f, 15.0f, Expected(15.0f, 32.0f));
+	RollToKite(2.0f, 6.0f, Expected(6.0f, 8.0f));
+	RollToKite(2.0f, 9.0f, 1.0f);
+
+	// What a 15 deg roll was before: FMotionBarMapping at the old 28 deg full lock, 3 deg deadzone.
+	FMotionBarMapping Old;
+	Old.SteerFullDeg = 28.0f;
+	Old.SteerDeadzoneDeg = 3.0f;
+	const float OldAt15 = Old.GetSteer(15.0f);
+	AddInfo(FString::Printf(TEXT("15 deg of roll: %.2f of the bar before, %.2f now"), OldAt15, Expected(15.0f, 16.0f)));
+	TestTrue(TEXT("A 15 deg roll is nearly the whole bar now, about twice what it was"), Expected(15.0f, 16.0f) >= 0.9f && OldAt15 < 0.5f);
+	TestEqual(TEXT("The defaults are those"), FKiteTiltBar::BaseSteerFullDeg, 16.0f);
+	TestEqual(TEXT("(deadzone)"), FKiteTiltBar::BaseSteerDeadzoneDeg, 2.0f);
+	return true;
+}
+
+// The kite's turn at full bar in light wind, 12 kn (lesson A2's wind, its kite: the 17 m^2 Boost). The
+// rate follows the sourced turn law (rate = airspeed x steering gain, docs/physics/research.md 1.4), so
+// it is about half the 20 kn rate (100 to 160 deg/s): about 55 deg/s with the bar in the middle, the
+// kite at 7 to 8 m/s of airspeed. This pins it, so a change to the turn law shows here.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteLightWindTurnRate, "KiteSurf.Kite.LightWindTurnRate", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfKiteLightWindTurnRate::RunTest(const FString& Parameters)
+{
+	using namespace SteeringResponse;
+	FFixture F(0.5f, 12.0f);
+	if (!TestTrue(TEXT("Fixture created"), F.IsValid()))
+	{
+		return false;
+	}
+	F.Kite->SetKiteModel(EKiteModel::Boost);
+	F.Kite->SetKiteSize(UKiteComponent::RecommendKiteSizeM2(12.0f));
+	F.Simulate(2.0f);
+	F.Kite->SetLoopHeld(true);
+	const FResponse R = HoldStick(F, 1.0f, 1.5f);
+	const float AirspeedMS = F.Kite->GetAirspeedCmS() / 100.0f;
+	AddInfo(FString::Printf(TEXT("12 kn, %.0f m^2: full bar at %.2f s, its way at %.2f s, %.0f deg/s at 0.4 s, peak %.0f deg/s, airspeed %.1f m/s"),
+		F.Kite->AreaM2, R.FullAppliedSeconds, R.TurnsItsWaySeconds, R.RateAt04, R.PeakRate, AirspeedMS));
+	TestTrue(TEXT("The kite never goes in"), !R.bCrashed && R.bFinite);
+	TestTrue(TEXT("The full bar is at the kite within the dead time"), R.FullAppliedSeconds > 0.0f && R.FullAppliedSeconds <= F.Kite->GetSteeringDeadTimeSeconds() + 0.05f);
+	TestTrue(TEXT("It turns its way within 0.4 s"), R.TurnsItsWaySeconds > 0.0f && R.TurnsItsWaySeconds <= 0.4f);
+	TestTrue(TEXT("At full bar in 12 kn it turns at 45 deg/s or more"), R.PeakRate >= 45.0f);
+	TestTrue(TEXT("and at no more than the turn law allows for its airspeed (about 1.2 x airspeed / turn radius)"), R.PeakRate <= FMath::RadiansToDegrees(1.2f * F.Kite->GetAirspeedCmS() / F.Kite->MinTurnRadiusCm) + 15.0f);
 	return true;
 }
 

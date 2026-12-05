@@ -17,10 +17,10 @@ struct KITESURF_API FKiteInputHintContext
 	/** How the kite is flown on a touch screen (Settings > TOUCH KITE): it decides the steering's words. */
 	EKiteTouchKiteMode TouchKiteMode = EKiteTouchKiteMode::Tilt;
 	/** Where the power comes from on a touch screen (Settings > TOUCH POWER): it decides the bar's and the jump's words. */
-	EKiteTouchPowerMode TouchPowerMode = EKiteTouchPowerMode::Stick;
+	EKiteTouchPowerMode TouchPowerMode = EKiteTouchPowerMode::Slider;
 
 	FKiteInputHintContext() = default;
-	explicit FKiteInputHintContext(EKiteInputDevice InDevice, EKiteTouchKiteMode InTouchKiteMode = EKiteTouchKiteMode::Tilt, EKiteTouchPowerMode InTouchPowerMode = EKiteTouchPowerMode::Stick)
+	explicit FKiteInputHintContext(EKiteInputDevice InDevice, EKiteTouchKiteMode InTouchKiteMode = EKiteTouchKiteMode::Tilt, EKiteTouchPowerMode InTouchPowerMode = EKiteTouchPowerMode::Slider)
 		: Device(InDevice), TouchKiteMode(InTouchKiteMode), TouchPowerMode(InTouchPowerMode) {}
 
 	bool IsTouch() const { return Device == EKiteInputDevice::Touch; }
@@ -42,9 +42,9 @@ namespace KiteInputHints
 	/**
 	 * The step line's glyph for an input action, in brackets: IA_Steer "[Left/Right | R stick]" (Unknown),
 	 * "[Left/Right]" (keyboard), "[R stick left/right]" (gamepad), "[tilt the phone]" or "[drag right side]"
-	 * (touch, by kite mode); on touch with JUMP as the power stick (the default) IA_Sheet is "[pull JUMP down
-	 * or push it up]" and IA_Jump "[pull JUMP down, let go to pop]", with the power on the phone's pitch
-	 * "[tip the phone towards you or away]" and "[hold JUMP]". Empty for None, an unknown action, or an
+	 * (touch, by kite mode); on touch IA_Jump is "[hold JUMP]" and IA_Sheet "[slide POWER down or up]" with
+	 * the power slider (the default), "[tip the phone towards you or away]" with the power on the phone's
+	 * pitch. Empty for None, an unknown action, or an
 	 * action the device has no control for (IA_Reset on touch).
 	 */
 	KITESURF_API FString Glyph(FName InputAction, const FKiteInputHintContext& Context);

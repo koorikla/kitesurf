@@ -705,11 +705,11 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("and back"), Settings->TouchKiteMode, TouchKiteBefore);
 
         Navigator.Select(9);
-        TestEqual(TEXT("TOUCH POWER starts on the JUMP stick"), Settings->TouchPowerMode, EKiteTouchPowerMode::Stick);
+        TestEqual(TEXT("TOUCH POWER starts on the slider"), Settings->TouchPowerMode, EKiteTouchPowerMode::Slider);
         Navigator.HandleKey(EKeys::Enter);
         TestEqual(TEXT("Accept on TOUCH POWER switches to the phone's tilt"), Settings->TouchPowerMode, EKiteTouchPowerMode::Tilt);
         Navigator.HandleKey(EKeys::Enter);
-        TestEqual(TEXT("and back to the stick"), Settings->TouchPowerMode, EKiteTouchPowerMode::Stick);
+        TestEqual(TEXT("and back to the slider"), Settings->TouchPowerMode, EKiteTouchPowerMode::Slider);
 
         Navigator.Select(10);
         const float SensitivityBefore = Settings->TiltSensitivity;

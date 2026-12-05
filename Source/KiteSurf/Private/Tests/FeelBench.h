@@ -481,6 +481,7 @@ namespace KiteFeel
 		int32 Loops = 0;
 		float PeakKiteSpeedMS = 0.0f;    // the kite's speed relative to the rider while they are in the air
 		float MeanAirspeedMS = 0.0f;     // the air over the canopy, averaged over the time in the air
+		float LoopPeakPullBW = 0.0f;     // the hardest the lines pulled while the loop's bar was over: the yank
 		float LoopHeightLossCm = 0.0f;   // the rider's height when the loop's bar went over, less their height as the nose came round
 		float PopUpPullBW = 0.0f;        // the lines' upward pull as the rider left the water
 		float TakeoffSpeedMS = 0.0f;     // the rider's upward speed just after
@@ -495,6 +496,7 @@ namespace KiteFeel
 		Peak,    // as the lines' upward pull starts to ease: a rider who feels the lift
 		Late,    // as the kite passes 10 deg beyond 12
 		Hold,    // never: the button stays held and the kite tears the loaded edge free
+		NoSend,  // the one-button pop: the kite is left where it flies, the button held 0.4 s and let go
 	};
 
 	/**
@@ -522,7 +524,7 @@ namespace KiteFeel
 		double AirspeedSum = 0.0;
 		int32 AirFrames = 0;
 		Ride.Pawn->SetLoadHeld(true);
-		Ride.Pawn->SteerKite(-Side);
+		Ride.Pawn->SteerKite(Timing == EPopTiming::NoSend ? 0.0f : -Side);
 		float T = 0.0f;
 		float PeakUpN = 0.0f;
 		for (; T < 4.0f; T += FrameSeconds)
@@ -537,7 +539,7 @@ namespace KiteFeel
 			}
 			PeakUpN = FMath::Max(PeakUpN, UpN);
 			const bool bEasing = Ride.BodyWeights(PeakUpN) >= 1.0f && UpN < 0.9f * PeakUpN;
-			if ((Timing == EPopTiming::Early && Clock <= 30.0f) || (Timing == EPopTiming::Peak && (bEasing || Clock <= -30.0f)) || (Timing == EPopTiming::Late && Clock <= -10.0f))
+			if ((Timing == EPopTiming::Early && Clock <= 30.0f) || (Timing == EPopTiming::Peak && (bEasing || Clock <= -30.0f)) || (Timing == EPopTiming::Late && Clock <= -10.0f) || (Timing == EPopTiming::NoSend && T >= 0.4f))
 			{
 				break;
 			}
@@ -578,6 +580,10 @@ namespace KiteFeel
 						Out.LoopHeightLossCm = LoopStartHeightCm - Ride.Board->GetCurrentJumpHeight();
 					}
 					Ride.Pawn->SteerKite(bLoopStarted && !bLoopDone ? -Side : 0.0f);
+					if (bLoopStarted && !bLoopDone)
+					{
+						Out.LoopPeakPullBW = FMath::Max(Out.LoopPeakPullBW, Ride.BodyWeights(Ride.Kite->GetLineTensionN()));
+					}
 				}
 			}
 			else if (Out.bLeftTheWater || T > 1.0f)

@@ -48,10 +48,26 @@ Limits to keep in mind when reading the numbers:
 | cruise +0 / +20 / -30 deg | Hold a course that many degrees upwind of the beam, working the kite | Planing share, mean speed, velocity made good upwind (negative is downwind), take-offs without a pop, hardest pull |
 | gusty cruise 120 s | The +0 cruise in the level's gusts | Take-offs without a pop a minute and how high, hardest pull, crashes |
 | jump early / peak / late / held | Load the edge, send the kite, pop early in the send, as the upward pull peaks, just after, or not until the kite lifts the rider; bar in | Upward pull and vertical speed at take-off, apex, airtime, distance, mean airspeed over the canopy in the air, landing g, crashes, whether the rider is planing 3 s after landing |
-| jump with loop | The peak jump, then the bar hard over once the climb has run out, until the nose has gone once round | Loops completed, height lost between the bar going over and the nose coming round, landing |
+| jump pop only | The one-button pop: the kite left where it flies, the jump button held 0.4 s at cruising speed and let go, no send | The same numbers as the other jumps |
+| jump with loop | The peak jump, then the bar hard over once the climb has run out, until the nose has gone once round | Loops completed, the hardest pull while the loop's bar was over (the yank), height lost between the bar going over and the nose coming round, landing |
 
 A "take-off without a pop" is the board going airborne on a frame where the script did not
 release a loaded edge: the kite did it.
+
+## What the targets are for
+
+The owner's direction for the feel, which the targets below follow:
+
+- Arcade first, closer to a skate game than a simulator. The core ride has to be fun before
+  lessons or realism details matter; `KiteSurf.School.*` tests are re-tuned to the physics, not
+  the other way round.
+- The pop is simple and reliable: one input gives a satisfying pop whenever there is speed and
+  kite power, and sending the kite turns it into big air.
+- The rider is dragged by the kite all the time: a constant, readable pull. Kite loops, on the
+  water and in the air, are fast and yank the rider.
+- Upwind takes effort (hard edge, kite low and forward); drifting downwind is what happens
+  otherwise.
+- Nobody flies unless they popped or sent the kite.
 
 ## Baseline and targets
 
@@ -76,6 +92,10 @@ benchmark landed. The old commits were measured by building the same harness aga
 | Mean kite airspeed in the air, m/s | 9 | 10 | 14 | 10 | none | 15 |
 | Rides away 3 s after landing | yes | no | no | no | none | yes |
 | Loops completed in the loop jump | 0 | 0 | 0 | 0 | none | 1 |
+| Pull with the loop's bar over in the air, BW | not measured | not measured | not measured | 0.5 | none | 3 |
+| Water loop peak pull, BW | 3.4 | 3.4 | 4.2 | 3.8 | none | 3 to 4.5, without leaving the water unasked |
+| One-button pop, no send: apex, m / airtime, s | not measured | not measured | not measured | 1.3 / 1.2 | leaves the water, landed | 1.5 to 2 / 1.2, rides away |
+| Cruise -30 deg (bearing away), made good upwind, m/s | -4.0 | -4.4 | -3.6 | -3.1 | none | below -2: drifting downwind is the default |
 
 Across the wind range on main (`b2a8834`):
 

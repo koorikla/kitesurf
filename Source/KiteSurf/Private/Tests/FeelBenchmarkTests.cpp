@@ -13,9 +13,8 @@
 // landed with, loose on purpose: they stop the feel getting worse, and each is to be tightened to
 // the target in docs/physics/feel.md as the physics is fixed.
 
-using namespace KiteFeel;
-
-namespace
+// In KiteFeel, not at file scope: the module is a unity build and the other tests have their own names.
+namespace KiteFeel
 {
 	/** The gear screen's defaults: every level starts with these unless the player changes them. */
 	constexpr float DefaultWindKnots = 20.0f;
@@ -31,6 +30,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelReport, "KiteSurf.Feel.Report", EA
 
 bool FKiteSurfFeelReport::RunTest(const FString& Parameters)
 {
+	using namespace KiteFeel;
 	struct FRig { float WindKnots; float AreaM2; EKiteModel Model; };
 	// The slowest kite in the bag in light wind, the gear screen's default (20 kn, 9 m^2 loop kite),
 	// and the size the gear screen recommends up the wind range (AreaM2 0).
@@ -97,7 +97,7 @@ bool FKiteSurfFeelReport::RunTest(const FString& Parameters)
 				Seed, *Name, C.PlaningShare, C.MeanSpeedKnots, C.UnpoppedTakeoffs, C.UnpoppedTakeoffs / 2.0f, C.MaxHeightCm / 100.0f, C.MaxTensionBW, C.KiteCrashes, C.RiderCrashes);
 			bNaN |= Ride.bNaN;
 		}
-		const TPair<EPopTiming, const TCHAR*> Timings[] = { { EPopTiming::Early, TEXT("early") }, { EPopTiming::Peak, TEXT("peak") }, { EPopTiming::Late, TEXT("late") }, { EPopTiming::Hold, TEXT("held") } };
+		const TPair<EPopTiming, const TCHAR*> Timings[] = { { EPopTiming::Early, TEXT("early") }, { EPopTiming::Peak, TEXT("peak") }, { EPopTiming::Late, TEXT("late") }, { EPopTiming::Hold, TEXT("held") }, { EPopTiming::NoSend, TEXT("pop only") } };
 		for (const TPair<EPopTiming, const TCHAR*>& Timing : Timings)
 		{
 			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model);
@@ -109,8 +109,8 @@ bool FKiteSurfFeelReport::RunTest(const FString& Parameters)
 		{
 			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model);
 			const FJump J = MeasureJump(Ride, EPopTiming::Peak, true);
-			UE_LOG(LogKiteSurf, Display, TEXT("FEEL jump with loop | %s | loops %d | height lost in the loop %.1f m | apex %.1f m | airtime %.1f s | distance %.0f m | kite speed peak %.0f m/s | landing %.1f g | crashed %d | kite crashed %d | rides away %d at %.1f kn"),
-				*Name, J.Loops, J.LoopHeightLossCm / 100.0f, J.ApexCm / 100.0f, J.AirtimeSeconds, J.DistanceCm / 100.0f, J.PeakKiteSpeedMS, J.LandingG, J.bCrashed, J.bKiteCrashed, J.bRidingAway, J.RideAwayKnots);
+			UE_LOG(LogKiteSurf, Display, TEXT("FEEL jump with loop | %s | loops %d | loop pull %.2f BW | height lost in the loop %.1f m | apex %.1f m | airtime %.1f s | distance %.0f m | kite speed peak %.0f m/s | landing %.1f g | crashed %d | kite crashed %d | rides away %d at %.1f kn"),
+				*Name, J.Loops, J.LoopPeakPullBW, J.LoopHeightLossCm / 100.0f, J.ApexCm / 100.0f, J.AirtimeSeconds, J.DistanceCm / 100.0f, J.PeakKiteSpeedMS, J.LandingG, J.bCrashed, J.bKiteCrashed, J.bRidingAway, J.RideAwayKnots);
 			bNaN |= Ride.bNaN;
 		}
 	}
@@ -123,6 +123,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelTrace, "KiteSurf.Feel.Trace", EAut
 
 bool FKiteSurfFeelTrace::RunTest(const FString& Parameters)
 {
+	using namespace KiteFeel;
 	FFeelRide Ride(DefaultWindKnots, DefaultKiteAreaM2);
 	TestTrue(TEXT("Ride created"), Ride.IsValid());
 	if (!Ride.IsValid())
@@ -169,6 +170,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelKiteAnswersTheBar, "KiteSurf.Feel.
 
 bool FKiteSurfFeelKiteAnswersTheBar::RunTest(const FString& Parameters)
 {
+	using namespace KiteFeel;
 	// Baseline floors (main at b2a8834 measured 0.28 s, 3.5 s and 1.8 s); targets 0.15 s, 2.0 s, 2.0 s.
 	const float MaxLatencySeconds = 0.5f;
 	const float MaxSecondsToZenith = 5.0f;
@@ -200,6 +202,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelGetsUpAndRides, "KiteSurf.Feel.Get
 
 bool FKiteSurfFeelGetsUpAndRides::RunTest(const FString& Parameters)
 {
+	using namespace KiteFeel;
 	// Baseline floors (main at b2a8834: up in 4.6 s, planing 0.96 of a worked cruise). Targets: up in
 	// 3 s, planing 1.0 of the cruise, and with no input at all (the hands-off row of the report, 0.2 now).
 	const float MaxSecondsToPlaning = 10.0f;
@@ -231,6 +234,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelNoUnintendedLofts, "KiteSurf.Feel.
 
 bool FKiteSurfFeelNoUnintendedLofts::RunTest(const FString& Parameters)
 {
+	using namespace KiteFeel;
 	// Baseline floors (main at b2a8834: 3 to 6 take-offs a minute nobody asked for, to 0.4 m). Target: none.
 	const float MaxTakeoffsPerMinute = 10.0f;
 	const float MaxHeightM = 3.0f;
@@ -261,6 +265,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelSendAndPopJumps, "KiteSurf.Feel.Se
 
 bool FKiteSurfFeelSendAndPopJumps::RunTest(const FString& Parameters)
 {
+	using namespace KiteFeel;
 	// Baseline floors (main at b2a8834: about 2 m and 1.4 s). Targets: 6 m and 3.5 s on the default
 	// ride, landed and ridden away from, and one loop completed in the air.
 	const float MinApexM = 1.0f;
@@ -273,11 +278,17 @@ bool FKiteSurfFeelSendAndPopJumps::RunTest(const FString& Parameters)
 		return false;
 	}
 	const FJump J = MeasureJump(Ride, EPopTiming::Peak);
+	FFeelRide PopRide(DefaultWindKnots, DefaultKiteAreaM2);
+	const FJump P = MeasureJump(PopRide, EPopTiming::NoSend);
+	UE_LOG(LogKiteSurf, Display, TEXT("FEEL SendAndPopJumps: the one-button pop, no send: left the water %d, apex %.1f m, %.1f s in the air, landing %.1f g, crashed %d, rides away %d at %.1f kn"),
+		P.bLeftTheWater, P.ApexCm / 100.0f, P.AirtimeSeconds, P.LandingG, P.bCrashed, P.bRidingAway, P.RideAwayKnots);
+	TestTrue(TEXT("The button alone, held and let go at cruising speed, takes the rider off the water"), P.bLeftTheWater);
+	TestFalse(TEXT("and the pop is landed"), P.bCrashed);
 	FFeelRide LoopRide(DefaultWindKnots, DefaultKiteAreaM2);
 	const FJump L = MeasureJump(LoopRide, EPopTiming::Peak, true);
-	UE_LOG(LogKiteSurf, Display, TEXT("FEEL SendAndPopJumps: apex %.1f m, %.1f s in the air, %.0f m, kite airspeed mean %.0f m/s, landing %.1f g, crashed %d, rides away %d at %.1f kn; with a loop: loops %d, apex %.1f m, height lost %.1f m, landing %.1f g, crashed %d, kite crashed %d"),
+	UE_LOG(LogKiteSurf, Display, TEXT("FEEL SendAndPopJumps: apex %.1f m, %.1f s in the air, %.0f m, kite airspeed mean %.0f m/s, landing %.1f g, crashed %d, rides away %d at %.1f kn; with a loop: loops %d, loop pull %.2f BW, apex %.1f m, height lost %.1f m, landing %.1f g, crashed %d, kite crashed %d"),
 		J.ApexCm / 100.0f, J.AirtimeSeconds, J.DistanceCm / 100.0f, J.MeanAirspeedMS, J.LandingG, J.bCrashed, J.bRidingAway, J.RideAwayKnots,
-		L.Loops, L.ApexCm / 100.0f, L.LoopHeightLossCm / 100.0f, L.LandingG, L.bCrashed, L.bKiteCrashed);
+		L.Loops, L.LoopPeakPullBW, L.ApexCm / 100.0f, L.LoopHeightLossCm / 100.0f, L.LandingG, L.bCrashed, L.bKiteCrashed);
 
 	TestTrue(TEXT("The send and the pop take the rider off the water"), J.bLeftTheWater);
 	TestTrue(FString::Printf(TEXT("The jump is at least %.1f m high (%.1f m)"), MinApexM, J.ApexCm / 100.0f), J.ApexCm / 100.0f >= MinApexM);
@@ -285,7 +296,7 @@ bool FKiteSurfFeelSendAndPopJumps::RunTest(const FString& Parameters)
 	TestFalse(TEXT("The plain jump is landed"), J.bCrashed);
 	TestFalse(TEXT("The kite stays out of the water"), J.bKiteCrashed);
 	TestTrue(TEXT("The loop jump leaves the water"), L.bLeftTheWater);
-	TestFalse(TEXT("Nothing went NaN"), Ride.bNaN || LoopRide.bNaN);
+	TestFalse(TEXT("Nothing went NaN"), Ride.bNaN || LoopRide.bNaN || PopRide.bNaN);
 	return true;
 }
 

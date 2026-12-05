@@ -1,5 +1,7 @@
 # KiteSurf
 
+<img src="art/logo/kitesurf-logo.png" alt="KiteSurf" width="520">
+
 Kitesurfing game built on Unreal Engine 5.9 with C++ and Enhanced Input.
 
 ## Repository Layout

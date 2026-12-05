@@ -1,0 +1,14 @@
+/* Dark appearance of the app icon (iOS 18+): the same scene at dusk. Applied by
+   scripts/make-icons.sh with rsvg-convert --stylesheet; the tinted variant is this one in grey. */
+.sky-top { stop-color: #081426; }
+.sky-mid { stop-color: #12294D; }
+.sky-low { stop-color: #1C5270; }
+.glow { stop-color: #7FDCCB; }
+.glow-rect { opacity: 0.35; }
+.clouds { opacity: 0.16; }
+.sea-top { stop-color: #1FA9A6; }
+.sea-mid { stop-color: #0C6F86; }
+.sea-low { stop-color: #06354F; }
+/* The navy rider would sink into the dusk sky: turn the silhouette cream. */
+.rider [stroke="#1D3557"] { stroke: #F4E8D2; }
+.rider [fill="#1D3557"] { fill: #F4E8D2; }

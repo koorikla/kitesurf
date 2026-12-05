@@ -2,7 +2,16 @@ Binaries/
 DerivedDataCache/
 Intermediate/
 Saved/
-Build/
+# Build/ holds packaged builds, except the icon resources the engine reads from it
+# (written by scripts/make-icons.sh).
+Build/*
+!Build/IOS/
+Build/IOS/*
+!Build/IOS/Resources/
+!Build/Mac/
+Build/Mac/*
+!Build/Mac/Resources/
+!Build/Mac/Application.icns
 .vs/
 .vscode/
 .idea/

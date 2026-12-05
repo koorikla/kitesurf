@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 330" width="1500" height="330">
+  <!--
+    KITESURF wordmark. The letters are drawn as fat round-capped strokes rather than set in a
+    font, so the file renders the same on every machine. scripts/make-icons.sh puts the icon to
+    its left to make art/logo/kitesurf-logo.png.
+  -->
+  <defs>
+    <g id="letters" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0,0 V160 M92,0 L6,92 M40,58 L98,160"/>
+      <path transform="translate(160,0)" d="M0,0 V160"/>
+      <path transform="translate(218,0)" d="M0,0 H112 M56,0 V160"/>
+      <path transform="translate(390,0)" d="M92,0 H0 V160 H92 M0,80 H74"/>
+      <path transform="translate(545,0)" d="M94,26 C76,-8 4,-8 4,40 C4,84 98,74 98,122 C98,170 22,170 0,134"/>
+      <path transform="translate(710,0)" d="M0,0 V108 A52,52 0 0 0 104,108 V0"/>
+      <path transform="translate(880,0)" d="M0,160 V0 H52 A43,43 0 0 1 52,86 H0 M54,88 L100,160"/>
+      <path transform="translate(1045,0)" d="M92,0 H0 V160 M0,80 H72"/>
+    </g>
+  </defs>
+  <g transform="translate(150,85) skewX(-10)">
+    <use href="#letters" stroke="#1D3557" stroke-width="78" transform="translate(0,10)" opacity="0.25"/>
+    <use href="#letters" stroke="#1D3557" stroke-width="72"/>
+    <use href="#letters" stroke="#FFF4E0" stroke-width="44"/>
+  </g>
+  <!-- a coral swoosh under the word, like a kite loop trail -->
+  <path d="M110,292 C420,262 900,258 1330,282" fill="none" stroke="#1D3557" stroke-width="30" stroke-linecap="round"/>
+  <path d="M110,292 C420,262 900,258 1330,282" fill="none" stroke="#FF7A59" stroke-width="16" stroke-linecap="round"/>
+</svg>

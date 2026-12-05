@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Concept B, "Kite Loop": the kite whips round a bold loop trail on luminous turquoise. -->
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#7FF0E0"/>
+      <stop offset="0.55" stop-color="#18B8C4"/>
+      <stop offset="1" stop-color="#0E5F86"/>
+    </radialGradient>
+    <linearGradient id="canopy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF8F6E"/>
+      <stop offset="1" stop-color="#F0553A"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFF4E0" stop-opacity="0.15"/>
+      <stop offset="0.5" stop-color="#FFF4E0" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <path id="canopyShape" d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120 C215,60 110,10 0,10 C-110,10 -215,60 -300,120 Z"/>
+    <clipPath id="canopyClip"><use xlink:href="#canopyShape"/></clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- loop trail: a tapered ring, thick where the kite is, thin where it started -->
+  <path fill="url(#trail)" fill-rule="evenodd"
+        d="M512,150 A330,330 0 1 1 511,150 Z M500,236 A262,262 0 1 0 501,236 Z"/>
+  <!-- gap in the ring so it reads as a sweep, not a hoop -->
+  <path d="M512,470 L330,60 L560,40 Z" fill="url(#bg)" opacity="0"/>
+
+  <!-- lines to the rider -->
+  <g stroke="#FFF4E0" stroke-width="7" stroke-linecap="round" opacity="0.9">
+    <path d="M512,800 L560,330"/><path d="M520,800 L905,470"/>
+  </g>
+
+  <!-- kite, diving through the top of the loop -->
+  <g transform="translate(730,300) rotate(48) scale(1.05)">
+    <use xlink:href="#canopyShape" fill="url(#canopy)"/>
+    <g clip-path="url(#canopyClip)">
+      <path d="M-92,-220 L92,-220 L81,80 L-81,80 Z" fill="#FFB703"/>
+      <path d="M-300,160 L-253,-60 L-180,-120 L-159,90 Z" fill="#FFB703"/>
+      <path d="M300,160 L253,-60 L180,-120 L159,90 Z" fill="#FFB703"/>
+      <path d="M-300,120 C-215,60 -110,10 0,10 C110,10 215,60 300,120 L300,60 C215,-10 110,-50 0,-50 C-110,-50 -215,-10 -300,60 Z" fill="#1D3557" opacity="0.16"/>
+    </g>
+    <g stroke="#FFF4E0" stroke-width="16" stroke-linecap="round">
+      <path d="M0,-170 L0,6"/><path d="M-92,-154 L-81,15"/><path d="M92,-154 L81,15"/>
+      <path d="M-180,-82 L-159,38"/><path d="M180,-82 L159,38"/>
+    </g>
+    <path d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120" fill="none" stroke="#1D3557" stroke-width="58" stroke-linecap="round"/>
+    <path d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120" fill="none" stroke="#FFF4E0" stroke-width="40" stroke-linecap="round"/>
+    <path d="M-262,10 C-215,-95 -110,-158 0,-158" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+  </g>
+
+  <!-- small rider, tucked, at the bottom of the loop -->
+  <g transform="translate(500,850) scale(0.95)">
+    <g transform="translate(10,86) rotate(-16)">
+      <rect x="-120" y="-17" width="240" height="34" rx="17" fill="#1D3557"/>
+      <rect x="-112" y="-12" width="224" height="20" rx="10" fill="#FFB703"/>
+    </g>
+    <g stroke="#1D3557" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M0,0 L-42,36 L-44,78"/><path d="M0,0 L50,26 L58,58"/><path d="M0,0 L-14,-74"/>
+    </g>
+    <path d="M-14,-70 L20,-50" stroke="#1D3557" stroke-width="24" stroke-linecap="round"/>
+    <circle cx="-20" cy="-118" r="31" fill="#1D3557"/>
+  </g>
+</svg>

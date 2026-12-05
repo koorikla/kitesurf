@@ -96,6 +96,39 @@ TArray<FBox2D> KiteTouch::ReservedBoxes(const FKiteTouchModel& Model)
 	return Boxes;
 }
 
+void KiteTouch::PlaceTrickButtons(FKiteTouchLayout& Layout, float ButtonRadius, float Gap)
+{
+	using namespace KiteTouchSizes;
+	// The trick buttons sit on arcs round the jump button, where the right thumb rolls to them. The
+	// air's grabs and one-footer on the inner arc (back hand above JUMP, front hand up and left, the
+	// one-footer left); on the water HOOK takes the one-footer's place (it must be held, so a
+	// one-footer tapped a moment early does not unhook the rider). The pass on the outer arc, out
+	// between the grabs, where it shows in the air and on the water. Everything is relative to JUMP's
+	// centre and radius, so the buttons follow JUMP wherever the layout puts it. Only the buttons that
+	// can be used now show (FKiteTouchModel::IsButtonShown).
+	const FVector2D Jump = Layout.Centre(EKiteTouchButton::Jump);
+	const float R = FMath::Max(ButtonRadius, 0.0f);
+	const float InnerArc = Layout.Radius(EKiteTouchButton::Jump) + Gap + R;
+	const float OuterArc = InnerArc + 2.0f * R + Gap;
+	auto Set = [&Layout, R](EKiteTouchButton Button, const FVector2D& Centre)
+	{
+		Layout.ButtonCentre[static_cast<int32>(Button)] = Centre;
+		Layout.ButtonRadius[static_cast<int32>(Button)] = R;
+	};
+	Set(EKiteTouchButton::GrabBack, Jump + LocalDirection(GrabBackArcDeg) * InnerArc);
+	Set(EKiteTouchButton::GrabFront, Jump + LocalDirection(GrabFrontArcDeg) * InnerArc);
+	Set(EKiteTouchButton::OneFoot, Jump + LocalDirection(OneFootArcDeg) * InnerArc);
+	Set(EKiteTouchButton::Hook, Jump + LocalDirection(OneFootArcDeg) * InnerArc);
+	Set(EKiteTouchButton::Pass, Jump + LocalDirection(PassArcDeg) * OuterArc);
+	// Between the two grabs: one thumb on the gap presses both, the board-off. The spot covers the gap
+	// and a little of each button's near side.
+	const FVector2D Front = Layout.Centre(EKiteTouchButton::GrabFront);
+	const FVector2D Back = Layout.Centre(EKiteTouchButton::GrabBack);
+	Layout.GrabChordCentre = 0.5 * (Front + Back);
+	const float GrabGap = FMath::Max(static_cast<float>(FVector2D::Distance(Front, Back)) - 2.0f * R, 0.0f);
+	Layout.GrabChordRadius = 0.5f * GrabGap + GrabChordReach * R;
+}
+
 FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMmIn, const TOptional<FVector2D>& TopBand)
 {
 	using namespace KiteTouchSizes;
@@ -136,10 +169,8 @@ FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVect
 
 	const FVector2D Jump(Layout.Safe.Max.X - Margin - JumpR, Layout.Safe.Max.Y - Margin - JumpR);
 	Set(EKiteTouchButton::Jump, Jump, JumpR);
-	// The small buttons sit on an arc round the jump button, where the right thumb rolls to them.
-	const float ArcRadius = JumpR + Gap + SmallR;
-	Set(EKiteTouchButton::Rotate, Jump + LocalDirection(165.0f) * ArcRadius, SmallR);
-	Set(EKiteTouchButton::Grab, Jump + LocalDirection(100.0f) * ArcRadius, SmallR);
+	// The trick buttons round JUMP, wherever JUMP is.
+	KiteTouch::PlaceTrickButtons(Layout, SmallR, Gap);
 	// Pause and recentre on the top edge, between the riding HUD's corner gauges (speed and wind dial
 	// top left, power ring top right): at the two ends of the free band when the HUD gives one, so its
 	// centred cards stay clear; side by side in the middle otherwise.
@@ -170,7 +201,9 @@ FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVect
 
 	const float StickInset = Margin + 1.3f * Layout.StickRadius;
 	Layout.BoardStickHome = FVector2D(Layout.Safe.Min.X + StickInset, Layout.Safe.Max.Y - StickInset);
-	const float ClusterLeft = static_cast<float>(Layout.Centre(EKiteTouchButton::Rotate).X) - SmallR;
+	// Left of the small buttons' arc round JUMP (where the rotate button was; unchanged by the
+	// contextual trick buttons, which mostly hide while riding).
+	const float ClusterLeft = static_cast<float>((Jump + LocalDirection(165.0f) * (JumpR + Gap + SmallR)).X) - SmallR;
 	Layout.KiteStickHome = FVector2D(FMath::Max(ClusterLeft - Gap - 1.3f * Layout.StickRadius, Middle + 1.3f * Layout.StickRadius), Layout.Safe.Max.Y - StickInset);
 	return Layout;
 }
@@ -278,11 +311,36 @@ bool FKiteTouchModel::IsButtonShown(EKiteTouchButton Button) const
 	{
 	case EKiteTouchButton::Recentre:
 		return KiteMode == EKiteTouchKiteMode::Tilt;
-	case EKiteTouchButton::Rotate:
-	case EKiteTouchButton::Grab:
-		return bTrickButtons;
+	case EKiteTouchButton::GrabFront:
+	case EKiteTouchButton::GrabBack:
+	case EKiteTouchButton::OneFoot:
+		return bTrickButtons && Context.bAirborne;
+	case EKiteTouchButton::Pass:
+		return bTrickButtons && Context.bPassAvailable && !Context.bBarLost;
+	case EKiteTouchButton::Hook:
+		return bTrickButtons && !Context.bAirborne && !Context.bBarLost;
 	default:
 		return Button != EKiteTouchButton::Count;
+	}
+}
+
+void FKiteTouchModel::SetRiderContext(const FKiteTouchRiderContext& InContext)
+{
+	const bool bLanded = Context.bAirborne && !InContext.bAirborne;
+	Context = InContext;
+	if (bLanded)
+	{
+		// Back on the water the stick is the board again, under the same thumb.
+		bBoardStickTrick = false;
+	}
+	// A button that hides under the thumb lets go: a grab held into the landing must not still be
+	// held at the next take-off.
+	for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
+	{
+		if (!IsButtonShown(static_cast<EKiteTouchButton>(Index)))
+		{
+			ButtonPointer[Index] = INDEX_NONE;
+		}
 	}
 }
 
@@ -308,6 +366,88 @@ EKiteTouchButton FKiteTouchModel::HitButton(const FVector2D& At) const
 	return Best;
 }
 
+bool FKiteTouchModel::HitsGrabChord(const FVector2D& At) const
+{
+	return IsButtonShown(EKiteTouchButton::GrabFront) && IsButtonShown(EKiteTouchButton::GrabBack) && Layout.GrabChordRadius > 0.0f
+		&& KiteTouch::HitCircle(At, Layout.GrabChordCentre, Layout.GrabChordRadius);
+}
+
+void FKiteTouchModel::Press(EKiteTouchButton Button, int32 PointerIndex)
+{
+	int32& Holder = ButtonPointer[static_cast<int32>(Button)];
+	if (Holder != INDEX_NONE)
+	{
+		return;
+	}
+	Holder = PointerIndex;
+	bPausePending |= Button == EKiteTouchButton::Pause;
+	bRecentrePending |= Button == EKiteTouchButton::Recentre;
+	bPassPending |= Button == EKiteTouchButton::Pass;
+	if (Button == EKiteTouchButton::Hook)
+	{
+		// HOOK fires once held long enough (AdvanceTime).
+		HookHeldSeconds = 0.0f;
+	}
+}
+
+void FKiteTouchModel::AdvanceTime(float DeltaSeconds)
+{
+	if (!IsHeld(EKiteTouchButton::Hook) || HookHeldSeconds < 0.0f)
+	{
+		return;
+	}
+	HookHeldSeconds += FMath::Max(DeltaSeconds, 0.0f);
+	if (HookHeldSeconds >= HookHoldSeconds)
+	{
+		bHookPending = true;
+		HookHeldSeconds = -1.0f;
+	}
+}
+
+float FKiteTouchModel::GetHookHoldFraction() const
+{
+	return IsHeld(EKiteTouchButton::Hook) && HookHeldSeconds >= 0.0f ? FMath::Clamp(HookHeldSeconds / HookHoldSeconds, 0.0f, 1.0f) : 0.0f;
+}
+
+void FKiteTouchModel::RollGrabs(int32 PointerIndex, const FVector2D& At)
+{
+	int32& Front = ButtonPointer[static_cast<int32>(EKiteTouchButton::GrabFront)];
+	int32& Back = ButtonPointer[static_cast<int32>(EKiteTouchButton::GrabBack)];
+	if (Front != PointerIndex && Back != PointerIndex)
+	{
+		return;
+	}
+	if (HitsGrabChord(At))
+	{
+		// Rolled on to the spot between them: both hands, the board-off.
+		Press(EKiteTouchButton::GrabFront, PointerIndex);
+		Press(EKiteTouchButton::GrabBack, PointerIndex);
+		return;
+	}
+	auto Over = [this, &At](EKiteTouchButton Button)
+	{
+		return IsButtonShown(Button) && KiteTouch::HitCircle(At, Layout.Centre(Button), Layout.Radius(Button));
+	};
+	// Rolled off the spot on to one grab: that hand stays, the other lets go (the board-off's catch).
+	// Anywhere else the thumb keeps what it holds, as on every other button.
+	if (Over(EKiteTouchButton::GrabFront))
+	{
+		Press(EKiteTouchButton::GrabFront, PointerIndex);
+		if (Back == PointerIndex)
+		{
+			Back = INDEX_NONE;
+		}
+	}
+	else if (Over(EKiteTouchButton::GrabBack))
+	{
+		Press(EKiteTouchButton::GrabBack, PointerIndex);
+		if (Front == PointerIndex)
+		{
+			Front = INDEX_NONE;
+		}
+	}
+}
+
 bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
 {
 	if (!Layout.IsValid())
@@ -326,21 +466,23 @@ bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
 		}
 	}
 
+	if (HitsGrabChord(At))
+	{
+		Press(EKiteTouchButton::GrabFront, PointerIndex);
+		Press(EKiteTouchButton::GrabBack, PointerIndex);
+		return true;
+	}
 	const EKiteTouchButton Button = HitButton(At);
 	if (Button != EKiteTouchButton::Count)
 	{
-		int32& Holder = ButtonPointer[static_cast<int32>(Button)];
-		if (Holder == INDEX_NONE)
-		{
-			Holder = PointerIndex;
-			bPausePending |= Button == EKiteTouchButton::Pause;
-			bRecentrePending |= Button == EKiteTouchButton::Recentre;
-		}
+		Press(Button, PointerIndex);
 		return true;
 	}
 	if (Layout.LeftZone.IsInsideOrOn(At) && !BoardStick.IsActive())
 	{
 		BoardStick.Begin(PointerIndex, At);
+		// Touched down while loading or in the air: the trick stick (IA_Rotate held with it).
+		bBoardStickTrick = bTrickButtons && (Context.bAirborne || IsHeld(EKiteTouchButton::Jump));
 		return true;
 	}
 	if (KiteMode == EKiteTouchKiteMode::Drag && Layout.RightZone.IsInsideOrOn(At) && !KiteStick.IsActive())
@@ -363,7 +505,9 @@ bool FKiteTouchModel::PointerMove(int32 PointerIndex, const FVector2D& At)
 		KiteStick.Move(At);
 		return true;
 	}
-	// A thumb that slides off a button keeps holding it: a load is not popped by a wobble.
+	// A thumb that slides off a button keeps holding it: a load is not popped by a wobble. The grabs
+	// roll: on to the spot between them for both, back on to one to let the other go.
+	RollGrabs(PointerIndex, At);
 	for (const int32 Pointer : ButtonPointer)
 	{
 		if (Pointer == PointerIndex)
@@ -380,6 +524,7 @@ bool FKiteTouchModel::PointerUp(int32 PointerIndex, const FVector2D& At)
 	if (BoardStick.GetPointerIndex() == PointerIndex)
 	{
 		BoardStick.End();
+		bBoardStickTrick = false;
 		bTaken = true;
 	}
 	if (KiteStick.GetPointerIndex() == PointerIndex)
@@ -402,12 +547,15 @@ void FKiteTouchModel::ReleaseAll()
 {
 	BoardStick.End();
 	KiteStick.End();
+	bBoardStickTrick = false;
 	for (int32& Pointer : ButtonPointer)
 	{
 		Pointer = INDEX_NONE;
 	}
 	bPausePending = false;
 	bRecentrePending = false;
+	bHookPending = false;
+	bPassPending = false;
 }
 
 FKiteTouchFrame FKiteTouchModel::ConsumeFrame()
@@ -422,12 +570,18 @@ FKiteTouchFrame FKiteTouchModel::ConsumeFrame()
 		Frame.Sheet = static_cast<float>(-Kite.Y);
 	}
 	Frame.bJump = IsHeld(EKiteTouchButton::Jump);
-	Frame.bRotate = IsHeld(EKiteTouchButton::Rotate);
-	Frame.bGrab = IsHeld(EKiteTouchButton::Grab);
+	Frame.bRotate = IsBoardStickTrick();
+	Frame.bGrabFront = IsHeld(EKiteTouchButton::GrabFront);
+	Frame.bGrabBack = IsHeld(EKiteTouchButton::GrabBack);
+	Frame.bOneFoot = IsHeld(EKiteTouchButton::OneFoot);
 	Frame.bPausePressed = bPausePending;
 	Frame.bRecentrePressed = bRecentrePending;
+	Frame.bHookPressed = bHookPending;
+	Frame.bPassPressed = bPassPending;
 	bPausePending = false;
 	bRecentrePending = false;
+	bHookPending = false;
+	bPassPending = false;
 	return Frame;
 }
 

@@ -42,7 +42,33 @@ namespace TouchTest
 		return KiteTouch::ComputeLayout(PhoneView, PhoneInsets, PhoneUnitsPerMm);
 	}
 
-	const EKiteTouchButton AllButtons[] = { EKiteTouchButton::Jump, EKiteTouchButton::Rotate, EKiteTouchButton::Grab, EKiteTouchButton::Pause, EKiteTouchButton::Recentre };
+	const EKiteTouchButton AllButtons[] = { EKiteTouchButton::Jump, EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook, EKiteTouchButton::Pause, EKiteTouchButton::Recentre };
+	const EKiteTouchButton TrickButtons[] = { EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook };
+
+	/** HOOK is for the water, the grabs and the one-footer for the air: they never show together, so HOOK may take the one-footer's place. */
+	bool NeverShownTogether(EKiteTouchButton A, EKiteTouchButton B)
+	{
+		auto AirOnly = [](EKiteTouchButton Button) { return Button == EKiteTouchButton::GrabFront || Button == EKiteTouchButton::GrabBack || Button == EKiteTouchButton::OneFoot; };
+		return (A == EKiteTouchButton::Hook && AirOnly(B)) || (B == EKiteTouchButton::Hook && AirOnly(A));
+	}
+
+	FKiteTouchRiderContext OnTheWater(bool bHooked = true, bool bPassAvailable = false)
+	{
+		FKiteTouchRiderContext Context;
+		Context.bAirborne = false;
+		Context.bHooked = bHooked;
+		Context.bPassAvailable = bPassAvailable;
+		return Context;
+	}
+
+	FKiteTouchRiderContext InTheAir(bool bHooked = true)
+	{
+		FKiteTouchRiderContext Context;
+		Context.bAirborne = true;
+		Context.bHooked = bHooked;
+		Context.bPassAvailable = !bHooked;
+		return Context;
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -120,12 +146,28 @@ bool FKiteSurfTouchLayoutSafeArea::RunTest(const FString& Parameters)
 			TestTrue(*FString::Printf(TEXT("%s: button %d is at least Apple's 44 pt target (%.1f mm)"), *Name, A, 2.0f * R / U), 2.0f * R / U >= KiteTouchSizes::MinTargetMm - 1e-3f);
 			for (int32 B = A + 1; B < UE_ARRAY_COUNT(AllButtons); ++B)
 			{
+				if (NeverShownTogether(Button, AllButtons[B]))
+				{
+					continue;
+				}
 				const float Apart = static_cast<float>(FVector2D::Distance(C, L.Centre(AllButtons[B])));
 				TestTrue(*FString::Printf(TEXT("%s: buttons %d and %d do not overlap"), *Name, A, B), Apart >= R + L.Radius(AllButtons[B]));
 			}
 		}
 		const FVector2D Jump = L.Centre(EKiteTouchButton::Jump);
 		TestTrue(*FString::Printf(TEXT("%s: JUMP is under the right thumb"), *Name), Jump.X > 0.75 * View.X && Jump.Y > 0.6 * View.Y);
+		for (const EKiteTouchButton Trick : TrickButtons)
+		{
+			// The right thumb rolls to them from JUMP: within 4 cm of its centre, in the right half.
+			const float FromJumpMm = static_cast<float>(FVector2D::Distance(L.Centre(Trick), Jump)) / U;
+			TestTrue(*FString::Printf(TEXT("%s: trick button %d is within the right thumb's reach of JUMP (%.1f mm)"), *Name, static_cast<int32>(Trick), FromJumpMm), FromJumpMm < 40.0f && L.Centre(Trick).X - L.Radius(Trick) > 0.5 * View.X);
+		}
+		// The spot between the grabs that presses both stays off every other button.
+		for (const EKiteTouchButton Other : { EKiteTouchButton::Jump, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook })
+		{
+			TestTrue(*FString::Printf(TEXT("%s: the both-grabs spot is clear of button %d"), *Name, static_cast<int32>(Other)),
+				FVector2D::Distance(L.GrabChordCentre, L.Centre(Other)) >= L.GrabChordRadius + L.Radius(Other) + L.HitSlop);
+		}
 		for (const EKiteTouchButton Top : { EKiteTouchButton::Pause, EKiteTouchButton::Recentre })
 		{
 			const FVector2D C = L.Centre(Top);
@@ -207,16 +249,18 @@ bool FKiteSurfTouchModelControls::RunTest(const FString& Parameters)
 	TestTrue(TEXT("and reports a press"), Model.ConsumeFrame().bRecentrePressed);
 	Model.PointerUp(3, FVector2D::ZeroVector);
 
-	// The trick buttons wait for the follow-up.
-	TestFalse(TEXT("Rotate is hidden by default"), Model.IsButtonShown(EKiteTouchButton::Rotate));
-	TestNotEqual(TEXT("and does not take touches"), Model.HitButton(L.Centre(EKiteTouchButton::Rotate)), EKiteTouchButton::Rotate);
-	Model.bTrickButtons = true;
-	TestTrue(TEXT("Shown, rotate takes a touch"), Model.PointerDown(4, L.Centre(EKiteTouchButton::Rotate)));
-	TestTrue(TEXT("and holds the modifier"), Model.ConsumeFrame().bRotate);
+	// The grabs are air buttons: on the water they are not there to press.
+	TestFalse(TEXT("On the water the back hand grab is hidden"), Model.IsButtonShown(EKiteTouchButton::GrabBack));
+	TestNotEqual(TEXT("and does not take touches"), Model.HitButton(L.Centre(EKiteTouchButton::GrabBack)), EKiteTouchButton::GrabBack);
+	Model.SetRiderContext(InTheAir());
+	TestTrue(TEXT("In the air, the back hand grab takes a touch"), Model.PointerDown(4, L.Centre(EKiteTouchButton::GrabBack)));
+	TestTrue(TEXT("and holds the grab"), Model.ConsumeFrame().bGrabBack);
 	Model.PointerUp(4, FVector2D::ZeroVector);
+	Model.SetRiderContext(OnTheWater());
 
 	// The right half in tilt mode is free; in drag mode it is the kite stick.
 	const FVector2D RightFree(L.ViewSize.X * 0.6, L.ViewSize.Y * 0.6);
+	TestEqual(TEXT("The free spot on the right is on no button"), Model.HitButton(RightFree), EKiteTouchButton::Count);
 	TestFalse(TEXT("Tilt mode: an empty spot on the right is not taken"), Model.PointerDown(5, RightFree));
 	Model.SetKiteMode(EKiteTouchKiteMode::Drag);
 	TestFalse(TEXT("Drag mode hides recentre"), Model.IsButtonShown(EKiteTouchButton::Recentre));
@@ -656,6 +700,374 @@ bool FKiteSurfTouchSteerOneShaping::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("A tiny steer is kept"), AKiteRiderPawn::ShapeStickSteer(KiteTouch::UnshapeStickSteer(0.01f, DeadZone, FullBarAt), DeadZone, FullBarAt), 0.01f, 1e-4f);
 	TestEqual(TEXT("No steer injects nothing"), KiteTouch::UnshapeStickSteer(0.0f, DeadZone, FullBarAt), 0.0f);
 	TestNearlyEqual(TEXT("Past full is full"), AKiteRiderPawn::ShapeStickSteer(KiteTouch::UnshapeStickSteer(1.5f, DeadZone, FullBarAt), DeadZone, FullBarAt), 1.0f, 1e-4f);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tricks on touch: contextual buttons round JUMP and the board stick as the rotation stick
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchTrickButtonsContext, "KiteSurf.Touch.TrickButtonsShowOnlyWhenUsable", TouchTest::Flags)
+
+bool FKiteSurfTouchTrickButtonsContext::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	TestTrue(TEXT("The trick buttons are on by default"), Model.bTrickButtons);
+	auto Shown = [&Model](EKiteTouchButton Button) { return Model.IsButtonShown(Button); };
+
+	struct FCase { const TCHAR* Name; FKiteTouchRiderContext Context; bool bGrabs; bool bPass; bool bHook; };
+	FKiteTouchRiderContext Lost = OnTheWater(false);
+	Lost.bBarLost = true;
+	const FCase Cases[] = {
+		{ TEXT("riding hooked in"), OnTheWater(), false, false, true },
+		{ TEXT("riding unhooked, heelside"), OnTheWater(false, false), false, false, true },
+		{ TEXT("riding unhooked, blind (the surface pass)"), OnTheWater(false, true), false, true, true },
+		{ TEXT("in the air hooked in"), InTheAir(), true, false, false },
+		{ TEXT("in the air unhooked"), InTheAir(false), true, true, false },
+		{ TEXT("the bar lost"), Lost, false, false, false },
+	};
+	for (const FCase& Case : Cases)
+	{
+		Model.SetRiderContext(Case.Context);
+		TestEqual(*FString::Printf(TEXT("%s: GRAB F"), Case.Name), Shown(EKiteTouchButton::GrabFront), Case.bGrabs);
+		TestEqual(*FString::Printf(TEXT("%s: GRAB B"), Case.Name), Shown(EKiteTouchButton::GrabBack), Case.bGrabs);
+		TestEqual(*FString::Printf(TEXT("%s: 1 FOOT"), Case.Name), Shown(EKiteTouchButton::OneFoot), Case.bGrabs);
+		TestEqual(*FString::Printf(TEXT("%s: PASS"), Case.Name), Shown(EKiteTouchButton::Pass), Case.bPass);
+		TestEqual(*FString::Printf(TEXT("%s: HOOK"), Case.Name), Shown(EKiteTouchButton::Hook), Case.bHook);
+		TestTrue(*FString::Printf(TEXT("%s: JUMP, pause and LEVEL always"), Case.Name), Shown(EKiteTouchButton::Jump) && Shown(EKiteTouchButton::Pause) && Shown(EKiteTouchButton::Recentre));
+		for (const EKiteTouchButton Trick : TrickButtons)
+		{
+			// A hidden button is not there: a touch on where it would be does not press it.
+			if (!Shown(Trick))
+			{
+				TestNotEqual(*FString::Printf(TEXT("%s: hidden button %d takes no touch"), Case.Name, static_cast<int32>(Trick)), Model.HitButton(L.Centre(Trick)), Trick);
+			}
+			else
+			{
+				TestEqual(*FString::Printf(TEXT("%s: shown button %d takes a touch on its centre"), Case.Name, static_cast<int32>(Trick)), Model.HitButton(L.Centre(Trick)), Trick);
+			}
+		}
+	}
+
+	// Off, nothing extra shows, even in the air.
+	Model.bTrickButtons = false;
+	Model.SetRiderContext(InTheAir(false));
+	for (const EKiteTouchButton Trick : TrickButtons)
+	{
+		TestFalse(*FString::Printf(TEXT("kitesurf.Touch.TrickButtons 0: button %d hidden"), static_cast<int32>(Trick)), Shown(Trick));
+	}
+	Model.bTrickButtons = true;
+
+	// A grab held into the landing lets go: it must not still be held at the next take-off.
+	Model.SetRiderContext(InTheAir());
+	Model.PointerDown(3, L.Centre(EKiteTouchButton::GrabFront));
+	Model.PointerDown(4, L.Centre(EKiteTouchButton::OneFoot));
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("In the air: the front grab and the one-footer held"), Frame.bGrabFront && Frame.bOneFoot && !Frame.bGrabBack);
+	Model.SetRiderContext(OnTheWater());
+	Frame = Model.ConsumeFrame();
+	TestFalse(TEXT("Landed: the grab is let go"), Frame.bGrabFront || Frame.bOneFoot);
+	Model.SetRiderContext(InTheAir());
+	TestFalse(TEXT("and stays let go at the next take-off with the thumb still down"), Model.ConsumeFrame().bGrabFront);
+	Model.ReleaseAll();
+
+	// HOOK is held to act, so a stray touch on the water does not unhook: one press per hold, once
+	// held HookHoldSeconds. PASS is a tap. Each is reported once, as the pad's Y and X are presses.
+	Model.SetRiderContext(OnTheWater());
+	TestTrue(TEXT("HOOK takes a touch on the water"), Model.PointerDown(5, L.Centre(EKiteTouchButton::Hook)));
+	TestFalse(TEXT("A touch on HOOK does nothing yet"), Model.ConsumeFrame().bHookPressed);
+	Model.AdvanceTime(0.5f * FKiteTouchModel::HookHoldSeconds);
+	TestFalse(TEXT("nor half the hold"), Model.ConsumeFrame().bHookPressed);
+	TestTrue(TEXT("Half held, the drawn hold is half full"), FMath::IsNearlyEqual(Model.GetHookHoldFraction(), 0.5f, 1e-3f));
+	Model.AdvanceTime(0.6f * FKiteTouchModel::HookHoldSeconds);
+	TestTrue(TEXT("Held long enough, HOOK reports a press"), Model.ConsumeFrame().bHookPressed);
+	TestFalse(TEXT("once"), Model.ConsumeFrame().bHookPressed);
+	Model.AdvanceTime(3.0f * FKiteTouchModel::HookHoldSeconds);
+	TestFalse(TEXT("and only once per hold"), Model.ConsumeFrame().bHookPressed);
+	Model.PointerUp(5, FVector2D::ZeroVector);
+	Model.PointerDown(5, L.Centre(EKiteTouchButton::Hook));
+	Model.AdvanceTime(0.5f * FKiteTouchModel::HookHoldSeconds);
+	Model.PointerUp(5, FVector2D::ZeroVector);
+	Model.AdvanceTime(FKiteTouchModel::HookHoldSeconds);
+	TestFalse(TEXT("A short tap on HOOK never unhooks"), Model.ConsumeFrame().bHookPressed);
+	Model.SetRiderContext(InTheAir(false));
+	TestTrue(TEXT("PASS takes a touch in unhooked air"), Model.PointerDown(6, L.Centre(EKiteTouchButton::Pass)));
+	TestTrue(TEXT("PASS reports a press"), Model.ConsumeFrame().bPassPressed);
+	TestFalse(TEXT("once"), Model.ConsumeFrame().bPassPressed);
+	Model.PointerUp(6, FVector2D::ZeroVector);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchGrabChord, "KiteSurf.Touch.GrabChordIsBoardOff", TouchTest::Flags)
+
+bool FKiteSurfTouchGrabChord::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	const FVector2D Front = L.Centre(EKiteTouchButton::GrabFront);
+	const FVector2D Back = L.Centre(EKiteTouchButton::GrabBack);
+	auto Grabs = [&Model]()
+	{
+		const FKiteTouchFrame Frame = Model.ConsumeFrame();
+		return FIntPoint(Frame.bGrabFront ? 1 : 0, Frame.bGrabBack ? 1 : 0);
+	};
+
+	Model.SetRiderContext(OnTheWater());
+	TestFalse(TEXT("On the water there is no both-grabs spot"), Model.HitsGrabChord(L.GrabChordCentre));
+	Model.SetRiderContext(InTheAir());
+	TestTrue(TEXT("In the air the spot between the grabs presses both"), Model.HitsGrabChord(L.GrabChordCentre));
+	TestFalse(TEXT("A grab's own centre presses only that grab"), Model.HitsGrabChord(Front) || Model.HitsGrabChord(Back));
+	TestTrue(FString::Printf(TEXT("The spot is a thumb's width or near it (%.1f mm across)"), 2.0f * L.GrabChordRadius / L.UnitsPerMm), 2.0f * L.GrabChordRadius / L.UnitsPerMm >= 5.0f);
+
+	// One thumb on the spot: both hands, the board-off (LB + RB on the pad). Lifting catches.
+	TestTrue(TEXT("A thumb on the spot is taken"), Model.PointerDown(1, L.GrabChordCentre));
+	TestEqual(TEXT("and holds both grabs"), Grabs(), FIntPoint(1, 1));
+	Model.PointerUp(1, L.GrabChordCentre);
+	TestEqual(TEXT("Lifted: both let go (the catch)"), Grabs(), FIntPoint(0, 0));
+
+	// A grab, then roll on to the spot for the board-off, then back on to the other grab: the catch,
+	// holding that hand's grab.
+	Model.PointerDown(1, Front);
+	TestEqual(TEXT("GRAB F: the front hand"), Grabs(), FIntPoint(1, 0));
+	Model.PointerMove(1, 0.5 * (Front + L.GrabChordCentre));
+	Model.PointerMove(1, L.GrabChordCentre);
+	TestEqual(TEXT("Rolled on to the spot: both, the board-off"), Grabs(), FIntPoint(1, 1));
+	Model.PointerMove(1, Back);
+	TestEqual(TEXT("Rolled on to GRAB B: the front hand lets go (the catch), the back hand grabs"), Grabs(), FIntPoint(0, 1));
+	Model.PointerMove(1, Back + FVector2D(0.0, 4.0 * L.Radius(EKiteTouchButton::GrabBack)));
+	TestEqual(TEXT("Slid off the buttons: the grab is kept, as JUMP keeps its load"), Grabs(), FIntPoint(0, 1));
+	Model.PointerUp(1, FVector2D::ZeroVector);
+	TestEqual(TEXT("Lifted: nothing"), Grabs(), FIntPoint(0, 0));
+
+	// Two fingers work as well.
+	Model.PointerDown(1, Front);
+	Model.PointerDown(2, Back);
+	TestEqual(TEXT("A finger on each grab: both"), Grabs(), FIntPoint(1, 1));
+	Model.PointerUp(2, FVector2D::ZeroVector);
+	TestEqual(TEXT("One lifted: the other hand keeps its grab"), Grabs(), FIntPoint(1, 0));
+	Model.ReleaseAll();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchTrickStick, "KiteSurf.Touch.BoardStickRotatesOnlyWhenTouchedForATrick", TouchTest::Flags)
+
+bool FKiteSurfTouchTrickStick::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	// The pad's rotation modifier (LT / LeftShift) has no button on touch: the board stick touched
+	// down while JUMP is held (the pre-wind) or in the air (the rotation) holds IA_Rotate.
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	const FVector2D Stick = L.BoardStickHome;
+	const FVector2D Push = Stick + FVector2D(L.StickRadius, 0.0);
+
+	// A carve held through the pop: a plain jump stays straight.
+	Model.SetRiderContext(OnTheWater());
+	Model.PointerDown(0, Stick);
+	Model.PointerMove(0, Push);
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Riding: the stick carves, no rotation modifier"), Frame.BoardStick.X > 0.5f && !Frame.bRotate);
+	Model.SetRiderContext(InTheAir());
+	TestFalse(TEXT("The same touch held into the air: still no rotation"), Model.ConsumeFrame().bRotate);
+	Model.PointerUp(0, Push);
+
+	// Touched again in the air: the rotation stick.
+	Model.PointerDown(0, Stick);
+	Model.PointerMove(0, Push);
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Touched down in the air: the rotation modifier is held with the stick"), Frame.bRotate && Frame.BoardStick.X > 0.5f && Model.IsBoardStickTrick());
+	Model.SetRiderContext(OnTheWater());
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Landed with the thumb down: the stick is the board again"), !Frame.bRotate && Frame.BoardStick.X > 0.5f);
+	Model.PointerUp(0, Push);
+
+	// The pre-wind: JUMP held, then the stick touched down.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Model.PointerDown(0, Stick);
+	Model.PointerMove(0, Push);
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Touched down while loading: the pre-wind (modifier and stick with the load)"), Frame.bJump && Frame.bRotate);
+	Model.PointerUp(1, FVector2D::ZeroVector);
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("JUMP let go (the pop), before the board leaves the water: the trick stick holds"), !Frame.bJump && Frame.bRotate);
+	Model.SetRiderContext(InTheAir());
+	TestTrue(TEXT("and carries into the air as the rotation"), Model.ConsumeFrame().bRotate);
+	Model.SetRiderContext(OnTheWater());
+	TestFalse(TEXT("until the landing"), Model.ConsumeFrame().bRotate);
+	Model.PointerUp(0, Push);
+
+	// The stick touched down first, JUMP after: the tail weight a plain load is taught with.
+	Model.PointerDown(0, Stick);
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	TestFalse(TEXT("Stick first, then JUMP: a plain load with the board's carve and weight"), Model.ConsumeFrame().bRotate);
+	Model.ReleaseAll();
+	TestFalse(TEXT("Released: no rotation"), Model.ConsumeFrame().bRotate);
+
+	// Off, the stick is only ever the board.
+	Model.bTrickButtons = false;
+	Model.SetRiderContext(InTheAir());
+	Model.PointerDown(0, Stick);
+	TestFalse(TEXT("kitesurf.Touch.TrickButtons 0: no rotation from the stick"), Model.ConsumeFrame().bRotate);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchTrickInjection, "KiteSurf.Touch.TrickButtonsTriggerTheirInputActions", TouchTest::Flags)
+
+bool FKiteSurfTouchTrickInjection::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	UClass* RiderClass = StaticLoadClass(AKiteRiderPawn::StaticClass(), nullptr, TEXT("/Game/Blueprints/BP_KiteRider.BP_KiteRider_C"));
+	if (!TestNotNull(TEXT("BP_KiteRider loads (it carries the input actions)"), RiderClass))
+	{
+		return false;
+	}
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	AKiteRiderPawn* Pawn = World ? World->SpawnActor<AKiteRiderPawn>(RiderClass) : nullptr;
+	APlayerController* PC = World ? World->SpawnActor<APlayerController>() : nullptr;
+	if (!TestTrue(TEXT("Pawn and controller spawned"), Pawn && PC))
+	{
+		if (World)
+		{
+			World->DestroyWorld(false);
+		}
+		return false;
+	}
+	Pawn->bStepSimulation = false;
+	AKiteSurfGameMode::InitializeRide(Pawn, 600.0f);
+	PC->SetPlayerState(World->SpawnActor<APlayerState>());
+	PC->InitInputSystem();
+	PC->Possess(Pawn);
+	if (!Pawn->InputComponent)
+	{
+		UEnhancedInputComponent* NewInput = NewObject<UEnhancedInputComponent>(Pawn, TEXT("TouchTrickTestInput"));
+		NewInput->RegisterComponent();
+		Pawn->InputComponent = NewInput;
+		Pawn->SetupPlayerInputComponent(NewInput);
+	}
+	UEnhancedPlayerInput* PlayerInput = Cast<UEnhancedPlayerInput>(PC->PlayerInput);
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(Pawn->InputComponent.Get());
+	if (!TestNotNull(TEXT("Enhanced player input"), PlayerInput) || !TestNotNull(TEXT("The rider's Enhanced Input component"), Input))
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+	constexpr float Dt = 1.0f / 60.0f;
+	auto Step = [&](const FKiteTouchFrame& Touch)
+	{
+		KiteTouch::InjectFrame(*PlayerInput, *Pawn, Touch);
+		PC->PlayerTick(Dt);
+	};
+
+	// The rider's context as the controls read it: riding, hooked in.
+	const FKiteTouchRiderContext Riding = KiteTouch::RiderContextFor(*Pawn);
+	TestTrue(TEXT("The new rider is on the water, hooked in, with no pass to make"), !Riding.bAirborne && Riding.bHooked && !Riding.bPassAvailable && !Riding.bBarLost);
+
+	// Count each trick action's Started and Completed next to the rider's own bindings.
+	struct FCounted { const TCHAR* Name; UInputAction* Action; int32 Started = 0; int32 Completed = 0; };
+	FCounted Counted[] = {
+		{ TEXT("IA_Rotate"), Pawn->GetRotateAction() },
+		{ TEXT("IA_GrabFront"), Pawn->GetGrabFrontAction() },
+		{ TEXT("IA_GrabBack"), Pawn->GetGrabBackAction() },
+		{ TEXT("IA_OneFoot"), Pawn->GetOneFootAction() },
+		{ TEXT("IA_Hook"), Pawn->GetHookAction() },
+		{ TEXT("IA_Pass"), Pawn->GetPassAction() },
+	};
+	for (FCounted& Entry : Counted)
+	{
+		if (!TestNotNull(*FString::Printf(TEXT("BP_KiteRider has %s"), Entry.Name), Entry.Action))
+		{
+			World->DestroyWorld(false);
+			return false;
+		}
+		Input->BindActionValueLambda(Entry.Action, ETriggerEvent::Started, [&Entry](const FInputActionValue&) { ++Entry.Started; });
+		Input->BindActionValueLambda(Entry.Action, ETriggerEvent::Completed, [&Entry](const FInputActionValue&) { ++Entry.Completed; });
+	}
+	auto Reset = [&Counted]()
+	{
+		for (FCounted& Entry : Counted)
+		{
+			Entry.Started = 0;
+			Entry.Completed = 0;
+		}
+	};
+	auto Expect = [&](const TCHAR* What, const int32 (&Started)[6], const int32 (&Completed)[6])
+	{
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Counted); ++Index)
+		{
+			TestEqual(*FString::Printf(TEXT("%s: %s started"), What, Counted[Index].Name), Counted[Index].Started, Started[Index]);
+			TestEqual(*FString::Printf(TEXT("%s: %s completed"), What, Counted[Index].Name), Counted[Index].Completed, Completed[Index]);
+		}
+	};
+
+	// Each held button: Started when pressed, held while injected, Completed when let go.
+	FKiteTouchFrame Rotate;
+	Rotate.bRotate = true;
+	Step(Rotate);
+	TestTrue(TEXT("The trick stick holds the rider's rotation modifier"), Pawn->IsRotateHeld());
+	Step(Rotate);
+	Step(FKiteTouchFrame());
+	TestFalse(TEXT("and lets it go with the thumb"), Pawn->IsRotateHeld());
+	Expect(TEXT("Trick stick"), { 1, 0, 0, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0 });
+	Reset();
+
+	FKiteTouchFrame Held;
+	Held.bGrabFront = true;
+	Step(Held);
+	Step(Held);
+	Step(FKiteTouchFrame());
+	Expect(TEXT("GRAB F"), { 0, 1, 0, 0, 0, 0 }, { 0, 1, 0, 0, 0, 0 });
+	Reset();
+	Held = FKiteTouchFrame();
+	Held.bOneFoot = true;
+	Step(Held);
+	Step(FKiteTouchFrame());
+	Expect(TEXT("1 FOOT"), { 0, 0, 0, 1, 0, 0 }, { 0, 0, 0, 1, 0, 0 });
+	Reset();
+
+	// HOOK and PASS: one press each per tap.
+	FKiteTouchFrame Tap;
+	Tap.bHookPressed = true;
+	Step(Tap);
+	Step(FKiteTouchFrame());
+	Step(FKiteTouchFrame());
+	Tap = FKiteTouchFrame();
+	Tap.bPassPressed = true;
+	Step(Tap);
+	Step(FKiteTouchFrame());
+	Expect(TEXT("HOOK and PASS taps"), { 0, 0, 0, 0, 1, 1 }, { 0, 0, 0, 0, 1, 1 });
+	Reset();
+
+	// End to end from the model, with the phone's layout: in the air, one thumb on the spot between
+	// the grabs starts both grab actions (the board-off chord, LB + RB); lifting it completes both.
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	Model.SetRiderContext(InTheAir());
+	Model.PointerDown(1, Model.GetLayout().GrabChordCentre);
+	Step(Model.ConsumeFrame());
+	Step(Model.ConsumeFrame());
+	Model.PointerUp(1, FVector2D::ZeroVector);
+	Step(Model.ConsumeFrame());
+	Expect(TEXT("Both-grabs spot"), { 0, 1, 1, 0, 0, 0 }, { 0, 1, 1, 0, 0, 0 });
+	Reset();
+
+	// And on the water, HOOK in the rider's own context: one hook press.
+	Model.SetRiderContext(KiteTouch::RiderContextFor(*Pawn));
+	TestTrue(TEXT("Riding: HOOK shows"), Model.IsButtonShown(EKiteTouchButton::Hook));
+	Model.PointerDown(2, Model.GetLayout().Centre(EKiteTouchButton::Hook));
+	Step(Model.ConsumeFrame());
+	Model.AdvanceTime(FKiteTouchModel::HookHoldSeconds);
+	Step(Model.ConsumeFrame());
+	Step(Model.ConsumeFrame());
+	Model.PointerUp(2, FVector2D::ZeroVector);
+	Step(Model.ConsumeFrame());
+	Expect(TEXT("HOOK from the model"), { 0, 0, 0, 0, 1, 0 }, { 0, 0, 0, 0, 1, 0 });
+
+	World->DestroyWorld(false);
 	return true;
 }
 

@@ -573,13 +573,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelAirLoopCompletes, "KiteSurf.Feel.A
 bool FKiteSurfFeelAirLoopCompletes::RunTest(const FString& Parameters)
 {
 	using namespace KiteFeel;
-	// Measured, 20 kn: one loop, 1.61 body weights, 5.2 m lost in it, landed at 6.0 g and ridden away
-	// from at 9.4 kn (before: no loop completed at any commit, 0.6 body weights, 9.9 g). 30 kn: one
-	// loop, 2.78 body weights, landed at 3.6 g, 10.9 kn (before: none, 1.2 body weights, a crash at
-	// 13.3 g). Floors 20% the safe side. Target: 3 body weights or more, which the default ride does
-	// not reach yet (docs/physics/feel.md, workstream C).
+	// Measured with the catch (workstream E part 2: the loop never feels more drift than 0.35 of the
+	// wind and keeps its wind for a while after), 20 kn: one loop, 2.52 body weights, landed at 3.1 g
+	// and ridden away from at 8.0 kn (workstream C: 1.61 body weights, 6.0 g, 9.4 kn; before it no loop
+	// completed at any commit, 0.6 body weights, 9.9 g). 30 kn: one loop, 5.63 body weights, landed at
+	// 4.7 g, 19.1 kn (workstream C: 2.78, 3.6 g, 10.9 kn; before: none, 1.2, a crash at 13.3 g). The
+	// pull's floors are 20% the safe side; the landings' are looser, the measure moves by a g with
+	// the timing. Target: 3 body weights or more (docs/physics/feel.md).
 	struct FRig { float WindKnots; float MinPullBW; float MaxLandingG; float MinRideAwayKnots; };
-	const FRig Rigs[] = { { DefaultWindKnots, 1.3f, 7.2f, 7.5f }, { 30.0f, 2.0f, 6.0f, 8.5f } };
+	const FRig Rigs[] = { { DefaultWindKnots, 2.0f, 5.0f, 6.5f }, { 30.0f, 4.5f, 6.0f, 8.5f } };
 	for (const FRig& Rig : Rigs)
 	{
 		FFeelRide Ride(Rig.WindKnots, DefaultKiteAreaM2);

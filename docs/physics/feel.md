@@ -437,10 +437,75 @@ What it found and did not fix (part 2, or the physics):
 - **The landing approach in storm winds** (60 kn and over) puts the kite low in front of a
   50 kn touchdown: a crash with the bar centred, and at 60 kn the kite in the water.
 - **A loop begun in the climb of a big jump** goes slack and stalls half way round. Megaloops are
-  thrown on the way up; this one is the kite's (lines slack while the rider out-climbs it).
+  thrown on the way up; this one is the kite's (lines slack while the rider out-climbs it). Fixed in
+  part 2, below.
 - **An overpowered unhooked pop** (30 kn on the 9 m^2) still loses the bar: 85 deg of swing, a
   crash. In 14 kn on a 12 m^2 the swing is 24 deg and there is no raley.
 - B2 still asks for five in a row, and the lessons still ride with the relaxed stance off (A4).
+
+## Progress: a loop thrown on the way up (workstream E, part 2)
+
+A player loops when they like, and a megaloop is thrown in the climb. What went wrong there was
+not the loop but what it does to the rider: the yank swings the board's speed across the wind
+round into drift downwind (12 m/s across at the take-off in 30 kn becomes 17.5 m/s downwind, in a
+15.4 m/s wind; 14.3 m/s in the 10.3 m/s of 20 kn). The kite is then in less than no wind. In 30 kn
+its lines went slack half way round, a slack kite stops turning, and it hung level with the rider
+until the water; in 20 kn the loop came round and then nothing held the rider up from 7 m.
+
+What changed in the kite (`UKiteComponent`), all of it arcade assist and none of it physics, on
+top of `AirLoopDriftWindShare`:
+
+- **The loop never feels the rider drifting faster than 0.35 of the wind**
+  (`AirLoopMaxFeltDriftShare`). Below that drift it is the half share as before.
+- **It keeps that wind, fading out, after the loop: the catch** (`AirLoopCatchWindM` 21, the
+  distance the wind blows meanwhile: 2.0 s in 20 kn, 1.4 s in 30 kn). The kite has air to climb
+  back over the rider and hold them.
+- **A loop in the air is flown on through slack lines**: the nose keeps turning and the canopy
+  keeps its shape, so it takes the slack back up.
+
+`KiteSurf.Physics.AirLoopFromClimbCompletes` flies the 9 m^2 in 20 and 30 kn, popped early and at
+the peak, the bar hard over 0.3 and 0.6 s after the take-off whatever the climb (4.8 to 9.1 m/s up
+at that moment), with the send and against it, and let go when the nose is round: 16 loops, 12 of
+them different (in 30 kn the edge is torn free before either pop). All under `-nullrhi`; before is
+main at `a3d9af8`.
+
+| Measure | Before | With the catch | Floor in the test | Target |
+| --- | --- | --- | --- | --- |
+| Loops from the climb, 20 kn: come round / crash landings, of 8 | 8 / 7, at 10.7 to 17.1 g (the eighth landed at 8.8 g) | 8 / 0, landed at 2.9 to 9.4 g | 8 / 0 | all landed |
+| Their hardest pull, BW | 0.97 to 1.74 | 1.64 to 2.75 | 1.3 | 3 |
+| Ridden away from, of 8 | 1 | 8, at 8.5 to 14.1 kn | 8 planing | all |
+| Loops from the climb, 30 kn on the 9 m^2: come round / crash landings / kite in the water, of 8 | 0 / 8 / 4, lines slack 1.8 to 2.6 s, 10.5 to 30.5 g | 8 / 0 / 0, landed at 5.1 to 6.4 g | 8 / 0 / 0 | all landed |
+| Their hardest pull, BW | 2.37 to 3.54 | 2.86 to 7.2 (the kite's limit, against the send) | 2.3 | 3 |
+| Ridden away from, of 8 | 4 (after the crash) | 8, at 16.1 to 22.1 kn | 8 planing | all |
+| Loop jump from the apex, 20 kn (`Feel.AirLoopCompletes`): pull, BW / landing, g / rides away, kn | 1.61 / 6.0 / 9.4 | 2.52 / 3.1 / 8.0 | 2.0 / 5.0 / 6.5 (1.3 / 7.2 / 7.5 before) | 3 / 6 or less / yes |
+| The same in 30 kn on the 9 m^2 | 2.78 / 3.6 / 10.9 | 5.63 / 4.7 / 19.1 | 4.5 / 6.0 / 8.5 (2.0 / 6.0 / 8.5) | 3 / 6 or less / yes |
+| The same looped against the send, 20 kn / 30 kn | 1.55 BW, 9.1 g / no loop, the kite in the water, a crash at 28.3 g | 1.93 BW, 3.0 g / 6.96 BW, 5.8 g | none | |
+| 25 kn, 7 m^2: from the apex with and against the send, from the climb with and against, landing g | 6.5 / 8.4 / a crash at 15.2 / a crash at 18.0 | 6.2 / 5.0 / 6.4 / a crash at 12.0 | none | |
+| 35 kn, 5 m^2: the same four | 5.9 / a crash at 22.0 / a crash at 12.6 / no loop, the kite in the water | 9.1 / 8.9 / 7.8 / a crash at 17.6 | none | |
+| 18 kn, 10 m^2: loops completed in the same four | 0 / 0 / 0 / 1 | 0 / 1 / 0 / 1 | none | 1 |
+
+What it does not reach, and why:
+
+- **The catch is tuned between two failures, and is an estimate.** Shorter than 1.75 s in 20 kn,
+  the loop thrown 0.3 s into the early-popped 8 m jump lands as a crash (11.0 g at 1.5 s); it is
+  still the hardest landing of the set at 9.4 g. Longer than 1.5 s in 30 kn the loop jump from the
+  apex lands at 6.1 g and over (6.9 g at 2 s; kept to the landing, an 8 s flight of 175 m landed at
+  8 g), which is why it is a distance of wind and not a time. With the kite also given this wind
+  through the landing approach, 20 kn lands at 1.2 to 7.8 g and 30 kn crashes at 10 to 13 g.
+- **30 kn against the send pulls 7.2 body weights**, the kite's limit, and lands. It is the
+  overpowered rig; nothing bounds the loop's pull there but `MaxLineTensionN`.
+- **25 and 35 kn on the size for the wind**: a loop from the climb against the send still crashes
+  (12.0 and 17.6 g), and the 35 kn loop jump from the apex lands harder than it did (9.1 g, 5.9
+  before), not a crash.
+- **18 kn does not complete a loop with the send** from the apex or the climb (the jump is 2.4 s).
+- **Two loop tests re-pinned.** `KiteSurf.Physics.AirborneLoopYanks` holds the 30 kn loop from the
+  apex at 2.1 body weights (1.6). In `KiteSurf.Kite.AirReverseMakesSLoop` the S-loop in a jump whose
+  second half turns towards the side of travel lets the bar go at 150 deg of it and not 190: the
+  kite now has air after the bar is centred and the hold carries that half on round (to 348 deg;
+  from 190 it came to 360, a whole loop, named "Kiteloop"). A player drawing that S has to let go
+  earlier than before.
+- `MeasureJump` gained `LoopBelowClimbCmS`, `LoopWay` and a per-frame callback for this; its
+  defaults fly what they flew.
 
 ## Tightening the floors
 
@@ -458,5 +523,5 @@ Known roughness in the harness:
 - In 25 and 35 kn the send lifts the rider before any pop timing is reached, so the four jump
   rows are the same jump there.
 - The loop jump's script starts the loop as the climb runs out, with the kite behind 12 where the
-  send left it, and loops it on the way it was sent. A loop begun earlier, or brought forward first,
-  is not measured.
+  send left it, and loops it on the way it was sent. A loop begun earlier or the other way is
+  measured by `KiteSurf.Physics.AirLoopFromClimbCompletes`; one brought forward first is not.

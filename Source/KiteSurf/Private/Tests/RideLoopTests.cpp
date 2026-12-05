@@ -2259,8 +2259,9 @@ bool FKiteSurfPhysicsAirborneLoopYanks::RunTest(const FString& Parameters)
 	const float ResearchPeakBodyWeightsMin = 3.0f; // research
 	const float ResearchPeakBodyWeightsMax = 5.0f;
 	// What the model gives today (see the known gap above): 0.9 while a loop in the air flew in what
-	// wind the rider's drift left it, 1.6 with half that drift given back (AirLoopDriftWindShare).
-	const float ModelPeakBodyWeights = 1.6f;
+	// wind the rider's drift left it, 1.6 with half that drift given back (AirLoopDriftWindShare), 2.1
+	// with the drift it feels held to 0.35 of the wind (AirLoopMaxFeltDriftShare).
+	const float ModelPeakBodyWeights = 2.1f;
 	const float ModelTolerance = 0.2f;
 	const float BackOverheadJumpCm = 1500.0f;
 	const FJumpResult Loop = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, 0.0f, LoopSteer);

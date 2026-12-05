@@ -1,5 +1,6 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "LegacyPop.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "Camera/CameraComponent.h"
@@ -790,6 +791,8 @@ bool FKiteSurfTrickRaleyStaysPhysical::RunTest(const FString& Parameters)
 	// Unhooked, arms out, no stick and no modifier: still the raley.
 	{
 		FGateRide Ride(20.0f, 9.0f);
+		// The raley's swing was measured on the take-off before the feel epic (LegacyPop.h, as TrickRaleyTests).
+		KiteTestPop::UsePreEpicTakeoff(Ride.Board);
 		if (!TestTrue(TEXT("Ride fixture created"), Ride.IsValid()))
 		{
 			return false;

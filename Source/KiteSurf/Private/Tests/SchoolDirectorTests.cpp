@@ -1,5 +1,6 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "LegacyPop.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
@@ -43,6 +44,8 @@ namespace SchoolDirectorTest
 			if (Pawn)
 			{
 				Pawn->bInterpolateRendering = false;
+				// The lesson scripts were written for the take-off before the feel epic (LegacyPop.h); the lessons are re-tuned to the new pop by its workstream E.
+				KiteTestPop::UsePreEpicTakeoff(Pawn->GetBoardMovement());
 				if (UWindComponent* Wind = Pawn->GetWind())
 				{
 					Wind->BaseWind = FVector(KiteUnits::KnotsToCmS(20.0f), 0.0f, 0.0f);

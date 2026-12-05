@@ -1,5 +1,6 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "LegacyPop.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -475,12 +476,15 @@ bool FKiteSurfTrickTakeoffEventsCountAndPop::RunTest(const FString& Parameters)
 	}
 
 	// 2. The kite sent hard up with no edge and no pop lifts the rider off (RideLoopTests' send only).
+	// On the take-off before the feel epic (LegacyPop.h): with the edge's hold of the defaults this
+	// send no longer lifts a standing rider, and the lift-off's events are what is tested here.
 	{
 		FFeedRideFixture Ride(30.0f);
 		if (!Ride.IsValid())
 		{
 			return false;
 		}
+		KiteTestPop::UsePreEpicTakeoff(Ride.Board);
 		Ride.Simulate(8.0f);
 		const int32 Takeoffs = Ride.Board->GetTakeoffCount();
 		const int32 Apexes = Ride.Board->GetApexCount();

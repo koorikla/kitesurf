@@ -199,7 +199,8 @@ public:
 
 	/**
 	 * Pops the rider off the water. Always possible while they are up on the board on the water;
-	 * refused (NotPlaning) in the air, during a crash, or while floating.
+	 * refused (NotPlaning) in the air, during a crash, or while floating. For LatePopSeconds after
+	 * the kite has lifted the rider off it is accepted in the air too (CanLatePop).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Board|Jump")
 	EJumpRejectReason Jump();
@@ -613,11 +614,35 @@ public:
 	/**
 	 * How much more upward pull than their weight a loaded rider hangs on to, in body weights at full
 	 * load: the board leaves the water when the lines pull up harder than m g (1 + LoadHoldBonus *
-	 * load). Unloaded, any pull above the rider's weight lifts them. Research: take-off at 2.5 to 4
-	 * body weights of tension (docs/physics/research.md 3.3), so 1.5 to 3.
+	 * load), or LiftoffWeightFactor body weights if that is more. Research: take-off at 2.5 to 4 body weights of tension
+	 * (docs/physics/research.md 3.3), so 1.5 to 3.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
 	float LoadHoldBonus;
+
+	/**
+	 * A rider standing on the board is not picked off the water by the first pull that outweighs
+	 * them: the board leaves the water when the lines pull up harder than this many body weights (or
+	 * the load's 1 + LoadHoldBonus * load, if that is more). Below that the legs and the edge hold the board down. At 1 any pull
+	 * over the rider's weight lifts them, and working the kite or a gust hops them off the water
+	 * (docs/physics/feel.md: take-offs without a pop).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "1.0"))
+	float LiftoffWeightFactor;
+
+	/**
+	 * The edge holds the board down against a pull along the water: every body weight of horizontal
+	 * line pull adds this many body weights to LiftoffWeightFactor, up to EdgeHoldMaxBonus. A kite
+	 * pulling hard from low in the window (a gust, a kite worked through the power zone, a loop on
+	 * the water) drags the rider and does not pluck them; a kite sent overhead pulls up with little
+	 * along the water, and lifts them at about LiftoffWeightFactor.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float EdgeHoldPerBodyWeight;
+
+	/** The most EdgeHoldPerBodyWeight adds to the lift-off threshold (body weights). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float EdgeHoldMaxBonus;
 
 	/** Board spin rate in the air at full carve input (deg/s), and the auto-align's turn rate. Only without the rider attitude (SetAirAttitude). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump")
@@ -778,6 +803,54 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
 	float EdgeReleaseSeconds;
 
+	/**
+	 * How long the edge remembers what the lines loaded it with (s, a time constant): the edge release
+	 * uses the hardest they pulled in the last moment, so a pop a little after the peak of the send
+	 * still gets it. 0 = no memory: the pull at the instant of the pop.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float EdgeLoadMemorySeconds;
+
+	/**
+	 * The share of the lines' pull along the water that a released edge turns upward: the edge load
+	 * is their upward pull plus this much of their horizontal pull, so a hard-pulling kite pops the
+	 * rider higher even when it is low in the window.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float EdgeReleaseTensionShare;
+
+	/** Extra push from the legs at PopFullSpeedKnots of board speed and above, as a fraction: a fast board pops higher. Nothing is added at JumpMinSpeedKnots and below. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float PopSpeedBonus;
+
+	/** The board speed (kn) at which PopSpeedBonus is whole. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float PopFullSpeedKnots;
+
+	/**
+	 * How long after the kite has lifted the rider off the water a pop still counts (s): letting go
+	 * of the jump button a moment late gives the legs' push and what is left of the edge release in
+	 * the air, so the timing of a send does not have to be exact. 0 turns it off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float LatePopSeconds;
+
+	/**
+	 * How long the jump button's load asks to be torn free (s). A load held up to this long is a jump
+	 * being set up: the lines tear the edge free at 1 + LoadHoldBonus body weights wherever the kite
+	 * is. Held longer (over the next second) it is a rider cruising in a crouch with the bar in, on a
+	 * touch screen's power stick for one: the edge's hold applies again and only letting go pops.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float LoadTearOffSeconds;
+
+	/** What the lines have loaded the edge with, remembered for EdgeLoadMemorySeconds (kg*cm/s^2): their upward pull plus EdgeReleaseTensionShare of their horizontal pull. */
+	float GetHeldEdgeLoad() const { return HeldEdgeLoad; }
+
+	/** True while a pop is still on offer after the kite lifted the rider off (LatePopSeconds): Jump() is then accepted in the air. */
+	UFUNCTION(BlueprintPure, Category = "Board|Jump")
+	bool CanLatePop() const;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump")
 	float JumpMinSpeedKnots;
 
@@ -852,6 +925,12 @@ private:
 	EBoardSize BoardSize = EBoardSize::Medium;
 	float LoadAmount = 0.0f;
 	bool bLoadHeld = false;
+	/** How long the load has been held without a break (s), for LoadTearOffSeconds. */
+	float LoadHeldSeconds = 0.0f;
+	/** GetHeldEdgeLoad. */
+	float HeldEdgeLoad = 0.0f;
+	/** The edge-release impulse a kite lift-off left unused (kg*cm/s), for a late pop to collect. */
+	float LatePopEdgeImpulse = 0.0f;
 	float SmoothedCarveInput;
 	/** How far the rider leans back against the harness, 0..1 (GetHarnessLeanAmount). */
 	float HarnessLeanAmount = 0.0f;
@@ -884,6 +963,9 @@ private:
 	 * rider popped (Jump) or the kite lifted them off, and broadcasts OnBoardTakeoff.
 	 */
 	void BeginAirborne(bool bPopped);
+
+	/** The load a line force (kg*cm/s^2) puts on the edge: its upward part plus EdgeReleaseTensionShare of its horizontal part. */
+	float EdgeLoadOf(const FVector& LineForce) const;
 
 	/**
 	 * Notes the facts of a landing from a jump that the board's own landing code does not keep:

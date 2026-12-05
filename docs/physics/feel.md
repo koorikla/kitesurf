@@ -26,11 +26,15 @@ as `FEELTRACE` lines (clock, elevation, pull, angle of attack, airspeed, rider h
 The three levels (`L_OpenWater`, `L_FlatWater`, `L_StormWater`) share the gear screen's wind and
 gear and differ only in their water, so the default ride of every level is the same rig:
 **20 kn, 9 m^2 loop kite, medium board**. The thresholded tests fly that rig; `Report` also flies
-12 kn / 17 m^2 Boost (the slowest kite), and the recommended size at 18, 25 and 35 kn.
+12 kn / 17 m^2 Boost (the slowest kite), the recommended size at 18, 25 and 35 kn, and the 9 m^2
+kept on in 30 kn (the owner's second rig, overpowered).
 
 Limits to keep in mind when reading the numbers:
 
-- The test world has no Water plugin body: the water is flat. Chop and waves are not measured.
+- The test world has no Water plugin body: the water is flat, except in `NoLaunchOffWaveCrests`,
+  which rides a sea of four sine waves standing still (`FFeelSea`: the wave heights and lengths of
+  `L_OpenWater`, to 0.3 m of amplitude, or `L_StormWater`, to 1.5 m). The game's waves move and are
+  Gerstner waves; these are not.
 - Gusts and direction drift are on only in the "gusty cruise" rows and `NoUnintendedLofts`
   (the wind's defaults, seeds 1 and 2). Everything else is steady wind, so it repeats exactly.
 - The hands are scripts, not a player. A script that works the kite between two clock positions
@@ -49,6 +53,7 @@ Limits to keep in mind when reading the numbers:
 | gusty cruise 120 s | The +0 cruise in the level's gusts | Take-offs without a pop a minute and how high, hardest pull, crashes |
 | jump early / peak / late / held | Load the edge, send the kite, pop early in the send, as the upward pull peaks, just after, or not until the kite lifts the rider; bar in | Upward pull and vertical speed at take-off, apex, airtime, distance, mean airspeed over the canopy in the air, landing g, crashes, whether the rider is planing 3 s after landing |
 | jump pop only | The one-button pop: the kite left where it flies, the jump button held 0.4 s at cruising speed and let go, no send | The same numbers as the other jumps |
+| wave crests | The gusty +0 cruise for 60 s across a sea of waves (`FFeelSea`), with the bar at the middle and with it pulled in and the jump button held (a phone's power stick pulled down) | Take-offs, how far clear of the water a crest threw the board without one, how far under it went |
 | jump with loop | The peak jump, then the bar hard over once the climb has run out, until the nose has gone once round | Loops completed, the hardest pull while the loop's bar was over (the yank), height lost between the bar going over and the nose coming round, landing |
 
 A "take-off without a pop" is the board going airborne on a frame where the script did not
@@ -115,6 +120,56 @@ Reading the history:
   alone, nothing left the water without a pop, the water start took 2 s and the kite answered at once.
 - The targets are for an arcade-leaning big air game and are *estimates*: starting points for
   tuning, to be argued with by anyone holding the controller.
+
+## Progress: no lofts, reliable pop (workstream B)
+
+What changed in the board (`docs/jumping.md`, `docs/movement.md`): a standing rider leaves the water
+only when the lines pull up harder than 1.5 body weights plus one and a half times their pull along
+the water (`LiftoffWeightFactor`, `EdgeHoldPerBodyWeight`), and until then the legs hold the board
+on it, through wave crests too; a pop gives 0.2 s of the edge's load as an impulse, remembered for
+0.3 s (`EdgeReleaseSeconds`, `EdgeLoadMemorySeconds`), and more from a fast board (`PopSpeedBonus`);
+a loaded edge torn free by the lines lets go the same way; and letting go of the button up to
+0.25 s after a lift-off still pops (`LatePopSeconds`). All numbers under `-nullrhi`, same harness.
+
+| Measure | main (`b2a8834`) | With workstream B | Floor in the test | Target |
+| --- | --- | --- | --- | --- |
+| Take-offs without a pop a minute, gusts, seed 1 / 2: 18 kn, 10 m^2 | 1.5 / 2.0 | 0 / 0 | 0 | 0 |
+| 20 kn, 9 m^2 | 5.0 / 4.0 | 0 / 0 | 0 | 0 |
+| 25 kn, 7 m^2 | 5.0 / 5.5 | 0 / 0 | 0 | 0 |
+| 35 kn, 5 m^2 | 5.5 / 4.5 | 0 / 0 | 0 | 1 or less |
+| 30 kn, 9 m^2 | 6.0 / 3.5 | 0 / 0 | 0 | 0 |
+| Take-offs in a water start, 18 / 20 / 25 / 35 kn and 30 kn on the 9 m^2 | 2 / 2 / 3 / 1 / 1 | 0 everywhere | 0 (20 kn) | 0 |
+| Water start to planing, 20 kn, s | 4.6 | 2.4 | 3.0 | 3.0 |
+| Take-offs off wave crests in 60 s, 20 and 30 kn on the 9 m^2, open-water and storm seas, bar at the middle and bar in | not measured | 0 in all eight; the board at most 54 cm clear of the water (30 kn, storm sea) | 0, 60 cm | 0 |
+| One-button pop, 20 kn: apex, m / airtime, s | 1.3 / 1.2 | 2.0 / 1.6 | 1.5 to 2.5 / 1.2 | 1.5 to 2 / 1.2, rides away |
+| One-button pop, 30 kn on the 9 m^2 | 3.2 / 3.6 | 4.8 / 4.7 | none | |
+| Rides away 3 s after the one-button pop, hands off (20 kn) | no, 4.9 kn | no, 4.7 kn | none | yes |
+| Jump popped at the peak, 20 kn: apex, m / airtime, s | 2.5 / 1.6 | 5.2 / 2.3 | 4.0 / 1.8 | 6 / 3.5 |
+| The same popped early / late / never, m | 1.6 / 2.4 / 1.4 | 2.7 / 4.9 / 2.5 | 2.0 each | |
+| Jump in 30 kn on the 9 m^2, any timing, m / s | 1.8 / 2.0 (torn off the edge with nothing) | 13.8 / 5.9, landed at 8.0 g | 8.0 m each | over 5 m without exact timing |
+| Jump popped at the peak, 18 / 25 / 35 kn on the size for the wind, m | 2.5 / 3.6 / 4.1 | 5.0 / 10.4 / 11.1 | none | |
+
+What it moved elsewhere, not aimed at:
+
+- With the rider no longer hopped off the water, the lines load up instead of going light. The
+  hardest pull in the gusty cruise went from 1.9 to 2.6 body weights to 5.0 to 5.4 in 20 kn, and it
+  reaches the kite's 7.2 from 25 kn; a send in 20 kn peaks at 3.4 (1.75) and gets to 12 in 2.4 s
+  (3.5). The +20 deg cruise loses 0.9 m/s to leeward where it lost 4.6, and the worked cruise planes
+  1.00 of the time (0.96). The water loop in 30 kn on the 9 m^2 completes where it put the kite in
+  the water.
+- Sending the kite without the jump button no longer lifts the rider at all (1.0 m in 20 kn, 4.4 m in
+  30 kn on the 9 m^2 before). Flying is asked for with the button.
+- Bigger jumps land harder, and the descent has not changed: 7.4 g from the 5.2 m jump (4.6 g from
+  2.5 m), 8.0 g from 10 to 14 m, and the loop jumps in 25 to 35 kn and the never-released jump in
+  35 kn (14.3 m) are crashes at 10 to 13 g. The landing, the kite in the air and the ride-away are
+  workstream C's.
+- Hands off, the rider still stops after any jump or none (planing share 0.22): the kite drifting to
+  12 is workstream A's, and the one-button pop's ride-away waits on it.
+
+Older tests that were calibrated on the 10.7 m timed jump or on the kite lifting a standing rider
+fly the take-off from before this change (`Tests/LegacyPop.h`): the kite school's scripted lessons,
+the raley, the loop timings and landing grades in a jump, the kite's own lift-off. The lessons and
+tricks themselves have not been re-tuned to the new pop: workstream E.
 
 ## Tightening the floors
 

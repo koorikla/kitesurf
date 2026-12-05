@@ -183,6 +183,53 @@ A console variable registered in `KiteRiderPawn.cpp`, compiled out of Shipping. 
 - **Gear preview**: the gear screen spawns `AKiteSurfGearPreview`, a stand 1 km above the level. The chosen rider and board turn on it under the chosen kite. Its own `USceneCaptureComponent2D` draws only the stand (show-only list; every mesh is visible to scene captures only, so the game view never sees it) against a sky-and-sea card into a 720×900 render target, which the gear screen shows with ‹ › rider arrows and drag-to-turn. It is destroyed when the gear screen closes and keeps rendering over a paused ride. What each choice looks like is in one place, shared with the pawn and the kite: `RiderCharacter::GetStaticMeshPath` (null means the animated mannequin), `KiteGear::GetMeshPath` (`SM_Kite` Loop, `SM_KiteBoost`, `SM_KiteWave`, `SM_KiteFreestyle`: inflatable kites from `scripts/editor/kite_meshes.py`, each 12 m² of canopy at mesh scale 1) and `KiteGear::GetLengthScale`. A new rider or kite colourway is an enum value plus an entry there; `KiteSurf.Gear.EveryChoiceHasVisuals` fails until it has one.
 - **Entry Level & Maps**: In standalone/packaged runs (`-game`), `GameDefaultMap` is `/Game/Maps/L_MainMenu` and uses `AKiteSurfMainMenuGameMode` configured via `L_MainMenu.umap` WorldSettings. `EditorStartupMap` remains `/Game/Maps/L_OpenWater`.
 
+## Menu layout: one rule for every screen
+
+Every full-screen menu (main, pause, Settings, gear, School, CONTROLS / HOW TO PLAY) is built in
+"local" units and wrapped in `KiteSurfMenuLayout::WrapScreen`, which applies the two things that
+depend on the device, from `KiteSurfMenuLayout::GetCurrent()`:
+
+- **Scale.** On a desktop the engine's DPI curve lays the menus out about 1080 units tall and
+  `ContentScale` is 1. On a touch screen one local unit is 0.65 Apple points
+  (`PointsPerLocalUnit`), so 14 pt menu text reads at 12 pt, and `MinTarget` is 44 pt (Apple HIG):
+  every button, slider row and drop-down is at least that tall, and no menu makes them bigger. A
+  screen at least as tall as 1080 units in points (a 13 inch iPad) keeps the desktop's sizes.
+- **Safe area.** `Padding` is the platform's safe area (`FDisplayMetrics::TitleSafePaddingSize`:
+  the Dynamic Island's side, mirrored by iOS on the other, and the home indicator) or a 16 pt
+  gutter (24 units on a desktop), whichever is larger. `ContentSize` is what is left.
+
+The screen's height in points comes from `HeightPointsFromDensity`. On iOS the engine reports the
+device's density divided by the view's content scale factor (460 / 1.5 = 306 on an iPhone 17 Pro,
+whose 1311x603 view is really 230 px per inch), so the ratio of the two is pixels per point;
+reading 306 as pixels per inch once made every menu a quarter too big on the phone. A device logs
+what it used once per change: `LogKiteSurf: Menu layout: viewport 1311x603 px, ..., 402 pt tall
+(measured), content scale 1.748, target 67.7 units = 44.0 pt, safe insets px L93 T0 R93 B32, ...`.
+
+Screens that do not fit a short screen scroll by drag (`MakeScrollBox`, registered with the
+screen's `FKiteMenuNavigator` so the keys and the D-pad scroll to the selected row) or split into
+columns: the pause menu into as many as the height needs and the width allows (`ColumnsToFit`,
+`ColumnsThatFit`), Settings into two on a phone (`SettingsUseTwoColumns`). BACK is in a fixed
+title row at the top left (`MakeHeader`), never in the scrolling part.
+
+A list scrolls from wherever the finger lands. A Slate button captures the finger that presses it,
+so a drag that began on a button (most of a Settings row) would never reach the list: the content
+of every scrolling list goes through `ButtonsTapNotDrag`, which makes its buttons "precise taps"
+(pressed only by a finger that stays within Slate's drag distance), and a `MakeScrollBox` list lets
+go of the button it started on when it scrolls (`ReleasePressedButtons`). A drag never taps.
+
+`KiteSurf.UI.MenusFitInsideSafeArea`, `PauseMenuButtonsFullyVisible`, `SettingsListScrollsOnPhone`
+and `ListsScrollUnderAFinger` (`Tests/MenuFitTests.cpp`) build every menu for three iPhones, three
+iPads and three desktop windows (`SetInputOverride`), lay it out without a window, and check where
+each control and text ended up: inside the safe area, not cut off, not overlapping, at least 44 pt
+and 9.5 pt, and that no button in a list that has to scroll captures a touch. A new menu goes in
+that test's `EMenu` list.
+
+To see a device's menus on a desktop: `-ini:Input:[/Script/Engine.InputSettings]:bUseMouseForTouch=True`
+(or `kitesurf.UI.Touch 1`) with `-ResX=1311 -ResY=603`, `kitesurf.UI.SafeInsets 62 0 62 21` (points:
+left top right bottom) and, for a device whose height in points is not the nominal 402 (phone) or
+820 (tablet), `kitesurf.UI.HeightPoints <points>`. `kitesurf.UI.FormFactor <1|2|3>` forces desktop,
+tablet or phone.
+
 ## Tick Execution Order
 
 The pawn owns the simulation (`AKiteRiderPawn::Tick`, `KiteRiderPawn.cpp`). The kite and board components do not tick on their own under it (`bCanEverTick` is false); the wind has no tick and is sampled where it is needed.

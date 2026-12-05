@@ -130,9 +130,14 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 	const float Gap = Layout.bTouch ? 5.0f : 6.0f;
 	const float ItemHeight = FMath::Max(Layout.MinTarget, 44.0f) + 2.0f * Gap;
 	const float TitleHeight = (Layout.bTouch ? 64.0f : 90.0f) + 24.0f; // and the panel's padding
+	// Never more columns than fit across: the list scrolls down instead of running off the side.
+	const float ColumnGap = 14.0f;
+	const float PanelSidePadding = 25.0f;
+	const float WidthForColumns = static_cast<float>(Layout.ContentSize.X) - 2.0f * PanelSidePadding;
+	const float ColumnWidth = FMath::Min(Layout.bTouch ? 410.0f : 380.0f, WidthForColumns); // wide enough for the longest label
 	Columns = KiteSurfMenuLayout::ColumnsToFit(Entries.Num(), ItemHeight, static_cast<float>(Layout.ContentSize.Y) - TitleHeight);
+	Columns = KiteSurfMenuLayout::ColumnsThatFit(Columns, ColumnWidth, ColumnGap, WidthForColumns);
 	RowsPerColumn = FMath::DivideAndRoundUp(FMath::Max(Entries.Num(), 1), Columns);
-	const float ColumnWidth = Layout.bTouch ? 410.0f : 380.0f; // wide enough for the longest label
 	const int32 ButtonFont = Layout.bTouch ? 18 : 16;
 
 	TSharedRef<SHorizontalBox> Grid = SNew(SHorizontalBox);
@@ -143,7 +148,7 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 		{
 			Grid->AddSlot()
 			.AutoWidth()
-			.Padding(Index == 0 ? 0.0f : 14.0f, 0.0f, 0.0f, 0.0f)
+			.Padding(Index == 0 ? 0.0f : ColumnGap, 0.0f, 0.0f, 0.0f)
 			[
 				SNew(SBox)
 				.WidthOverride(ColumnWidth)
@@ -164,10 +169,16 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 
 	const TSharedRef<SScrollBox> MenuScroll = KiteSurfMenuLayout::MakeScrollBox();
 	MenuScroll->AddSlot()
-	.Padding(FMargin(25.0f, 0.0f, 25.0f, Layout.bTouch ? 14.0f : 25.0f))
+	.Padding(FMargin(PanelSidePadding, 0.0f, PanelSidePadding, Layout.bTouch ? 14.0f : 25.0f))
 	[
 		Grid
 	];
+	// Only if the items do not all fit (a lesson's eleven on a phone): then a finger on a button
+	// drags the list. A menu that fits keeps buttons that forgive a thumb that slides a little.
+	if (RowsPerColumn * ItemHeight > static_cast<float>(Layout.ContentSize.Y) - TitleHeight)
+	{
+		KiteSurfMenuLayout::ButtonsTapNotDrag(Grid);
+	}
 	Navigator.AddScrollBox(MenuScroll);
 
 	TSharedRef<SWidget> Menu = SNew(SVerticalBox)

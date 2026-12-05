@@ -30,6 +30,7 @@ public class KiteSurf : ModuleRules
 			"MediaAssets",
 			"MoviePlayer",
 			"Projects",
+			"RenderCore", // GGameThreadTime and friends for the frame capture (KiteSurfPerf); the Mac linker needs it named
 			"RHI"
 		});
 

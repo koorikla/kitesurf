@@ -623,6 +623,10 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		WindSlider->SetStyle(&KiteSurfMenuStyle::GetSliderStyle(Layout.bTouch));
 	}
 
+	// A finger that lands on a row's button drags the list (KiteSurfMenuLayout::ButtonsTapNotDrag).
+	KiteSurfMenuLayout::ButtonsTapNotDrag(Rows);
+	KiteSurfMenuLayout::ButtonsTapNotDrag(SpotRows);
+
 	UpdateTexts();
 	return Root;
 }

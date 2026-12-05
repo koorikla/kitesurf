@@ -1,4 +1,5 @@
 #include "UI/KiteSurfMenuLayout.h"
+#include "KiteSurf.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/UserInterfaceSettings.h"
@@ -38,10 +39,22 @@ namespace KiteSurfMenuLayoutPrivate
 		TEXT("Pretends the screen has unsafe edges, in Apple points: \"left top right bottom\", spaces or commas (an iPhone 17 Pro in landscape is \"62 0 62 21\"). Empty uses the platform's."),
 		ECVF_Default);
 
+	TAutoConsoleVariable<float> CVarMenuHeightPoints(
+		TEXT("kitesurf.UI.HeightPoints"),
+		0.0f,
+		TEXT("Pretends the screen is this many Apple points tall (an iPhone 17 Pro in landscape is 402, an iPad Air 11 inch 820), to see a device's menu sizes on a desktop. 0 uses the platform's."),
+		ECVF_Default);
+
+	/** A screen set by SetInputOverride, used instead of the real one. */
+	TOptional<FKiteMenuLayoutInput> InputOverride;
+	uint32 OverrideSerial = 0;
+
 	/** The last GetCurrent, kept for the frame: the menus ask several times a frame. */
 	uint64 CachedFrame = MAX_uint64;
 	int32 CachedSwitches = INDEX_NONE;
 	FKiteMenuLayout CachedLayout;
+	/** The layout last written to the log, so a device's numbers can be read from its log once per change. */
+	FString LoggedLayout;
 }
 
 using namespace KiteSurfMenuLayoutPrivate;
@@ -95,8 +108,35 @@ FKiteMenuLayout KiteSurfMenuLayout::Compute(const FKiteMenuLayoutInput& Input)
 	return Layout;
 }
 
+float KiteSurfMenuLayout::HeightPointsFromDensity(float HeightPixels, int32 ReportedDensity, int32 DeviceDensity)
+{
+	if (HeightPixels <= 0.0f || ReportedDensity <= 0)
+	{
+		return 0.0f;
+	}
+	if (DeviceDensity > 0)
+	{
+		// The engine reported the screen's own density divided by the view's content scale factor
+		// (pixels per point), so their ratio is that factor.
+		const float PixelsPerPoint = static_cast<float>(DeviceDensity) / static_cast<float>(ReportedDensity);
+		return HeightPixels / FMath::Max(PixelsPerPoint, 0.01f);
+	}
+	// No density for the device: the engine reported 163 per inch times the content scale factor.
+	return HeightPixels * PointsPerInch / static_cast<float>(ReportedDensity);
+}
+
+void KiteSurfMenuLayout::SetInputOverride(const TOptional<FKiteMenuLayoutInput>& Input)
+{
+	InputOverride = Input;
+	++OverrideSerial;
+}
+
 bool KiteSurfMenuLayout::IsTouchUI()
 {
+	if (InputOverride.IsSet())
+	{
+		return InputOverride->bTouch;
+	}
 	const int32 Forced = CVarMenuTouch.GetValueOnGameThread();
 	if (Forced >= 0)
 	{
@@ -112,6 +152,10 @@ bool KiteSurfMenuLayout::IsTouchUI()
 
 FKiteMenuLayoutInput KiteSurfMenuLayout::GatherInput()
 {
+	if (InputOverride.IsSet())
+	{
+		return InputOverride.GetValue();
+	}
 	FKiteMenuLayoutInput Input;
 	Input.bTouch = IsTouchUI();
 
@@ -138,14 +182,26 @@ FKiteMenuLayoutInput KiteSurfMenuLayout::GatherInput()
 	}
 
 #if PLATFORM_IOS || PLATFORM_ANDROID
-	// The screen's real size: its density is in pixels of the render surface per inch, and a
-	// point is 1/163 inch.
+	// The screen's height in points, from the density the engine reports (HeightPointsFromDensity
+	// says why that is not simply pixels per inch on iOS).
 	int32 Density = 0;
 	if (FPlatformApplicationMisc::ComputePhysicalScreenDensity(Density) != EScreenPhysicalAccuracy::Unknown && Density > 0)
 	{
-		Input.ViewportHeightPoints = static_cast<float>(Input.ViewportPixels.Y) * 163.0f / static_cast<float>(Density);
+		int32 DeviceDensity = 0;
+#if PLATFORM_IOS
+		if (const IConsoleVariable* DeviceDensityVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ios.PhysicalScreenDensity")))
+		{
+			DeviceDensity = DeviceDensityVar->GetInt();
+		}
+#endif
+		Input.ViewportHeightPoints = HeightPointsFromDensity(static_cast<float>(Input.ViewportPixels.Y), Density, DeviceDensity);
 	}
 #endif
+
+	if (const float PretendPoints = CVarMenuHeightPoints.GetValueOnGameThread(); PretendPoints > 0.0f)
+	{
+		Input.ViewportHeightPoints = PretendPoints;
+	}
 
 	// The safe area the platform reports (on iOS the notch or island and the home indicator). A
 	// desktop window has none of its own (kitesurf.UI.SafeInsets pretends one).
@@ -186,12 +242,31 @@ FKiteMenuLayoutInput KiteSurfMenuLayout::GatherInput()
 FKiteMenuLayout KiteSurfMenuLayout::GetCurrent()
 {
 	// Also recomputed when a switch changes, so a test or a console command sees it at once.
-	const int32 Switches = (IsTouchUI() ? 1 : 0) + 2 * CVarMenuFormFactor.GetValueOnGameThread();
+	const int32 Switches = (IsTouchUI() ? 1 : 0) + 2 * CVarMenuFormFactor.GetValueOnGameThread() + 16 * static_cast<int32>(OverrideSerial);
 	if (CachedFrame != GFrameCounter || CachedSwitches != Switches)
 	{
-		CachedLayout = Compute(GatherInput());
+		const FKiteMenuLayoutInput Input = GatherInput();
+		CachedLayout = Compute(Input);
 		CachedFrame = GFrameCounter;
 		CachedSwitches = Switches;
+
+		// Once per change, so a device's log says what its menus were sized from.
+		if (!InputOverride.IsSet())
+		{
+			const FKiteMenuLayout& L = CachedLayout;
+			FString Line = FString::Printf(TEXT("Menu layout: viewport %.0fx%.0f px, DPI scale %.3f, %s, %.0f pt tall (%s), content scale %.3f, target %.1f units = %.1f pt, safe insets px L%.0f T%.0f R%.0f B%.0f, padding L%.0f T%.0f R%.0f B%.0f, content %.0fx%.0f units"),
+				Input.ViewportPixels.X, Input.ViewportPixels.Y, Input.DPIScale,
+				L.FormFactor == EKiteMenuFormFactor::Phone ? TEXT("phone") : L.FormFactor == EKiteMenuFormFactor::Tablet ? TEXT("tablet") : TEXT("desktop"),
+				Input.ViewportHeightPoints, Input.ViewportHeightPoints > 0.0f ? TEXT("measured") : TEXT("nominal"),
+				L.ContentScale, L.MinTarget, L.LocalToPoints(L.MinTarget),
+				Input.SafeInsetPixels.Left, Input.SafeInsetPixels.Top, Input.SafeInsetPixels.Right, Input.SafeInsetPixels.Bottom,
+				L.Padding.Left, L.Padding.Top, L.Padding.Right, L.Padding.Bottom, L.ContentSize.X, L.ContentSize.Y);
+			if (Line != LoggedLayout)
+			{
+				UE_LOG(LogKiteSurf, Log, TEXT("%s"), *Line);
+				LoggedLayout = MoveTemp(Line);
+			}
+		}
 	}
 	return CachedLayout;
 }
@@ -240,6 +315,18 @@ int32 KiteSurfMenuLayout::ColumnsToFit(int32 Items, float ItemHeight, float Avai
 	return FMath::Max(1, FMath::DivideAndRoundUp(Items, RowsThatFit));
 }
 
+int32 KiteSurfMenuLayout::ColumnsThatFit(int32 Wanted, float ColumnWidth, float Gap, float AvailableWidth)
+{
+	const int32 Fit = FMath::FloorToInt((AvailableWidth + Gap) / FMath::Max(ColumnWidth + Gap, 1.0f));
+	return FMath::Clamp(Wanted, 1, FMath::Max(Fit, 1));
+}
+
+bool KiteSurfMenuLayout::SettingsUseTwoColumns(const FKiteMenuLayout& Layout)
+{
+	// Two columns of a 170-unit label and a control a thumb can work need about 500 units each.
+	return Layout.IsShort() && Layout.ContentSize.X >= 1000.0;
+}
+
 TSharedRef<SWidget> KiteSurfMenuLayout::WrapScreen(const TSharedRef<SWidget>& Content)
 {
 	return SNew(SDPIScaler)
@@ -270,13 +357,60 @@ TSharedRef<SWidget> KiteSurfMenuLayout::WrapScreen(const FKiteMenuLayout& Layout
 TSharedRef<SScrollBox> KiteSurfMenuLayout::MakeScrollBox()
 {
 	const bool bTouch = IsTouchUI();
-	return SNew(SScrollBox)
+	// The list is not made yet when its own event is bound: the event finds it through this.
+	const TSharedRef<TWeakPtr<SScrollBox>> Self = MakeShared<TWeakPtr<SScrollBox>>();
+	const TSharedRef<SScrollBox> ScrollBox = SNew(SScrollBox)
 		.Orientation(Orient_Vertical)
 		.ScrollBarAlwaysVisible(false)
 		.ScrollBarThickness(FVector2D(bTouch ? 6.0f : 9.0f, bTouch ? 6.0f : 9.0f))
 		.AllowOverscroll(bTouch ? EAllowOverscroll::Yes : EAllowOverscroll::No)
 		.ConsumeMouseWheel(EConsumeMouseWheel::WhenScrollingPossible)
-		.AnimateWheelScrolling(true);
+		.AnimateWheelScrolling(true)
+		.OnUserScrolled_Lambda([Self, bTouch](float)
+		{
+			// The finger that began on a button (ButtonsTapNotDrag) is now dragging the list: the
+			// button is told nothing more, and would stay drawn pressed.
+			const TSharedPtr<SScrollBox> Pinned = Self->Pin();
+			if (bTouch && Pinned.IsValid())
+			{
+				ReleasePressedButtons(Pinned.ToSharedRef());
+			}
+		});
+	*Self = ScrollBox;
+	return ScrollBox;
+}
+
+void KiteSurfMenuLayout::ReleasePressedButtons(const TSharedRef<SWidget>& ListContent)
+{
+	static const FName ButtonType(TEXT("SButton"));
+	if (ListContent->GetType() == ButtonType)
+	{
+		const TSharedRef<SButton> Button = StaticCastSharedRef<SButton>(ListContent);
+		if (Button->IsPressed())
+		{
+			Button->OnMouseCaptureLost(FCaptureLostEvent()); // lets go without a click
+		}
+	}
+	FChildren* Children = ListContent->GetAllChildren();
+	for (int32 Index = 0; Children && Index < Children->Num(); ++Index)
+	{
+		ReleasePressedButtons(Children->GetChildAt(Index));
+	}
+}
+
+void KiteSurfMenuLayout::ButtonsTapNotDrag(const TSharedRef<SWidget>& ListContent)
+{
+	static const FName ButtonType(TEXT("SButton"));
+	if (ListContent->GetType() == ButtonType)
+	{
+		StaticCastSharedRef<SButton>(ListContent)->SetTouchMethod(EButtonTouchMethod::PreciseTap);
+	}
+	// All children, shown or not: a row hidden now may be shown later.
+	FChildren* Children = ListContent->GetAllChildren();
+	for (int32 Index = 0; Children && Index < Children->Num(); ++Index)
+	{
+		ButtonsTapNotDrag(Children->GetChildAt(Index));
+	}
 }
 
 void KiteSurfMenuLayout::PadToTarget(const FKiteMenuLayout& Layout, const TSharedPtr<SButton>& Button, float ContentHeight)

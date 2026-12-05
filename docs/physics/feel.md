@@ -164,7 +164,72 @@ What it moved elsewhere, not aimed at:
   35 kn (14.3 m) are crashes at 10 to 13 g. The landing, the kite in the air and the ride-away are
   workstream C's.
 - Hands off, the rider still stops after any jump or none (planing share 0.22): the kite drifting to
-  12 is workstream A's, and the one-button pop's ride-away waits on it.
+  12 is workstream A's, and the one-button pop's ride-away waits on it (done: see workstream A below).
+
+## Progress: the kite answers and holds (workstream A)
+
+What changed in the kite (`UKiteComponent`): the bar reaches the kite in 0.04 s (0.15 s), and the
+steering loses nothing from the bar right in down to its middle (`FullSteeringSheet` 0.5), where a
+player's bar rests; only past the middle does it soften, to 0.7 of the turn rate and 0.14 s right
+out (0.45 and 0.45 s over the whole throw before). The nose follows the bar faster (`TurnResponse`
+14, from 9). A turn that points the nose down counts at least 8 m/s of air (`MinSteeringFlowMS`),
+so a slow or depowered kite still turns into its dive. A centred bar holds the kite at its clock
+(`bParkHoldAssist` on by default) instead of letting it climb to 12, and after a landing brings it
+back down to the riding clock on the side of travel (`LandingParkClockDeg` 55). On the water only a
+firm bar towards the kite's own side loops it (`WaterLoopFullBarThreshold` 0.85); a part bar lowers
+it. All numbers under `-nullrhi`, same harness; "before" is main with workstream B (`e8b696f`) for
+the rows that workstream B's table has, and `b2a8834` otherwise.
+
+| Measure | Before | With workstream A | Floor in the test | Target |
+| --- | --- | --- | --- | --- |
+| Bar-to-kite latency, 20 kn, bar at the middle, s | 0.28 | 0.08 | 0.15 | 0.15 |
+| The same in 30 kn on the 9 m^2, s | 0.27 | 0.07 | 0.15 | 0.15 |
+| Send 10 to 12, 20 kn, bar at the middle, s | 3.5 (2.4 with workstream B) | 1.50 | 2.0 | 2.0 |
+| The same in 30 kn on the 9 m^2, s | not measured | 1.02 | 2.0 | 2.0 |
+| Send: peak rate round the window, 20 / 30 kn, deg/s | 63 / not measured | 78 / 119 | none | 90 |
+| Turn-rate scale and dead time, bar in / middle / out | 1.00, 0.15 s / 0.73, 0.225 s / 0.45, 0.45 s | 1.00, 0.04 s / 1.00, 0.04 s / 0.70, 0.14 s | middle at least 0.9 of bar in, no more dead time; out at least 0.7 | middle as bar in |
+| Peak nose turn rate in a send, bar in / middle / out, 20 kn, deg/s | not measured | 198 / 204 / 139 | middle at least 0.9 of bar in | |
+| The same in 30 kn on the 9 m^2, deg/s | not measured | 241 / 233 / 183 | middle at least 0.9 of bar in | |
+| Send to 12 with the bar in / middle / out, 20 kn, s | not measured | 1.83 / 1.50 / 2.02 | middle 2.0 | |
+| The same in 30 kn on the 9 m^2, s | not measured | 1.22 / 1.02 / 1.48 | middle 2.0 | |
+| Hands-off 30 s, planing share, 20 kn | 0.22 | 1.00, ending at 13.5 kn with the kite at clock 66 | 0.95 | 1.0 |
+| The same at 12 kn on 17 m^2 / 18 / 25 / 35 kn and 30 kn on the 9 m^2 | 0.32 / 0.22 / 0.20 / 0.18 / not measured | 0.94 / 1.00 / 1.00 / 1.00 / 1.00 | none | 1.0 |
+| Water loop, 360 deg, 20 kn, s | 1.80 | 1.77 | 2.2 | 2.0 or less |
+| Water start to planing, 12 kn on 17 m^2 / 18 / 20 / 25 / 35 kn and 30 kn on the 9 m^2, s | 4.7 / 2.6 / 2.4 / 1.9 / 1.1 / 1.3 | 3.4 / 2.2 / 2.0 / 1.5 / 0.9 / 0.9, planing 0.96 to 1.00 of the 20 s after | 3.0 (20 kn) | 3.0 |
+| One-button pop, 20 kn: apex, m / airtime, s | 2.0 / 1.6 | 1.6 / 1.2 | 1.5 to 2.5 / 1.1 | 1.5 to 2 / 1.2, rides away |
+| Rides away 3 s after the one-button pop, hands off (20 kn) | no, 4.7 kn | yes, 12.9 kn | yes, 10 kn | yes |
+| Cruise +20 deg, made good upwind, 20 kn, m/s | -0.9 | +2.2 | none | above 0 |
+| Jump popped early / at the peak / late / never, 20 kn, m | 2.7 / 5.2 / 5.0 / 2.5 | 7.9 / 5.9 / 4.3 / 1.8 | 2.0 each that lets go, 1.5 never | |
+| Jump in 30 kn on the 9 m^2, any timing | 13.8 m, landed at 8.0 g | 13.9 m, a crash at 10.6 g | 8.0 m; the landing not asserted | landed |
+
+What it moved elsewhere, not aimed at:
+
+- The one-button pop is lower and shorter (1.6 m and 1.2 s, from 2.0 m and 1.6 s): the kite used to
+  climb towards 12 through the pop and add its lift, and then left the rider stopped under it. It
+  now stays where it pulls, so the pop is the board's and the rider rides away.
+- A send reaches 12 in 1.5 s, so the timing of the pop matters more: let go early it is 7.9 m and
+  4.2 s, at the peak of the pull 5.9 m, late 4.3 m, and a button never let go finds the kite already
+  down the far side and gets the one-button pop (1.8 m).
+- The sent jumps still do not ride away (4.9 kn three seconds after the 5.9 m jump): they land at 7
+  to 8.4 g with the kite on the far side of the window, and the landing hold has 87 deg of clock to
+  bring it back through. The 30 kn jump on the 9 m^2 now lands at 10.6 g, over the crash line. The
+  descent, the kite in the air and the landing are workstream C's.
+- In the storm sea in 30 kn with the bar at the middle the worked board runs at 25 to 30 kn and
+  skims from crest to crest, up to 1.4 m clear of the troughs without a take-off or a crash (0.5 m
+  before, at a slower ride); every other sea and bar stays under 0.35 m. The board's speed on a
+  powered kite is the edge's to hold: workstream D.
+- The water start's hands in the harness now dive the kite and keep it between 50 and 65 on the
+  clock (35 to 60 before). While a centred bar let the kite climb, every climb was followed by
+  another dive and that kept the board going; a kite left at 36 now stays there, too high to keep a
+  board planing (with the old band the 20 kn start planed in 2.3 s and then fell off the plane, and
+  the 18 kn start never held it). A player has to bring the kite down to ride: the hold does not do
+  it for them, except after a landing.
+- The 12 kn water loop on the 17 m^2 still puts the kite in the water.
+
+Four scripted rides that were calibrated on the old steering and are about something else fly it
+still (`Tests/LegacySteering.h`): `KiteSurf.School.DirectorPassesB2`, `RideA7` (the good ride),
+`RideB5` (the bad ride) and `KiteSurf.Trick.PassOnRide`. They are re-tuned with the lessons and
+tricks: workstream E.
 
 Older tests that were calibrated on the 10.7 m timed jump or on the kite lifting a standing rider
 fly the take-off from before this change (`Tests/LegacyPop.h`): the kite school's scripted lessons,

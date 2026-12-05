@@ -123,7 +123,7 @@ namespace TrickFeedTestsLocal
 	};
 
 	/** RideLoopTests' TimedReleaseSeconds: the release of the jump button after the send reaches the kite (s). */
-	constexpr float FeedTimedReleaseSeconds = 0.66f;
+	constexpr float FeedTimedReleaseSeconds = 0.60f;
 
 	/** One loop flown with the bar held over and the loop forced through, until the kite has a new completed record. */
 	struct FFlownLoop

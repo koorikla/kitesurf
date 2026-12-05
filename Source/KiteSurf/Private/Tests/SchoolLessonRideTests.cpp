@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacySteering.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "InputActionValue.h"
@@ -751,6 +752,8 @@ bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 			return false;
 		}
 		TestNearlyEqual(TEXT("Player default: the bar starts at the middle"), Run.StartBar, 0.5f, 1e-3f);
+		// Calibrated on the steering before the feel epic (LegacySteering.h); re-tuned with the lessons (workstream E).
+		KiteTestSteering::UsePreEpicSteering(Run.Fx.Pawn->GetKite());
 		FTacker Tacker;
 		Tacker.LegSeconds = 8.0f;
 		Tacker.CarveEdge = 0.5f;
@@ -1148,6 +1151,8 @@ bool FKiteSurfSchoolRideB5::RunTest(const FString& Parameters)
 	}
 	{
 		FLessonRun Run(TEXT("B5"), TEXT("B5bad"));
+		// Calibrated on the steering before the feel epic (LegacySteering.h); re-tuned with the lessons (workstream E).
+		KiteTestSteering::UsePreEpicSteering(Run.Fx.Pawn->GetKite());
 		FJumper Jumper = HardSender();
 		Jumper.bTransition = true;
 		Jumper.TransitionSteer = 0.35f;

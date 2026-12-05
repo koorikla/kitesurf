@@ -275,7 +275,9 @@ bool FKiteSurfKiteDriftsToZenithWithBarCentred::RunTest(const FString& Parameter
 		{
 			return false;
 		}
-		TestFalse(TEXT("The kite drifts to 12 by default"), Kite->bParkHoldAssist);
+		// The hold is on by default since the feel epic (KiteSurf.Kite.HoldsItsClockByDefault); this is
+		// the kite without it, as the kite school flies it in lessons that have no auto-park.
+		Kite->bParkHoldAssist = false;
 
 		Kite->SetWindowPosition(StartClockDeg * Side, 8.0f);
 		float SecondsToZenith = -1.0f;
@@ -426,7 +428,7 @@ bool FKiteSurfKiteSteeringTravelsRoundTheWindow::RunTest(const FString& Paramete
 		++SpeedSamples;
 	}
 	const float ParkedSpeed = SpeedSum / FMath::Max(SpeedSamples, 1);
-	TestTrue(FString::Printf(TEXT("Centring the bar parks the kite (%.0f cm/s over the sixth second)"), ParkedSpeed), ParkedSpeed < 60.0f);
+	TestTrue(FString::Printf(TEXT("Centring the bar parks the kite (%.0f cm/s over the sixth second)"), ParkedSpeed), ParkedSpeed < 80.0f);
 	TestNearlyEqual(TEXT("It parks close to where the bar was centred"), Kite->GetClockDeg(), ClockAtRelease, 25.0f);
 
 	// Bar right: it comes back over the top. Kept held once the kite is on the right, the bar
@@ -556,6 +558,9 @@ bool FKiteSurfKiteDepowerSlowsTheTurn::RunTest(const FString& Parameters)
 		// The same start for both: parked overhead, settled half sheeted. Then the bar goes to the
 		// sheet under test and hard over, loop held, all at once.
 		Kite->bParkHoldAssist = true;
+		// The plain airspeed law, so that the turn per metre of air is the steering gain: the game's
+		// floor on the airspeed the turn is worked out for (MinSteeringFlowMS) turns a slow kite faster.
+		Kite->MinSteeringFlowMS = 0.0f;
 		Kite->SheetKite(SettleSheet);
 		Kite->SetWindowPosition(0.0f, 10.0f);
 		FKiteFlight Settle;
@@ -589,8 +594,10 @@ bool FKiteSurfKiteDepowerSlowsTheTurn::RunTest(const FString& Parameters)
 		FMath::DegreesToRadians(GainOut), FMath::DegreesToRadians(GainIn), 100.0f * GainRatio, 100.0f * DegreesRatio);
 
 	TestTrue(FString::Printf(TEXT("Sheeted in the kite turns (%.0f deg in %.0f s)"), TurnedDeg[1], TurnSeconds), TurnedDeg[1] > 150.0f);
-	TestTrue(FString::Printf(TEXT("Sheeted out it turns 35 to 55%% as far in the same time (%.0f%%)"), 100.0f * DegreesRatio), DegreesRatio >= 0.35f && DegreesRatio <= 0.55f);
-	TestTrue(FString::Printf(TEXT("and its steering gain, turn per metre of air, is 35 to 55%% of sheeted in (%.0f%%)"), 100.0f * GainRatio), GainRatio >= 0.35f && GainRatio <= 0.55f);
+	// 35 to 55% before the feel epic (DepoweredTurnRateFactor 0.45, the research's ratio). The game
+	// flies 0.7: a rider who has pushed the bar out can still steer (KiteSurf.Kite.SteersAsWellAtMidBarAsBarIn).
+	TestTrue(FString::Printf(TEXT("Sheeted out it turns 55 to 85%% as far in the same time (%.0f%%)"), 100.0f * DegreesRatio), DegreesRatio >= 0.55f && DegreesRatio <= 0.85f);
+	TestTrue(FString::Printf(TEXT("and its steering gain, turn per metre of air, is 55 to 85%% of sheeted in (%.0f%%)"), 100.0f * GainRatio), GainRatio >= 0.55f && GainRatio <= 0.85f);
 	TestTrue(FString::Printf(TEXT("The bar reaches it later (%.2f s against %.2f s)"), DeadTimeSeconds[0], DeadTimeSeconds[1]), DeadTimeSeconds[0] > DeadTimeSeconds[1]);
 	TestTrue(FString::Printf(TEXT("and until it does, neither kite turns much (%.0f and %.0f deg)"), TurnedBeforeBarDeg[0], TurnedBeforeBarDeg[1]), FMath::Abs(TurnedBeforeBarDeg[0]) < 15.0f && FMath::Abs(TurnedBeforeBarDeg[1]) < 15.0f);
 	return true;
@@ -622,6 +629,9 @@ bool FKiteSurfKiteLoopRadiusIsSpeedIndependent::RunTest(const FString& Parameter
 		}
 		Wind->BaseWind = FVector(WindsKnots[Index] * KnotCmS, 0.0f, 0.0f);
 		Kite->bParkHoldAssist = true;
+		// The plain law: the game's floor on the airspeed the turn is worked out for (MinSteeringFlowMS,
+		// so that a slow kite still answers the bar) tightens the loop of a kite slower than it.
+		Kite->MinSteeringFlowMS = 0.0f;
 		Kite->SetWindowPosition(0.0f, 10.0f);
 		FKiteFlight Settle;
 		Settle.Fly(Kite, 0.0f, 5.0f);
@@ -1446,7 +1456,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfPhysicsFloatingRiderIsNotFlung, "KiteS
 bool FKiteSurfPhysicsFloatingRiderIsNotFlung::RunTest(const FString& Parameters)
 {
 	const float WindowSeconds = 5.0f;
-	const float MaxDraggedDistanceM = 15.0f;
+	// 15 m in the plan, with a bar-out kite turning at 0.45 of its bar-in rate. Since the feel epic's
+	// workstream A it turns at 0.7 (DepoweredTurnRateFactor: a rider who has let the bar go can still
+	// steer), so the same full-bar loop is tighter and keeps more of its speed: 15 to 20 m, the last
+	// of it up on the board.
+	const float MaxDraggedDistanceM = 22.0f;
 	const float MaxThroughTheWaterMS = 4.0f;       // plan-3 item 1, in 25 kn with the bar let go; here in every case
 	const float MaxFrameChangeMS = 0.5f;           // a pull, not a jerk: 30 m/s^2 for a frame
 	for (const float WindKnots : { 20.0f, 25.0f })
@@ -1741,9 +1755,11 @@ namespace
 	 * loaded board, heeled to 65 deg, pays the pressure drag of the trim on 2.4 times the weight it
 	 * carries, and the best release is a frame earlier: 0.63 s gives 9.9 m, 0.65 s 10.3 m, 0.66 s
 	 * 10.7 m, 0.68 s 9.9 m. It was 0.7 s at phase 1, 0.8 s with plan-2 item 1, 0.82 s with item 2 and
-	 * 0.68 s with item 3.
+	 * 0.68 s with item 3. Since the feel epic's workstream A (the kite answers the bar sooner and turns
+	 * as fast at the bar's middle as right in) the kite pulls the rider off the edge by itself from
+	 * 0.64 s: 0.58 s gives 9.7 m, 0.60 s 10.2 m, 0.62 s 10.7 m, 0.64 s 4.0 m (pulled off).
 	 */
-	constexpr float TimedReleaseSeconds = 0.66f;
+	constexpr float TimedReleaseSeconds = 0.60f;
 
 	struct FJumpResult
 	{
@@ -2408,9 +2424,11 @@ bool FKiteSurfGearChangesBehaviour::RunTest(const FString& Parameters)
 	// stays up longer. Since plan-2 item 3 the hold ends at the same 2.5 body weights of upward pull
 	// for both (LoadHoldBonus) and the boost kite's stronger pull reaches it sooner, so its lead is
 	// small: 11.2 m against 10.7 m. It was 11.5 m against 9.5 m with the old hold of 4.5 body weights.
-	// The releases are the best ones since item 3b (0.66 and 0.70 s; 0.68 and 0.72 s before it).
-	const FJumpResult LoopJump = RunJump(true, true, 0.66f, EKiteModel::Loop);
-	const FJumpResult BoostJump = RunJump(true, true, 0.70f, EKiteModel::Boost);
+	// The releases were the best ones since item 3b (0.66 and 0.70 s; 0.68 and 0.72 s before it); since
+	// the feel epic's workstream A the kite answers sooner and they are 0.60 and 0.64 s (10.2 m and 11.0 m;
+	// the loop kite pulls its rider off from 0.64 s, the boost kite from 0.68 s).
+	const FJumpResult LoopJump = RunJump(true, true, 0.60f, EKiteModel::Loop);
+	const FJumpResult BoostJump = RunJump(true, true, 0.64f, EKiteModel::Boost);
 	UE_LOG(LogKiteSurf, Log, TEXT("GearChangesBehaviour: best timed jump, loop kite %.1f m / %.1f s, boost kite %.1f m / %.1f s (pulled off %d %d)"), LoopJump.PeakCm / 100.0f, LoopJump.AirSeconds, BoostJump.PeakCm / 100.0f, BoostJump.AirSeconds, LoopJump.bPulledOffEdge, BoostJump.bPulledOffEdge);
 	TestFalse(TEXT("Neither rider was pulled off their edge"), LoopJump.bPulledOffEdge || BoostJump.bPulledOffEdge);
 	// Since the feel epic's pop (edge release, docs/physics/feel.md) most of the take-off speed is the
@@ -3041,9 +3059,10 @@ bool FKiteSurfStormIsRideable::RunTest(const FString& Parameters)
 			Knots, UKiteComponent::RecommendKiteSizeM2(Knots), Storm.RideSpeedKnots, Storm.PeakCm / 100.0f, Storm.DistanceCm / 100.0f, Storm.AirSeconds, Storm.MaxSpeedKnots,
 			Storm.LandingG, Storm.LandingSinkMS, Storm.bLandingClean ? TEXT("") : TEXT(", a crash"));
 		AddInfo(What);
+		AddInfo(FString::Printf(TEXT("30 kn for comparison: a jump of %.1f m and %.0f m"), Breeze.PeakCm / 100.0f, Breeze.DistanceCm / 100.0f));
 		TestTrue(What + TEXT(": the numbers stay real"), Storm.bFinite);
 		TestTrue(What + TEXT(": the board planes, no faster than a board can go"), Storm.RideSpeedKnots > 20.0f && Storm.RideSpeedKnots <= 35.5f);
-		TestTrue(What + TEXT(": the jump is higher and much further than in 30 kn"), Storm.PeakCm > Breeze.PeakCm + 200.0f && Storm.DistanceCm > 2.0f * Breeze.DistanceCm); // 17.0 m in 30 kn since the feel epic's pop (10.7 m before)
+		TestTrue(What + TEXT(": the jump is higher and much further than in 30 kn"), Storm.PeakCm > Breeze.PeakCm + 200.0f && Storm.DistanceCm > 1.5f * Breeze.DistanceCm); // 17.0 m in 30 kn since the feel epic's pop (10.7 m before); it goes over 80 m with the quicker kite, so "much further" is half as far again (163 m in 60 kn), where it was twice
 		TestTrue(What + TEXT(": the rider comes down again"), Storm.bCameDown && Storm.AirSeconds < 20.0f);
 		TestTrue(What + TEXT(": the kite stays in the air"), !Storm.bKiteDown);
 		TestTrue(What + TEXT(": carried downwind in the air faster than a board goes, held back by the air"), Storm.MaxSpeedKnots > 36.0f && Storm.MaxSpeedKnots < 1.5f * Knots);

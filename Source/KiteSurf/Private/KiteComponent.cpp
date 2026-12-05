@@ -80,21 +80,25 @@ UKiteComponent::UKiteComponent()
 	TrimSheetedInDeg = 3.6f;
 
 	MinTurnRadiusCm = 420.0f;
-	TurnResponse = 9.0f;
+	TurnResponse = 14.0f;
 	WeathercockGain = 0.2f;
 	GravityTurnRadMPerS2 = 2.4f;
-	SteeringDeadTimeSeconds = 0.15f;
-	DepoweredDeadTimeExtraSeconds = 0.3f;
-	DepoweredTurnRateFactor = 0.45f;
+	SteeringDeadTimeSeconds = 0.04f;
+	DepoweredDeadTimeExtraSeconds = 0.1f;
+	DepoweredTurnRateFactor = 0.7f;
+	FullSteeringSheet = 0.5f;
+	MinSteeringFlowMS = 8.0f;
 	DepoweredDeadTimeExponent = 2.0f;
 	TravelHeadingDeg = 100.0f;
 	SteerAssistGain = 2.5f;
 	ZenithDriftGain = 1.0f;
 	ZenithDriftMaxHeadingDeg = 20.0f;
-	bParkHoldAssist = false;
+	bParkHoldAssist = true;
 	bNoWaterLoopAssist = false;
 	ParkHoldGain = 2.5f;
 	ParkHoldMaxDeg = 45.0f;
+	LandingParkClockDeg = 55.0f;
+	LandingRedirectHeadingDeg = 80.0f;
 	AirborneZenithGain = 2.0f;
 	AirborneZenithMaxHeadingDeg = 45.0f;
 	bLowParkAssist = false;
@@ -137,6 +141,7 @@ UKiteComponent::UKiteComponent()
 	bLooping = false;
 	LoopSide = 0.0f;
 	LoopClockDeg = 35.0f;
+	WaterLoopFullBarThreshold = 0.85f;
 	AirLoopFullBarThreshold = 0.85f;
 	AirLoopHoldSeconds = 0.3f;
 	bCrashed = false;
@@ -433,6 +438,7 @@ void UKiteComponent::SetLeashed(bool bInLeashed)
 	{
 		bLooping = false;
 		bHasParkClock = false;
+		bLandingRedirect = false;
 		bHasLowParkSide = false;
 	}
 	UpdateTrimOffset();
@@ -812,6 +818,7 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		// The bar is gone: nobody flies the kite, and there is no assist to keep it off the water.
 		bLooping = false;
 		bHasParkClock = false;
+		bLandingRedirect = false;
 		bHasLowParkSide = false;
 		return 0.0f;
 	}
@@ -865,8 +872,11 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	}
 	// The clock rule loops the kite on the water and in the air, except with the beginner's hands on
 	// the water and while a relaunched kite climbs the edge (bNoWaterLoopAssist, IsRelaunchClimbing).
+	// On the water it takes a firm bar: a part bar towards the kite's side lowers the kite down its
+	// edge, where the floor rule holds it, so a small tilt held near the water does not dive it in.
 	const bool bClimbing = IsRelaunchClimbing();
-	const bool bClockLoops = !bClimbing && (bRiderAirborne || !bNoWaterLoopAssist);
+	const bool bFirmBar = bRiderAirborne || FMath::Abs(Bar) >= WaterLoopFullBarThreshold - KINDA_SMALL_NUMBER;
+	const bool bClockLoops = !bClimbing && bFirmBar && (bRiderAirborne || !bNoWaterLoopAssist);
 	if (bSteering && !bLooping && (bLoopHeld || bAirFullBar || (bClockLoops && GetClockDeg() * SteerSide >= LoopClockDeg)))
 	{
 		bLooping = true;
@@ -876,7 +886,9 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	{
 		CentredBarSeconds = 0.0f;
 		bHasParkClock = false;
+		bLandingRedirect = false;
 		bHasLowParkSide = false;
+		bHeldOverheadAirborne = false;
 		return Bar;
 	}
 
@@ -906,6 +918,8 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		// Bar over: travel round the window that way.
 		OffsetDeg = Bar * TravelHeadingDeg;
 		bHasParkClock = false;
+		bLandingRedirect = false;
+		bHeldOverheadAirborne = false;
 		bHasLowParkSide = false;
 	}
 	else if (bClimbing)
@@ -913,6 +927,7 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		// Bar centred after a relaunch: up the window edge towards 12, whatever the park assist says,
 		// so the kite comes up to where it can be flown rather than being held where it came up.
 		bHasParkClock = false;
+		bLandingRedirect = false;
 		const float ZenithClockDeg = 0.0f;
 		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
 		const float ClimbMaxHeadingDeg = 60.0f; // nose well up the edge, as a rider climbs a relaunched kite
@@ -925,6 +940,7 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		// pulls the hands rather than up (docs/tricks/T3.md 1.3). The elevation is turned into a clock
 		// position with sin(elevation) = cos(clock) cos(depth), the geometry of SetWindowPosition.
 		bHasParkClock = false;
+		bLandingRedirect = false;
 		const float ClockNowDeg = GetClockDeg();
 		if (!bHasLowParkSide)
 		{
@@ -947,7 +963,9 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	{
 		// Bar centred with the rider in the air: fly the kite to 12 over them and keep it there, as a
 		// rider's hands do through a jump. Overhead its pull is nearly straight up, holding them up.
+		bHeldOverheadAirborne = true;
 		bHasParkClock = false;
+		bLandingRedirect = false;
 		const float ZenithClockDeg = 0.0f;
 		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
 		OffsetDeg = FMath::Clamp(AirborneZenithGain * DriftDeg, -AirborneZenithMaxHeadingDeg, AirborneZenithMaxHeadingDeg);
@@ -960,9 +978,30 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		{
 			ParkClockDeg = GetClockDeg();
 			bHasParkClock = true;
+			// Landing with the bar still centred: the airborne hold has left the kite overhead, where it
+			// lifts and does not pull. Hands bring it back down in front to ride away, so the hold is
+			// taken at the riding clock on the side the board is travelling rather than at 12.
+			const FVector AxisRight = FVector::CrossProduct(FVector::UpVector, GetWindowAxis());
+			const float AcrossCmS = FVector::DotProduct(RiderVelocity, AxisRight);
+			const float MinAcrossCmS = 100.0f; // slower than this there is no side to ride away to
+			if (bHeldOverheadAirborne && LandingParkClockDeg > 0.0f && FMath::Abs(AcrossCmS) >= MinAcrossCmS)
+			{
+				const float Side = AcrossCmS > 0.0f ? 1.0f : -1.0f;
+				if (ParkClockDeg * Side < LandingParkClockDeg)
+				{
+					ParkClockDeg = Side * LandingParkClockDeg;
+					bLandingRedirect = true;
+				}
+			}
 		}
+		bHeldOverheadAirborne = false;
 		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ParkClockDeg);
-		OffsetDeg = FMath::Clamp(ParkHoldGain * DriftDeg, -ParkHoldMaxDeg, ParkHoldMaxDeg);
+		// Coming down from overhead is a redirect, flown as firmly as a bar held over, until the kite
+		// is nearly there; after that it is the ordinary gentle hold.
+		const float RedirectDoneDeg = 10.0f;
+		bLandingRedirect = bLandingRedirect && FMath::Abs(DriftDeg) > RedirectDoneDeg;
+		const float MaxHeadingDeg = bLandingRedirect ? FMath::Max(LandingRedirectHeadingDeg, ParkHoldMaxDeg) : ParkHoldMaxDeg;
+		OffsetDeg = FMath::Clamp(ParkHoldGain * DriftDeg, -MaxHeadingDeg, MaxHeadingDeg);
 	}
 	else
 	{
@@ -970,6 +1009,8 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		// the window has a lift component along the sphere towards 12 that gravity only opposes
 		// near the horizon; the nose leans that way, so it climbs rather than hangs where it is.
 		bHasParkClock = false;
+		bLandingRedirect = false;
+		bHeldOverheadAirborne = false;
 		const float ZenithClockDeg = 0.0f;
 		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
 		OffsetDeg = FMath::Clamp(ZenithDriftGain * DriftDeg, -ZenithDriftMaxHeadingDeg, ZenithDriftMaxHeadingDeg);
@@ -984,11 +1025,7 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	const float FloorHeightCm = GetRiderPosition().Z + LineLengthCm * FMath::Sin(FMath::DegreesToRadians(MinElevationDeg));
 	const float LookAheadSeconds = 1.5f;
 	const float HeightSoonCm = KiteWorldPosition.Z + FMath::Min(KiteVelocity.Z - RiderVelocity.Z, 0.0f) * LookAheadSeconds;
-	if (KiteWorldPosition.Z < FloorHeightCm)
-	{
-		TargetHeading = TangentTowards(KiteDir, FVector::UpVector);
-	}
-	else if (HeightSoonCm < FloorHeightCm)
+	if (KiteWorldPosition.Z < FloorHeightCm || HeightSoonCm < FloorHeightCm)
 	{
 		TargetHeading = TangentTowards(KiteDir, FVector::UpVector);
 	}
@@ -1104,16 +1141,21 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 	}
 
 	// Heading: the bar turns the nose in proportion to the air flowing over the kite, so the turn
-	// has the same radius at any speed, and a depowered kite turns more slowly. The nose also swings
-	// to face the flow, and gravity drops it towards the water when the kite is slow and flying
+	// has the same radius at any speed above MinSteeringFlowMS, and a kite depowered past the bar's
+	// middle turns more slowly (GetSteeringTurnRateScale). The nose also swings to face the flow, and gravity drops it towards the water when the kite is slow and flying
 	// across the window (Fechner's turn-rate law, docs/physics/research.md 1.4).
 	if (bTaut)
 	{
 		const FVector Right = FVector::CrossProduct(Nose, Dir);
-		const float PowerTurnScale = FMath::Lerp(DepoweredTurnRateFactor, 1.0f, FMath::Clamp(Sheet, 0.0f, 1.0f));
-		const float SteerRate = SteerInput * PowerTurnScale * FMath::Max(ChordFlow, 0.0f) * CmPerM / FMath::Max(MinTurnRadiusCm, 1.0f);
-		const float WeathercockRate = WeathercockGain * SpanFlow;
+		const float PowerTurnScale = GetSteeringTurnRateScale();
+		// A slow kite still answers a bar that turns its nose down, where it can dive for airspeed:
+		// below MinSteeringFlowMS that turn is as quick as at it. Turning the nose up takes the
+		// airspeed the kite has, as before: a stalled kite turned up the window sinks into the water.
 		const FVector DownTangent = -FVector::UpVector + FVector::DotProduct(FVector::UpVector, Dir) * Dir;
+		const bool bTurnsNoseDown = SteerInput * FVector::DotProduct(DownTangent, Right) > 0.0f;
+		const float SteeringFlow = FMath::Max(ChordFlow, bTurnsNoseDown ? FMath::Max(MinSteeringFlowMS, 0.0f) : 0.0f);
+		const float SteerRate = SteerInput * PowerTurnScale * SteeringFlow * CmPerM / FMath::Max(MinTurnRadiusCm, 1.0f);
+		const float WeathercockRate = WeathercockGain * SpanFlow;
 		const float MinSpeedForGravityTurn = 3.0f;
 		const float GravityTurn = GravityTurnRadMPerS2 * FMath::Sqrt(ReferenceAreaM2 / FMath::Max(AreaM2, 1.0f));
 		const float GravityRate = GravityTurn * FVector::DotProduct(DownTangent, Right) / FMath::Max(PlaneFlowSpeed, MinSpeedForGravityTurn);
@@ -1167,8 +1209,19 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 
 float UKiteComponent::GetSteeringDeadTimeSeconds() const
 {
-	const float Out = 1.0f - FMath::Clamp(Sheet, 0.0f, 1.0f);
-	return FMath::Max(SteeringDeadTimeSeconds + DepoweredDeadTimeExtraSeconds * FMath::Pow(Out, FMath::Max(DepoweredDeadTimeExponent, KINDA_SMALL_NUMBER)), 0.0f);
+	return FMath::Max(SteeringDeadTimeSeconds + DepoweredDeadTimeExtraSeconds * FMath::Pow(GetSteeringDepower(), FMath::Max(DepoweredDeadTimeExponent, KINDA_SMALL_NUMBER)), 0.0f);
+}
+
+float UKiteComponent::GetSteeringDepower() const
+{
+	// 0 from the bar's middle in, 1 with the bar right out: resting the bar costs no steering.
+	const float FullSheet = FMath::Clamp(FullSteeringSheet, KINDA_SMALL_NUMBER, 1.0f);
+	return FMath::Clamp((FullSheet - FMath::Clamp(Sheet, 0.0f, 1.0f)) / FullSheet, 0.0f, 1.0f);
+}
+
+float UKiteComponent::GetSteeringTurnRateScale() const
+{
+	return FMath::Lerp(1.0f, FMath::Clamp(DepoweredTurnRateFactor, 0.0f, 1.0f), GetSteeringDepower());
 }
 
 void UKiteComponent::ResetSteerHistory(float InSteer)

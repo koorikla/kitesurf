@@ -119,7 +119,7 @@ namespace TrickTrackerTestsLocal
 	 * TrackerTimedReleaseSeconds. Since physics phase 2 the loaded rider hangs on until the lines pull up 2.5
 	 * body weights, so the 0.7 s of phase 1 is a frame too late (the kite plucks them off first).
 	 */
-	constexpr float TrackerTimedReleaseSeconds = 0.66f;
+	constexpr float TrackerTimedReleaseSeconds = 0.60f;
 
 	/**
 	 * The timed send and pop of RideLoopTests' RunJump (30 kn, recommended kite): the jump button held

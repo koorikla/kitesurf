@@ -164,7 +164,7 @@ namespace TrickLiveRotationTest
 		Ride.Board->SetWeightShift(-1.0f);
 		Pawn->SetLoadHeld(true);
 		Pawn->SetPreWind(PreWind);
-		const float ReleaseAt = SendAt + FMath::RoundToFloat((0.66f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
+		const float ReleaseAt = SendAt + FMath::RoundToFloat((0.60f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
 		while (!Ride.HasReached(ReleaseAt) && !Ride.IsAirborne())
 		{
 			Ride.Frame();
@@ -234,9 +234,9 @@ namespace TrickLiveRotationTest
 		Ride.SimulateUntil(10.0f);
 		Pawn->SteerKite(-1.0f);
 		Ride.Board->SetWeightShift(-1.0f);
-		// The send of KiteSurf.Physics.StepRateIndependent: 1.1 s since the shorter dead time
-		// (KiteSurf.Steering.*); at 1.2 s the kite now lifts the rider off the plane before the pop.
-		Ride.SimulateUntil(11.1f);
+		// The send of KiteSurf.Physics.StepRateIndependent: 0.9 s since the feel epic's workstream A
+		// (the kite answers the bar sooner); at 1.1 s the kite now lifts the rider off the plane before the pop.
+		Ride.SimulateUntil(10.9f);
 		Pawn->SheetKite(1.0f);
 		const EJumpRejectReason Reject = Ride.Board->Jump();
 		R.Note = UEnum::GetValueAsString(Reject);
@@ -455,9 +455,12 @@ bool FKiteSurfTrickCardGradeMatchesVerdict::RunTest(const FString& Parameters)
 	{
 		// Batch C (docs/tricks/review.md section 4): too hard is read from the landing g alone, and
 		// the kite is above 45 deg, so the crouched landing is no longer graded down for its sink.
-		TestEqual(TEXT("The crouched landing is clean"), Timed.Verdict.Grade, ELandingGrade::Clean);
+		// Since the feel epic's workstream A the kite is back overhead sooner and the same jump lands
+		// at 3.9 g, stomped; it was 4.8 g, clean.
+		TestTrue(FString::Printf(TEXT("The crouched landing is clean or stomped (%s)"), *UEnum::GetValueAsString(Timed.Verdict.Grade)),
+			Timed.Verdict.Grade == ELandingGrade::Clean || Timed.Verdict.Grade == ELandingGrade::Stomped);
 		TestEqual(TEXT("with no cause"), Timed.Verdict.Cause, ELandingCause::None);
-		TestTrue(FString::Printf(TEXT("The HUD card is up and says CLEAN ('%s')"), *Timed.Card), Timed.Card.Contains(TEXT("  CLEAN  ")));
+		TestTrue(FString::Printf(TEXT("The HUD card is up and says so ('%s')"), *Timed.Card), Timed.Card.Contains(FString::Printf(TEXT("  %s  "), *AKiteSurfHUD::GradeText(Timed.Verdict.Grade))));
 		TestTrue(TEXT("and has no cause line"), Timed.CardCause.IsEmpty());
 	}
 	return true;

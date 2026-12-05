@@ -263,7 +263,7 @@ namespace TrickInputTest
 		Ride.Stick(PreWind.X * S.BackSign, PreWind.Y);
 		const float LatchedEdge = Ride.Board->GetEdgeInput();
 		const float LatchedWeight = Ride.Board->GetWeightShift();
-		S.ReleaseAt = SendAt + FMath::RoundToFloat((0.66f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
+		S.ReleaseAt = SendAt + FMath::RoundToFloat((0.60f + Ride.Kite->GetSteeringDeadTimeSeconds()) * 30.0f) / 30.0f;
 		while (!Ride.HasReached(S.ReleaseAt) && !Ride.IsAirborne())
 		{
 			Ride.Frame();

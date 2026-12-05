@@ -55,6 +55,7 @@ public:
 	AKiteSurfHUD();
 
 	virtual void DrawHUD() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Jump")
 	void ShowJumpRejection(EJumpRejectReason Reason);
@@ -466,6 +467,36 @@ public:
 	 */
 	bool HandleLessonAction(ELessonHUDAction Action);
 
+	// --- The result card's buttons (touch, mouse): drawn by the lesson layer, made tappable by SKiteLessonCardInput. ---
+
+	/** The card's buttons in Canvas px where they were last laid out (DrawHUD, or LayOutLessonCard); empty with no card. */
+	const TArray<FBox2D>& GetLessonCardButtonBoxes() const { return LessonCardGeometry.Buttons; }
+	const FLessonCardGeometry& GetLessonCardGeometry() const { return LessonCardGeometry; }
+
+	/** Button Index as fractions (0..1) of the game viewport, the Canvas's safe-zone offset included; invalid when there is none. */
+	FBox2D GetLessonCardButtonViewBox(int32 Index) const;
+
+	/** Whether the card's buttons take taps now: a card with buttons drawn this frame, the game not paused. */
+	bool IsLessonCardInputLive() const;
+
+	/**
+	 * Presses the card's button Index, as a tap or a click on it does: the same as its key
+	 * (HandleLessonAction with the button's action). True when it did something.
+	 */
+	bool PressLessonCardButton(int32 Index);
+
+	/** A tap at a Canvas point: presses the card button under it. False when it hit none or did nothing. */
+	bool TapLessonCard(const FVector2D& CanvasPoint);
+
+	/**
+	 * Lays the result card out on InLayout without a Canvas (tests), as DrawHUD would place it (text
+	 * measured by estimate); GetLessonCardButtonBoxes then has its buttons. The viewport is taken to be the Canvas.
+	 */
+	void LayOutLessonCard(const FKiteHUDLayout& InLayout, float Top, float MinButtonHeight);
+
+	/** The card buttons' least height on this screen (Canvas px): 44 pt on a touch screen (LessonHUD::CardButtonMinHeight). */
+	float GetLessonCardMinButtonHeight() const;
+
 protected:
 	FLessonHUDLayer LessonLayer;
 	mutable TWeakObjectPtr<ALessonDirector> CachedLessonDirector;
@@ -476,6 +507,23 @@ protected:
 	void OnLessonJumpInput();
 	void OnLessonResetInput();
 	void OnLessonResetReleased();
+	/** The hook button (F, Y): EASIER on a failed result card. */
+	void OnLessonHookInput();
+
+	/** Draws the result card from Top and keeps its buttons' places for SKiteLessonCardInput. */
+	void DrawLessonResultCard(float Top);
+	/** Adds SKiteLessonCardInput to the game viewport (once per viewport). */
+	void EnsureLessonCardInput();
+	void RemoveLessonCardInput();
+
+	FLessonCardGeometry LessonCardGeometry;
+	/** Where the Canvas's origin is in the viewport, and the viewport's size, in Canvas px (the safe zone moves the Canvas in). */
+	FVector2D LessonCardCanvasOrigin = FVector2D::ZeroVector;
+	FVector2D LessonCardViewSize = FVector2D::ZeroVector;
+	/** GFrameCounter when the card was last laid out: stale buttons stop taking taps. */
+	uint64 LessonCardFrame = 0;
+	TSharedPtr<class SKiteLessonCardInput> LessonCardInput;
+	TWeakObjectPtr<class UGameViewportClient> LessonCardViewport;
 
 	/** Draws GetSessionLines: the panel as one row at the top centre, above the jump readout and trick card; the results card in the middle. */
 	void DrawSession(float ScreenW, float ScreenH);

@@ -22,10 +22,13 @@ struct FKiteHUDLayout;
  *   and draws the view on a Canvas through the owning AHUD.
  */
 
-/** What the result card and the drop-back offer answer to (existing inputs only, no new input assets). */
+/**
+ * What the result card and the drop-back offer answer to: the card's buttons (tapped, clicked) and the
+ * existing inputs named on them (no new input assets).
+ */
 enum class ELessonHUDAction : uint8
 {
-	/** The jump button: Next lesson on a pass. */
+	/** NEXT, or the jump button: Next lesson on a pass. */
 	Confirm,
 	/**
 	 * The reset button: Retry on the result card. On the drop-back offer a tap only resets the rider
@@ -33,8 +36,39 @@ enum class ELessonHUDAction : uint8
 	 * (FLessonHUDLayer::SetResetHeld).
 	 */
 	Retry,
-	/** The pause button on the result card: the lesson menu (ULessonSubsystem::RequestLessonMenu). */
-	Menu
+	/**
+	 * LESSON MENU, or the pause key on the result card: the lesson menu (ULessonSubsystem::RequestLessonMenu).
+	 * The touch controls' II opens the pause menu instead (it has RETRY LESSON and LESSON MENU too).
+	 */
+	Menu,
+	/** EASIER, or the hook button (F, Y) on a Failed card: the lesson's first prerequisite (ALessonDirector::StartEasierLesson). */
+	Easier
+};
+
+/**
+ * A button on the result card. It is tapped or clicked (AKiteSurfHUD draws it and SKiteLessonCardInput makes
+ * it hit-testable over the touch controls), or its key pressed: KeyHint names that key for the device in use,
+ * "[R]", "[B]", "[R | B]"; empty on touch, where the button itself is the control.
+ */
+struct FLessonCardButton
+{
+	ELessonHUDAction Action = ELessonHUDAction::Retry;
+	/** "NEXT: B3", "RETRY", "EASIER: A1", "LESSON MENU". */
+	FString Label;
+	FString KeyHint;
+	/** The one thing most players want next (NEXT after a pass, RETRY after a fail): drawn gold. */
+	bool bPrimary = false;
+};
+
+/** Where the result card and its buttons go on the HUD's Canvas (pixels): FLessonHUDLayer::ComputeResultCard. */
+struct FLessonCardGeometry
+{
+	/** The glass card; invalid when no card is up. */
+	FBox2D Card = FBox2D(ForceInit);
+	/** One per FLessonHUDView::CardButtons, in its order. */
+	TArray<FBox2D> Buttons;
+
+	bool IsValid() const { return Card.bIsValid; }
 };
 
 /** What a target zone on the wind-window arc marks. */
@@ -172,7 +206,10 @@ struct KITESURF_API FLessonHUDView
 	FString CardResult;
 	FString CardBest;
 	FString CardNextStar;
+	/** The buttons as one line, "[Space | A] NEXT: B3    [R | B] RETRY    [Esc | Start] LESSON MENU" (logs and tests; the card draws CardButtons). */
 	FString CardActions;
+	/** The card's buttons, the primary first. */
+	TArray<FLessonCardButton> CardButtons;
 
 	/** The card's lines in order, the empty ones left out (for tests and logs). */
 	TArray<FString> ResultCardLines() const;
@@ -249,10 +286,31 @@ namespace LessonHUD
 	KITESURF_API FString FormatStars(int32 Stars);
 
 	/**
-	 * The result card's actions with their controls for the device in Hints: Next (when there is one, after a
-	 * pass), Retry, Lesson menu. Touch has no reset button: II opens the lesson menu, where the lesson is retried.
+	 * The result card's buttons for the device in Hints: NEXT (after a pass, when there is a next lesson) or
+	 * RETRY first, then RETRY, EASIER (after a fail, when the lesson has a prerequisite) and LESSON MENU, each
+	 * with its key: the jump, reset, hook and pause buttons. On touch the buttons carry no key (they are tapped).
 	 */
-	KITESURF_API FString FormatCardActions(bool bPassed, FName NextLessonId, const FKiteInputHintContext& Hints = FKiteInputHintContext());
+	KITESURF_API TArray<FLessonCardButton> CardButtons(bool bPassed, FName NextLessonId, FName EasierLessonId, const FKiteInputHintContext& Hints = FKiteInputHintContext());
+
+	/** CardButtons as one line, each "<key> <label>" (just the label on touch), four spaces apart. */
+	KITESURF_API FString FormatCardActions(bool bPassed, FName NextLessonId, const FKiteInputHintContext& Hints = FKiteInputHintContext(), FName EasierLessonId = NAME_None);
+
+	/** Apple's minimum touch target (pt), and the card buttons' least height in design px on a desktop. */
+	inline constexpr float CardButtonMinPoints = 44.0f;
+	inline constexpr float CardButtonDesignHeight = 52.0f;
+
+	/** The card buttons' least height in Canvas px: CardButtonDesignHeight at the HUD's Scale, and at least 44 pt where a point's size is known (PixelsPerPoint > 0). */
+	KITESURF_API float CardButtonMinHeight(float HUDScale, float PixelsPerPoint);
+
+	/** The index of the button under Point (Canvas px), or INDEX_NONE. */
+	KITESURF_API int32 HitCardButton(const TArray<FBox2D>& Buttons, const FVector2D& Point);
+
+	/**
+	 * Whether the pause input on a result card asks for the lesson menu (the card's LESSON MENU key: Esc, Start)
+	 * rather than opening the pause menu: not on touch, where II is the pause button and the card has its own
+	 * LESSON MENU button.
+	 */
+	KITESURF_API bool PauseOnCardOpensLessonMenu(const FKiteInputHintContext& Hints);
 
 	/**
 	 * The hint for a held objective out of band: the feedback of the lesson's highest-priority fault
@@ -340,8 +398,19 @@ public:
 	/** The panel at the top centre, from Top, placed by ComputePanelBox; returns its bottom (Top when nothing is drawn). */
 	float DrawPanel(AHUD& HUD, const FKiteHUDLayout& Layout, float Top) const;
 
-	/** The result card, centred. */
-	void DrawResultCard(AHUD& HUD, float ScreenW, float ScreenH) const;
+	/**
+	 * Where the result card and its buttons go: centred, from Top (moved up if it would run off the bottom),
+	 * inside Layout's free centre band, clear of the touch controls. The buttons sit in a row under the text
+	 * (two rows when one does not fit), each at least MinButtonHeight tall (LessonHUD::CardButtonMinHeight).
+	 * Measure as for ComputePanelBox. Invalid when no card is up.
+	 */
+	FLessonCardGeometry ComputeResultCard(const FKiteHUDLayout& Layout, float Top, float MinButtonHeight, TFunctionRef<FVector2D(const FString&, float)> Measure) const;
+
+	/**
+	 * Draws the result card placed by ComputeResultCard, its buttons as pills (Pressed: which are held down,
+	 * by index), and returns its geometry for hit-testing.
+	 */
+	FLessonCardGeometry DrawResultCard(AHUD& HUD, const FKiteHUDLayout& Layout, float Top, float MinButtonHeight, TConstArrayView<bool> Pressed = TConstArrayView<bool>()) const;
 
 	/** The cue on the wind-window arc: target zones, the ghost kite, the timing ring around the kite marker. */
 	void DrawArcCue(AHUD& HUD, const FVector2D& Centre, float Radius) const;

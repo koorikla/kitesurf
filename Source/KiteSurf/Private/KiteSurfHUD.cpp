@@ -26,6 +26,10 @@
 #include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
 #include "UI/KiteSurfTouchControls.h"
+#include "UI/KiteSurfInputHints.h"
+#include "UI/KiteSurfMenuLayout.h"
+#include "School/LessonCardInput.h"
+#include "Engine/GameViewportClient.h"
 #include "HAL/IConsoleManager.h"
 
 namespace KiteSurfHUDPrivate
@@ -53,9 +57,10 @@ AKiteSurfHUD::AKiteSurfHUD()
 
 void AKiteSurfHUD::TogglePauseMenu()
 {
-	// On a lesson's result card the pause button is "Lesson menu": the School menu takes it when it is
-	// there (S5); otherwise the pause menu opens as usual.
-	if (!ActivePauseMenuWidget && HandleLessonAction(ELessonHUDAction::Menu))
+	// On a lesson's result card the pause key is "Lesson menu": the School menu takes it when it is
+	// there (S5); otherwise the pause menu opens as usual. Not the touch controls' II: it pauses, and the
+	// card has its own LESSON MENU button (the pause menu has RETRY LESSON and LESSON MENU too).
+	if (!ActivePauseMenuWidget && LessonHUD::PauseOnCardOpensLessonMenu(KiteInputHints::Get(GetWorld())) && HandleLessonAction(ELessonHUDAction::Menu))
 	{
 		return;
 	}
@@ -558,6 +563,7 @@ void AKiteSurfHUD::DrawHUD()
 	const UFreestyleHeatSubsystem* Heats = World ? World->GetSubsystem<UFreestyleHeatSubsystem>() : nullptr;
 	const bool bRow = (Sessions && Sessions->IsSessionActive()) || (Heats && Heats->IsHeatActive());
 	float ReadoutTop = Layout.TopY + (bRow ? Layout.Px(58.0f) : Layout.Px(4.0f));
+	float LessonCardTop = ScreenH * 0.26f;
 	if (bLesson)
 	{
 		const float Margin = Layout.TopY;
@@ -569,6 +575,11 @@ void AKiteSurfHUD::DrawHUD()
 		// Under the panel (or at the top over a result card): the tutorial's welcome, skip and "complete" lines.
 		const float HintBottom = DrawTutorialHint(ScreenW, ScreenH, PanelBottom > Margin ? PanelBottom + Layout.Px(8.0f) : Margin);
 		ReadoutTop = FMath::Max(ReadoutTop, HintBottom + Layout.Px(12.0f));
+		// The result card goes under the tutorial's lines.
+		if (HintBottom > Margin)
+		{
+			LessonCardTop = FMath::Max(LessonCardTop, HintBottom + Layout.Px(12.0f));
+		}
 	}
 
 	UpdateJumpReadout(RiderPawn ? RiderPawn->GetBoardMovement() : nullptr, DeltaTime);
@@ -585,8 +596,8 @@ void AKiteSurfHUD::DrawHUD()
 	// Under the rider: the notice, the landing card and the kite's alert.
 	DrawAlertStack(RiderPawn, DeltaTime);
 
-	// A lesson's result card: stars, the result, the best, and Next / Retry / Lesson menu.
-	LessonLayer.DrawResultCard(*this, ScreenW, ScreenH);
+	// A lesson's result card: stars, the result, the best, and its buttons (NEXT / RETRY / EASIER / LESSON MENU).
+	DrawLessonResultCard(LessonCardTop);
 
 	// kitesurf.HUD.Debug 1: the frame rate and raw telemetry, over everything.
 	DrawDebugOverlay();
@@ -2033,6 +2044,8 @@ bool AKiteSurfHUD::HandleLessonAction(ELessonHUDAction Action)
 			return Lessons && Lessons->RequestLessonMenu();
 		}
 		return false;
+	case ELessonHUDAction::Easier:
+		return bCard && Director->StartEasierLesson();
 	default:
 		return false;
 	}
@@ -2059,6 +2072,11 @@ void AKiteSurfHUD::BindLessonInput(AKiteRiderPawn* RiderPawn)
 		Input->BindAction(Reset, ETriggerEvent::Completed, this, &AKiteSurfHUD::OnLessonResetReleased);
 		Input->BindAction(Reset, ETriggerEvent::Canceled, this, &AKiteSurfHUD::OnLessonResetReleased);
 	}
+	// The hook button: EASIER on a failed card (it does nothing else for the card).
+	if (UInputAction* Hook = RiderPawn->GetHookAction())
+	{
+		Input->BindAction(Hook, ETriggerEvent::Started, this, &AKiteSurfHUD::OnLessonHookInput);
+	}
 }
 
 void AKiteSurfHUD::OnLessonJumpInput()
@@ -2078,4 +2096,143 @@ void AKiteSurfHUD::OnLessonResetInput()
 void AKiteSurfHUD::OnLessonResetReleased()
 {
 	SetLessonResetHeld(false);
+}
+
+void AKiteSurfHUD::OnLessonHookInput()
+{
+	HandleLessonAction(ELessonHUDAction::Easier);
+}
+
+namespace KiteSurfHUDPrivate
+{
+	/** The estimate a Canvas-less layout measures the card's text with (tests), as SchoolTouchLayoutTests does. */
+	FVector2D EstimateTextSize(const FString& Text, float Scale)
+	{
+		return KiteHUDDraw::TextSize(Text, 24.0f * Scale, EKiteHUDFont::Regular);
+	}
+}
+
+float AKiteSurfHUD::GetLessonCardMinButtonHeight() const
+{
+	// A point's size in Canvas px is known on a touch screen (or the desktop stand-in for one).
+	float PixelsPerPoint = 0.0f;
+	if (UseTouchLayout() || KiteSurfMenuLayout::IsTouchUI())
+	{
+		const FKiteMenuLayoutInput In = KiteSurfMenuLayout::GatherInput();
+		PixelsPerPoint = KiteSurfMenuLayout::Compute(In).UnitsPerPoint * In.DPIScale;
+	}
+	return LessonHUD::CardButtonMinHeight(Layout.Scale, PixelsPerPoint);
+}
+
+void AKiteSurfHUD::DrawLessonResultCard(float Top)
+{
+	bool Pressed[SKiteLessonCardInput::MaxButtons] = {};
+	for (int32 I = 0; I < SKiteLessonCardInput::MaxButtons; ++I)
+	{
+		Pressed[I] = LessonCardInput.IsValid() && LessonCardInput->IsButtonPressed(I);
+	}
+	LessonCardGeometry = LessonLayer.DrawResultCard(*this, Layout, Top, GetLessonCardMinButtonHeight(), TConstArrayView<bool>(Pressed, SKiteLessonCardInput::MaxButtons));
+	LessonCardFrame = GFrameCounter;
+	// The Canvas is drawn inside the platform's safe zone: where its origin lands in the whole viewport.
+	FMargin Applied(0.0f);
+	if (Canvas && Canvas->CachedDisplayWidth > 0 && Canvas->CachedDisplayHeight > 0)
+	{
+		const float FullW = Canvas->ClipX + Canvas->SafeZonePadX + Canvas->SafeZonePadEX;
+		const float FullH = Canvas->ClipY + Canvas->SafeZonePadY + Canvas->SafeZonePadEY;
+		const float SX = FullW / Canvas->CachedDisplayWidth;
+		const float SY = FullH / Canvas->CachedDisplayHeight;
+		Applied = FMargin(Canvas->SafeZonePadX * SX, Canvas->SafeZonePadY * SY, Canvas->SafeZonePadEX * SX, Canvas->SafeZonePadEY * SY);
+	}
+	LessonCardCanvasOrigin = FVector2D(Applied.Left, Applied.Top);
+	LessonCardViewSize = Layout.Screen + FVector2D(Applied.Left + Applied.Right, Applied.Top + Applied.Bottom);
+	if (LessonCardGeometry.IsValid() && LessonCardGeometry.Buttons.Num() > 0)
+	{
+		EnsureLessonCardInput();
+	}
+}
+
+void AKiteSurfHUD::LayOutLessonCard(const FKiteHUDLayout& InLayout, float Top, float MinButtonHeight)
+{
+	LessonCardGeometry = LessonLayer.ComputeResultCard(InLayout, Top, MinButtonHeight, &KiteSurfHUDPrivate::EstimateTextSize);
+	LessonCardFrame = GFrameCounter;
+	LessonCardCanvasOrigin = FVector2D::ZeroVector;
+	LessonCardViewSize = InLayout.Screen;
+}
+
+FBox2D AKiteSurfHUD::GetLessonCardButtonViewBox(int32 Index) const
+{
+	if (!LessonCardGeometry.IsValid() || !LessonCardGeometry.Buttons.IsValidIndex(Index) || LessonCardViewSize.X < 1.0 || LessonCardViewSize.Y < 1.0)
+	{
+		return FBox2D(ForceInit);
+	}
+	const FBox2D& Box = LessonCardGeometry.Buttons[Index];
+	return FBox2D((Box.Min + LessonCardCanvasOrigin) / LessonCardViewSize, (Box.Max + LessonCardCanvasOrigin) / LessonCardViewSize);
+}
+
+bool AKiteSurfHUD::IsLessonCardInputLive() const
+{
+	if (!LessonCardGeometry.IsValid() || LessonCardGeometry.Buttons.Num() == 0 || GFrameCounter > LessonCardFrame + 2 || !LessonLayer.GetView().bResultCard)
+	{
+		return false;
+	}
+	// Under a menu (the pause menu, the lesson menu) the card waits.
+	const UWorld* World = GetWorld();
+	return !(World && World->IsPaused());
+}
+
+bool AKiteSurfHUD::PressLessonCardButton(int32 Index)
+{
+	const TArray<FLessonCardButton>& Buttons = LessonLayer.GetView().CardButtons;
+	if (!LessonLayer.GetView().bResultCard || !Buttons.IsValidIndex(Index))
+	{
+		return false;
+	}
+	const FLessonCardButton Button = Buttons[Index];
+	const bool bDone = HandleLessonAction(Button.Action);
+	UE_LOG(LogKiteSchool, Display, TEXT("HUD: result card button %s pressed: %s"), *Button.Label, bDone ? TEXT("done") : TEXT("nothing to do"));
+	if (bDone)
+	{
+		// The card is gone (or a menu is over it): its buttons stop taking taps until it is drawn again.
+		LessonCardGeometry = FLessonCardGeometry();
+	}
+	return bDone;
+}
+
+bool AKiteSurfHUD::TapLessonCard(const FVector2D& CanvasPoint)
+{
+	const int32 Index = LessonHUD::HitCardButton(LessonCardGeometry.Buttons, CanvasPoint);
+	return Index != INDEX_NONE && PressLessonCardButton(Index);
+}
+
+void AKiteSurfHUD::EnsureLessonCardInput()
+{
+	const UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport || (LessonCardInput.IsValid() && LessonCardViewport.Get() == Viewport))
+	{
+		return;
+	}
+	RemoveLessonCardInput();
+	LessonCardInput = SNew(SKiteLessonCardInput, this);
+	Viewport->AddViewportWidgetContent(LessonCardInput.ToSharedRef(), SKiteLessonCardInput::ViewportZOrder);
+	LessonCardViewport = Viewport;
+}
+
+void AKiteSurfHUD::RemoveLessonCardInput()
+{
+	if (LessonCardInput.IsValid())
+	{
+		if (UGameViewportClient* Viewport = LessonCardViewport.Get())
+		{
+			Viewport->RemoveViewportWidgetContent(LessonCardInput.ToSharedRef());
+		}
+	}
+	LessonCardInput.Reset();
+	LessonCardViewport.Reset();
+}
+
+void AKiteSurfHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	RemoveLessonCardInput();
+	Super::EndPlay(EndPlayReason);
 }

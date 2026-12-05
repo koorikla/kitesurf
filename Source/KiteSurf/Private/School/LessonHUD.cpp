@@ -450,25 +450,62 @@ FString LessonHUD::FormatStars(int32 Stars)
 	return FString::Printf(TEXT("STARS %d/%d"), FMath::Clamp(Stars, 0, FLessonProgressBook::MaxStars), FLessonProgressBook::MaxStars);
 }
 
-FString LessonHUD::FormatCardActions(bool bPassed, FName NextLessonId, const FKiteInputHintContext& Hints)
+TArray<FLessonCardButton> LessonHUD::CardButtons(bool bPassed, FName NextLessonId, FName EasierLessonId, const FKiteInputHintContext& Hints)
 {
-	TArray<FString> Parts;
+	TArray<FLessonCardButton> Buttons;
+	auto Add = [&](ELessonHUDAction Action, const FString& Label, const TCHAR* InputAction)
+	{
+		FLessonCardButton& B = Buttons.AddDefaulted_GetRef();
+		B.Action = Action;
+		B.Label = Label;
+		// On touch the button is tapped: no key to name (the touch controls' JUMP and II do other things here).
+		B.KeyHint = Hints.IsTouch() ? FString() : KiteInputHints::Control(InputAction, Hints);
+	};
 	if (bPassed && !NextLessonId.IsNone())
 	{
-		Parts.Add(FString::Printf(TEXT("%s Next: %s"), *KiteInputHints::Control(TEXT("IA_Jump"), Hints), *NextLessonId.ToString()));
+		Add(ELessonHUDAction::Confirm, FString::Printf(TEXT("NEXT: %s"), *NextLessonId.ToString()), TEXT("IA_Jump"));
 	}
-	const FString Reset = KiteInputHints::Control(TEXT("IA_Reset"), Hints);
-	if (!Reset.IsEmpty())
+	Add(ELessonHUDAction::Retry, TEXT("RETRY"), TEXT("IA_Reset"));
+	if (!bPassed && !EasierLessonId.IsNone())
 	{
-		Parts.Add(FString::Printf(TEXT("%s Retry"), *Reset));
-		Parts.Add(FString::Printf(TEXT("%s Lesson menu"), *KiteInputHints::Control(TEXT("IA_Pause"), Hints)));
+		Add(ELessonHUDAction::Easier, FString::Printf(TEXT("EASIER: %s"), *EasierLessonId.ToString()), TEXT("IA_Hook"));
 	}
-	else
+	Add(ELessonHUDAction::Menu, TEXT("LESSON MENU"), TEXT("IA_Pause"));
+	Buttons[0].bPrimary = true;
+	return Buttons;
+}
+
+FString LessonHUD::FormatCardActions(bool bPassed, FName NextLessonId, const FKiteInputHintContext& Hints, FName EasierLessonId)
+{
+	TArray<FString> Parts;
+	for (const FLessonCardButton& B : CardButtons(bPassed, NextLessonId, EasierLessonId, Hints))
 	{
-		// No reset button (touch): the lesson menu is where the lesson is started again.
-		Parts.Add(FString::Printf(TEXT("%s Lesson menu (retry from there)"), *KiteInputHints::Control(TEXT("IA_Pause"), Hints)));
+		Parts.Add(B.KeyHint.IsEmpty() ? B.Label : FString::Printf(TEXT("%s %s"), *B.KeyHint, *B.Label));
 	}
 	return FString::Join(Parts, TEXT("    "));
+}
+
+float LessonHUD::CardButtonMinHeight(float HUDScale, float PixelsPerPoint)
+{
+	const float Design = CardButtonDesignHeight * FMath::Max(HUDScale, 0.1f);
+	return PixelsPerPoint > 0.0f ? FMath::Max(Design, CardButtonMinPoints * PixelsPerPoint) : Design;
+}
+
+int32 LessonHUD::HitCardButton(const TArray<FBox2D>& Buttons, const FVector2D& Point)
+{
+	for (int32 I = 0; I < Buttons.Num(); ++I)
+	{
+		if (Buttons[I].bIsValid && Buttons[I].IsInsideOrOn(Point))
+		{
+			return I;
+		}
+	}
+	return INDEX_NONE;
+}
+
+bool LessonHUD::PauseOnCardOpensLessonMenu(const FKiteInputHintContext& Hints)
+{
+	return !Hints.IsTouch();
 }
 
 FString LessonHUD::HeldHintLine(const TArray<FLessonFault>& Faults, const FLessonObjective& Objective, const FLessonTelemetry& Telemetry, float Value)
@@ -556,7 +593,8 @@ FLessonHUDView LessonHUD::BuildView(const FLessonHUDInput& In, const FLessonHUDT
 			V.CardBest = TEXT("Best  --");
 		}
 		V.CardNextStar = V.bPassed ? FormatNextStar(In.Stars, In.bPassedHigherBar, In.HigherBarText, In.AssistsOn) : FString();
-		V.CardActions = FormatCardActions(V.bPassed, In.NextLessonId, In.Hints);
+		V.CardButtons = CardButtons(V.bPassed, In.NextLessonId, In.DropBackLessonId, In.Hints);
+		V.CardActions = FormatCardActions(V.bPassed, In.NextLessonId, In.Hints, In.DropBackLessonId);
 		return V;
 	}
 
@@ -1089,63 +1127,231 @@ float FLessonHUDLayer::DrawPanel(AHUD& HUD, const FKiteHUDLayout& Layout, float 
 	return Bottom;
 }
 
-void FLessonHUDLayer::DrawResultCard(AHUD& HUD, float ScreenW, float ScreenH) const
+namespace LessonHUDPrivate
+{
+	struct FCardLine
+	{
+		FString Text;
+		FLinearColor Ink = FLinearColor::White;
+		float Scale = 1.0f;
+		float W = 0.0f;
+		float H = 0.0f;
+		bool bStars = false;
+		/** Top of the line (Canvas px), once placed. */
+		float Y = 0.0f;
+	};
+
+	/** A card button's label and key, measured. */
+	struct FCardButtonText
+	{
+		float LabelSize = 0.0f;
+		float HintSize = 0.0f;
+		FVector2D Label = FVector2D::ZeroVector;
+		FVector2D Hint = FVector2D::ZeroVector;
+		float Gap = 0.0f;
+	};
+
+	/** Everything DrawResultCard needs, and what ComputeResultCard returns. */
+	struct FCardPlan
+	{
+		FLessonCardGeometry Geometry;
+		float Ui = 1.0f;
+		float CentreX = 0.0f;
+		FLinearColor Accent = FLinearColor::White;
+		TArray<FCardLine> Lines;
+		TArray<FCardButtonText> ButtonText;
+	};
+
+	FCardButtonText MeasureCardButton(const FLessonCardButton& Button, float LabelSize)
+	{
+		FCardButtonText T;
+		T.LabelSize = LabelSize;
+		T.HintSize = FMath::RoundToFloat(LabelSize * 0.78f);
+		T.Label = KiteHUDDraw::TextSize(Button.Label, T.LabelSize, EKiteHUDFont::Bold);
+		if (!Button.KeyHint.IsEmpty())
+		{
+			T.Hint = KiteHUDDraw::TextSize(Button.KeyHint, T.HintSize, EKiteHUDFont::Regular);
+			T.Gap = 0.45f * LabelSize;
+		}
+		return T;
+	}
+
+	bool PlanResultCard(const FLessonHUDView& View, const FKiteHUDLayout& Layout, float Top, float MinButtonHeight, TFunctionRef<FVector2D(const FString&, float)> Measure, FCardPlan& Plan)
+	{
+		if (!View.bResultCard)
+		{
+			return false;
+		}
+		const float ScreenW = static_cast<float>(Layout.Screen.X);
+		const float ScreenH = static_cast<float>(Layout.Screen.Y);
+		const float Ui = UiScale(ScreenH);
+		Plan.Ui = Ui;
+		const FLinearColor Gold(1.0f, 0.85f, 0.2f);
+		Plan.Accent = View.bPassed ? Gold : FLinearColor(1.0f, 0.4f, 0.35f);
+		const float Pad = 26.0f * Ui;
+		const float Spacing = 10.0f * Ui;
+
+		// The buttons: one size of label, padded into pills at least MinButtonHeight tall.
+		const float ButtonH = FMath::Max(MinButtonHeight, Layout.Px(LessonHUD::CardButtonDesignHeight));
+		const float LabelSize = FMath::RoundToFloat(FMath::Clamp(ButtonH * 0.36f, Layout.Px(KiteHUDType::Caption), Layout.Px(KiteHUDType::Title)));
+		const float ButtonPadX = 0.7f * ButtonH;
+		const float ButtonGap = 0.25f * ButtonH;
+		TArray<float> ButtonW;
+		Plan.ButtonText.Reset();
+		for (const FLessonCardButton& B : View.CardButtons)
+		{
+			const FCardButtonText T = MeasureCardButton(B, LabelSize);
+			Plan.ButtonText.Add(T);
+			ButtonW.Add(FMath::Max(static_cast<float>(T.Label.X + T.Gap + T.Hint.X) + 2.0f * ButtonPadX, 2.4f * ButtonH));
+		}
+
+		// The free band at the card's height (clear of the touch buttons): the card is never wider.
+		const FVector2D Band = Layout.CentreBand(Top, Top + 0.5f * ScreenH);
+		const float BandW = FMath::Max(static_cast<float>(Band.Y - Band.X), 200.0f * Ui);
+		const float MaxInner = FMath::Max(BandW - 2.0f * Pad, 1.0f);
+
+		// Rows of buttons: as many to a row as fit in the band.
+		TArray<TArray<int32>> Rows;
+		float RowsW = 0.0f;
+		{
+			TArray<int32> Row;
+			float W = 0.0f;
+			for (int32 I = 0; I < ButtonW.Num(); ++I)
+			{
+				const float Add = (Row.Num() > 0 ? ButtonGap : 0.0f) + ButtonW[I];
+				if (Row.Num() > 0 && W + Add > MaxInner)
+				{
+					Rows.Add(Row);
+					RowsW = FMath::Max(RowsW, W);
+					Row.Reset();
+					W = 0.0f;
+				}
+				W += (Row.Num() > 0 ? ButtonGap : 0.0f) + ButtonW[I];
+				Row.Add(I);
+			}
+			if (Row.Num() > 0)
+			{
+				Rows.Add(Row);
+				RowsW = FMath::Max(RowsW, W);
+			}
+		}
+
+		// The text lines, shrunk where they would overflow the band.
+		Plan.Lines.Reset();
+		auto Add = [&](const FString& Text, const FLinearColor& Ink, float Scale, bool bStars = false)
+		{
+			if (Text.IsEmpty())
+			{
+				return;
+			}
+			FCardLine& L = Plan.Lines.AddDefaulted_GetRef();
+			L.Text = Text;
+			L.Ink = Ink;
+			L.Scale = Scale * Ui;
+			L.bStars = bStars;
+			if (bStars)
+			{
+				L.W = 3.0f * 56.0f * Ui;
+				L.H = 50.0f * Ui;
+				return;
+			}
+			FVector2D Size = Measure(L.Text, L.Scale);
+			if (Size.X > MaxInner && Size.X > 0.0)
+			{
+				L.Scale *= MaxInner / static_cast<float>(Size.X);
+				Size = Measure(L.Text, L.Scale);
+			}
+			L.W = static_cast<float>(Size.X);
+			L.H = static_cast<float>(Size.Y);
+		};
+		Add(View.CardTitle, Plan.Accent, 1.8f);
+		Add(View.CardLesson, FLinearColor::White, 1.3f);
+		Add(View.CardStarsText, Gold, 1.0f, true);
+		Add(View.CardResult, FLinearColor(0.85f, 0.9f, 0.95f), 1.2f);
+		Add(View.CardBest, FLinearColor(0.55f, 0.9f, 1.0f), 1.1f);
+		Add(View.CardNextStar, FLinearColor(0.8f, 0.85f, 0.9f), 1.0f);
+		// No CardActions line: the buttons below say it, each with its key.
+
+		float TextW = 0.0f;
+		float TextH = 0.0f;
+		for (const FCardLine& L : Plan.Lines)
+		{
+			TextW = FMath::Max(TextW, L.W);
+			TextH += L.H + Spacing;
+		}
+		const float ButtonsTop = TextH + 6.0f * Ui;
+		const float ButtonsH = Rows.Num() * ButtonH + FMath::Max(Rows.Num() - 1, 0) * ButtonGap;
+		const float InnerW = FMath::Min(FMath::Max(TextW, RowsW), MaxInner);
+		const float InnerH = ButtonsTop + ButtonsH;
+		const float CardW = InnerW + 2.0f * Pad;
+		const float CardH = InnerH + 2.0f * Pad;
+
+		// Down from Top, but up again if it would run off the bottom; centred in the band.
+		const float Bottom = ScreenH - Layout.Px(8.0f);
+		const float CardTop = FMath::Max(FMath::Min(Top, Bottom - CardH), FMath::Min(Layout.TopY, Top));
+		const FVector2D CardBand = Layout.CentreBand(CardTop, CardTop + CardH);
+		const float CardBandW = FMath::Max(static_cast<float>(CardBand.Y - CardBand.X), CardW);
+		const float CardX = FMath::Clamp(ScreenW * 0.5f - CardW * 0.5f, static_cast<float>(CardBand.X), static_cast<float>(CardBand.X) + CardBandW - CardW);
+		Plan.CentreX = CardX + CardW * 0.5f;
+		Plan.Geometry.Card = FBox2D(FVector2D(CardX, CardTop), FVector2D(CardX + CardW, CardTop + CardH));
+
+		float Y = CardTop + Pad;
+		for (FCardLine& L : Plan.Lines)
+		{
+			L.Y = Y;
+			Y += L.H + Spacing;
+		}
+		Plan.Geometry.Buttons.SetNum(View.CardButtons.Num());
+		float RowY = CardTop + Pad + ButtonsTop;
+		for (const TArray<int32>& Row : Rows)
+		{
+			float W = 0.0f;
+			for (int32 K = 0; K < Row.Num(); ++K)
+			{
+				W += (K > 0 ? ButtonGap : 0.0f) + ButtonW[Row[K]];
+			}
+			// A row wider than the card (a single long button in a narrow band) is squeezed to fit.
+			const float Squeeze = W > InnerW ? InnerW / W : 1.0f;
+			float X = Plan.CentreX - 0.5f * W * Squeeze;
+			for (const int32 I : Row)
+			{
+				const float BW = ButtonW[I] * Squeeze;
+				Plan.Geometry.Buttons[I] = FBox2D(FVector2D(X, RowY), FVector2D(X + BW, RowY + ButtonH));
+				X += BW + ButtonGap * Squeeze;
+			}
+			RowY += ButtonH + ButtonGap;
+		}
+		return true;
+	}
+}
+
+FLessonCardGeometry FLessonHUDLayer::ComputeResultCard(const FKiteHUDLayout& Layout, float Top, float MinButtonHeight, TFunctionRef<FVector2D(const FString&, float)> Measure) const
+{
+	LessonHUDPrivate::FCardPlan Plan;
+	return LessonHUDPrivate::PlanResultCard(View, Layout, Top, MinButtonHeight, Measure, Plan) ? Plan.Geometry : FLessonCardGeometry();
+}
+
+FLessonCardGeometry FLessonHUDLayer::DrawResultCard(AHUD& HUD, const FKiteHUDLayout& Layout, float Top, float MinButtonHeight, TConstArrayView<bool> Pressed) const
 {
 	using namespace LessonHUDPrivate;
-	if (!View.bResultCard)
+	FCardPlan Plan;
+	auto Measure = [&HUD](const FString& Text, float Scale)
 	{
-		return;
-	}
-	const float Ui = UiScale(ScreenH);
-	const FLinearColor Gold(1.0f, 0.85f, 0.2f);
-	const FLinearColor Accent = View.bPassed ? Gold : FLinearColor(1.0f, 0.4f, 0.35f);
-	struct FLine { FString Text; FLinearColor Ink; float Scale; float W = 0.0f; float H = 0.0f; bool bStars = false; };
-	TArray<FLine> Lines;
-	auto Add = [&](const FString& Text, const FLinearColor& Ink, float Scale, bool bStars = false)
-	{
-		if (Text.IsEmpty())
-		{
-			return;
-		}
-		FLine& L = Lines.AddDefaulted_GetRef();
-		L.Text = Text;
-		L.Ink = Ink;
-		L.Scale = Scale * Ui;
-		L.bStars = bStars;
-		if (bStars)
-		{
-			L.W = 3.0f * 56.0f * Ui;
-			L.H = 50.0f * Ui;
-		}
-		else
-		{
-			HUD.GetTextSize(L.Text, L.W, L.H, nullptr, L.Scale);
-		}
+		float W = 0.0f;
+		float H = 0.0f;
+		HUD.GetTextSize(Text, W, H, nullptr, Scale);
+		return FVector2D(W, H);
 	};
-	Add(View.CardTitle, Accent, 1.8f);
-	Add(View.CardLesson, FLinearColor::White, 1.3f);
-	Add(View.CardStarsText, Gold, 1.0f, true);
-	Add(View.CardResult, FLinearColor(0.85f, 0.9f, 0.95f), 1.2f);
-	Add(View.CardBest, FLinearColor(0.55f, 0.9f, 1.0f), 1.1f);
-	Add(View.CardNextStar, FLinearColor(0.8f, 0.85f, 0.9f), 1.0f);
-	Add(View.CardActions, Gold, 1.15f);
-
-	const float Spacing = 10.0f * Ui;
-	float CardW = 0.0f;
-	float CardH = 0.0f;
-	for (const FLine& L : Lines)
+	if (!PlanResultCard(View, Layout, Top, MinButtonHeight, Measure, Plan))
 	{
-		CardW = FMath::Max(CardW, L.W);
-		CardH += L.H + Spacing;
+		return FLessonCardGeometry();
 	}
-	CardH -= Spacing;
-	const float Pad = 26.0f * Ui;
-	CardW = FMath::Min(CardW, ScreenW - 2.0f * Pad - 32.0f);
-	const float Top = FMath::Max(ScreenH * 0.26f, 16.0f + Pad);
-	const float Left = ScreenW * 0.5f - CardW * 0.5f - Pad;
-	KiteHUDDraw::Panel(LessonHUDStylePrivate::CanvasOf(HUD), FBox2D(FVector2D(Left, Top - Pad), FVector2D(Left + CardW + 2.0f * Pad, Top + CardH + Pad)), Ui, FLinearColor(0.01f, 0.03f, 0.07f, 0.84f), FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f));
-	float Y = Top;
-	for (const FLine& L : Lines)
+	UCanvas* Canvas = LessonHUDStylePrivate::CanvasOf(HUD);
+	const float Ui = Plan.Ui;
+	const FLinearColor Gold(1.0f, 0.85f, 0.2f);
+	const FLinearColor& Accent = Plan.Accent;
+	KiteHUDDraw::Panel(Canvas, Plan.Geometry.Card, Ui, FLinearColor(0.01f, 0.03f, 0.07f, 0.84f), FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f));
+	for (const FCardLine& L : Plan.Lines)
 	{
 		if (L.bStars)
 		{
@@ -1153,17 +1359,51 @@ void FLessonHUDLayer::DrawResultCard(AHUD& HUD, float ScreenW, float ScreenH) co
 			const float Step = 56.0f * Ui;
 			for (int32 I = 0; I < FLessonProgressBook::MaxStars; ++I)
 			{
-				const FVector2D C(ScreenW * 0.5f + (I - 1) * Step, Y + L.H * 0.5f);
+				const FVector2D C(Plan.CentreX + (I - 1) * Step, L.Y + L.H * 0.5f);
 				const bool bFilled = I < View.CardStars;
 				DrawStar(HUD, C, R, bFilled, bFilled ? Gold : FLinearColor(0.45f, 0.5f, 0.55f, 0.9f));
 			}
 		}
 		else
 		{
-			HUD.DrawText(L.Text, L.Ink, ScreenW * 0.5f - L.W * 0.5f, Y, nullptr, L.Scale);
+			HUD.DrawText(L.Text, L.Ink, Plan.CentreX - L.W * 0.5f, L.Y, nullptr, L.Scale);
 		}
-		Y += L.H + Spacing;
 	}
+
+	// The buttons: pills in the menus' look, the primary gold, the rest glass; pressed ones sink a little.
+	for (int32 I = 0; I < View.CardButtons.Num() && I < Plan.Geometry.Buttons.Num(); ++I)
+	{
+		const FLessonCardButton& B = View.CardButtons[I];
+		const FCardButtonText& T = Plan.ButtonText[I];
+		const bool bDown = Pressed.IsValidIndex(I) && Pressed[I];
+		FBox2D Box = Plan.Geometry.Buttons[I];
+		if (bDown)
+		{
+			Box = Box.ExpandBy(-0.04 * Box.GetSize().Y);
+		}
+		const float Radius = static_cast<float>(Box.GetSize().Y) * 0.5f;
+		const FLinearColor Fill = B.bPrimary
+			? (bDown ? FLinearColor(0.85f, 0.68f, 0.18f, 1.0f) : KiteHUDPalette::Gold)
+			: (bDown ? FLinearColor(1.0f, 1.0f, 1.0f, 0.34f) : FLinearColor(1.0f, 1.0f, 1.0f, 0.16f));
+		if (!B.bPrimary)
+		{
+			// A soft rim so a glass pill reads as a button over the card.
+			KiteHUDDraw::RoundedRect(Canvas, Box.ExpandBy(1.5 * Ui), Radius + 1.5f * Ui, FLinearColor(1.0f, 1.0f, 1.0f, 0.28f));
+			KiteHUDDraw::RoundedRect(Canvas, Box, Radius, FLinearColor(0.02f, 0.06f, 0.11f, 0.9f));
+		}
+		KiteHUDDraw::RoundedRect(Canvas, Box, Radius, Fill);
+		const FLinearColor Ink = B.bPrimary ? FLinearColor(0.06f, 0.05f, 0.02f, 1.0f) : KiteHUDPalette::Ink;
+		const FLinearColor HintInk = B.bPrimary ? FLinearColor(0.2f, 0.16f, 0.05f, 0.85f) : KiteHUDPalette::InkDim;
+		const float TotalW = static_cast<float>(T.Label.X + T.Gap + T.Hint.X);
+		const FVector2D C = Box.GetCenter();
+		const float X = static_cast<float>(C.X) - 0.5f * TotalW;
+		KiteHUDDraw::Text(Canvas, B.Label, FVector2D(X, C.Y - 0.5 * T.Label.Y), T.LabelSize, EKiteHUDFont::Bold, Ink, EKiteHUDAlign::Left, !B.bPrimary);
+		if (!B.KeyHint.IsEmpty())
+		{
+			KiteHUDDraw::Text(Canvas, B.KeyHint, FVector2D(X + T.Label.X + T.Gap, C.Y - 0.5 * T.Hint.Y), T.HintSize, EKiteHUDFont::Regular, HintInk, EKiteHUDAlign::Left, false);
+		}
+	}
+	return Plan.Geometry;
 }
 
 void FLessonHUDLayer::DrawArcCue(AHUD& HUD, const FVector2D& Centre, float Radius) const

@@ -47,6 +47,23 @@ FBox2D FKiteTouchLayout::RightThumbRect() const
 	return Box;
 }
 
+float FKiteTouchLayout::PowerSliderValueAt(float Y) const
+{
+	// The knob's centre travels between the strip's rounded ends: the top is the bar out, the bottom in.
+	const float R = PowerSliderKnobRadius();
+	const float Top = static_cast<float>(PowerSlider.Min.Y) + R;
+	const float Travel = static_cast<float>(PowerSlider.Max.Y) - R - Top;
+	return Travel > KINDA_SMALL_NUMBER ? FMath::Clamp((Y - Top) / Travel, 0.0f, 1.0f) : 0.0f;
+}
+
+FVector2D FKiteTouchLayout::PowerSliderKnob(float Value) const
+{
+	const float R = PowerSliderKnobRadius();
+	const float Top = static_cast<float>(PowerSlider.Min.Y) + R;
+	const float Bottom = static_cast<float>(PowerSlider.Max.Y) - R;
+	return FVector2D(PowerSlider.GetCenter().X, FMath::Lerp(Top, Bottom, FMath::Clamp(Value, 0.0f, 1.0f)));
+}
+
 float KiteTouch::UnshapeStickSteer(float Steer, float DeadZone, float FullBarAt)
 {
 	// The inverse of the rider's linear ramp from the dead zone's edge to FullBarAt, with its clamps.
@@ -104,7 +121,7 @@ FVector2D KiteTouch::ViewToHUDCanvas(const FVector2D& ViewPoint, const FVector2D
 
 namespace
 {
-	/** The boxes round the buttons that pass the filter and round the idle sticks, with a millimetre of air. */
+	/** The boxes round the buttons that pass the filter, round the sticks and round the power slider, with a millimetre of air. */
 	template <typename FilterType>
 	TArray<FBox2D> ControlBoxes(const FKiteTouchModel& Model, FilterType&& Filter)
 	{
@@ -128,10 +145,15 @@ namespace
 				Add(Layout.Centre(Button), Layout.Radius(Button));
 			}
 		}
-		Add(Layout.BoardStickHome, Layout.StickIdleRadius);
+		// The board stick's base is drawn at its full throw; the kite stick's idle hint is smaller.
+		Add(Layout.BoardStickHome, Layout.StickRadius);
 		if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
 		{
 			Add(Layout.KiteStickHome, Layout.StickIdleRadius);
+		}
+		if (Model.IsPowerSliderShown())
+		{
+			Boxes.Add(Layout.PowerSlider.ExpandBy(Air));
 		}
 		return Boxes;
 	}
@@ -212,7 +234,6 @@ FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVect
 	const float TopR = FMath::Max(Size(TopRadiusMm), MinRadius);
 	Layout.StickRadius = FMath::Max(Size(StickRadiusMm), 2.0f * MinRadius);
 	Layout.StickIdleRadius = FMath::Min(FMath::Max(Size(StickIdleRadiusMm), MinRadius), Layout.StickRadius);
-	Layout.PowerStickRadius = FMath::Max(Size(PowerStickRadiusMm), MinRadius);
 	Layout.HitSlop = HitSlopMm * U;
 
 	auto Set = [&Layout](EKiteTouchButton Button, const FVector2D& Centre, float Radius)
@@ -262,12 +283,28 @@ FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVect
 	Layout.LeftZone = FBox2D(FVector2D(0.0f, ZoneTop), FVector2D(Middle, ViewSize.Y));
 	Layout.RightZone = FBox2D(FVector2D(Middle, ZoneTop), FVector2D(ViewSize.X, ViewSize.Y));
 
-	// The idle board stick where the left thumb rests, level with JUMP; the kite stick (Drag mode) left of
-	// the right thumb's cluster.
-	const float IdleR = Layout.StickIdleRadius;
-	Layout.BoardStickHome = FVector2D(FMath::Max(ThumbSide, Left + Corner + IdleR), Jump.Y);
+	// The power slider just inside the right thumb's cluster, towards the middle of the screen: beside
+	// JUMP there is no room (the trick buttons are above and to its left, the safe area's edge to its
+	// right), and a strip on the far side of the trick buttons is reached by the thumb's tip alone, so a
+	// thumb on JUMP or a trick button never lies across it. Its foot is level with JUMP's.
+	const FBox2D Inner(Layout.Safe.Min + FVector2D(Corner, Corner), Layout.Safe.Max - FVector2D(Corner, Corner));
 	const float ClusterLeft = static_cast<float>(Layout.RightThumbRect().Min.X);
-	Layout.KiteStickHome = FVector2D(FMath::Max(ClusterLeft - Gap - IdleR, Middle + IdleR), Jump.Y);
+	const float SliderW = FMath::Max(Size(PowerSliderWidthMm), 2.0f * MinRadius);
+	const float SliderH = FMath::Max(Size(PowerSliderLengthMm), 3.0f * SliderW);
+	const float SliderRight = FMath::Max(ClusterLeft - Gap, Middle + SliderW);
+	const float SliderBottom = FMath::Min(static_cast<float>(Jump.Y) + JumpR, static_cast<float>(Inner.Max.Y));
+	Layout.PowerSlider = FBox2D(FVector2D(SliderRight - SliderW, SliderBottom - SliderH), FVector2D(SliderRight, SliderBottom));
+
+	// The board stick's fixed base where the left thumb rests: far enough from the side and the bottom
+	// that a full throw in every direction is inside the safe area (the Dynamic Island's side, the home
+	// indicator), so the thumb never has to leave the glass to reach full lock. The kite stick's idle
+	// hint (Drag mode) left of the power slider.
+	const float IdleR = Layout.StickIdleRadius;
+	const float Throw = Layout.StickRadius;
+	Layout.BoardStickHome = FVector2D(
+		FMath::Max(Size(BoardStickFromSideMm), Left + Corner + Throw),
+		static_cast<float>(ViewSize.Y) - FMath::Max(Size(BoardStickFromBottomMm), Bottom + Corner + Throw));
+	Layout.KiteStickHome = FVector2D(FMath::Max(static_cast<float>(Layout.PowerSlider.Min.X) - Gap - IdleR, Middle + IdleR), Jump.Y);
 	return Layout;
 }
 
@@ -293,22 +330,6 @@ FVector2D KiteTouch::StickValue(const FVector2D& Offset, float Radius, float Dea
 	return Stick / Magnitude * Scaled;
 }
 
-float KiteTouch::PowerStickValue(float TravelDown, float Radius, float DeadzoneFraction, float Curve)
-{
-	if (Radius <= KINDA_SMALL_NUMBER)
-	{
-		return 0.0f;
-	}
-	const float Magnitude = FMath::Abs(TravelDown) / Radius;
-	const float Dead = FMath::Clamp(DeadzoneFraction, 0.0f, 0.95f);
-	if (Magnitude <= Dead)
-	{
-		return 0.0f;
-	}
-	const float Scaled = FMath::Clamp((Magnitude - Dead) / (1.0f - Dead), 0.0f, 1.0f);
-	return FMath::Sign(TravelDown) * FMath::Pow(Scaled, FMath::Max(Curve, 0.1f));
-}
-
 bool KiteTouch::HitCircle(const FVector2D& Point, const FVector2D& Centre, float Radius)
 {
 	return FVector2D::DistSquared(Point, Centre) <= FMath::Square(FMath::Max(Radius, 0.0f));
@@ -317,7 +338,16 @@ bool KiteTouch::HitCircle(const FVector2D& Point, const FVector2D& Centre, float
 void FKiteTouchStick::Begin(int32 InPointerIndex, const FVector2D& At)
 {
 	PointerIndex = InPointerIndex;
+	bFixed = false;
 	Origin = At;
+	Finger = At;
+}
+
+void FKiteTouchStick::BeginFixed(int32 InPointerIndex, const FVector2D& Centre, const FVector2D& At)
+{
+	PointerIndex = InPointerIndex;
+	bFixed = true;
+	Origin = Centre;
 	Finger = At;
 }
 
@@ -330,7 +360,7 @@ void FKiteTouchStick::Move(const FVector2D& At)
 	Finger = At;
 	const FVector2D Offset = Finger - Origin;
 	const double Distance = Offset.Size();
-	if (bFollow && Distance > Radius && Radius > 0.0f)
+	if (bFollow && !bFixed && Distance > Radius && Radius > 0.0f)
 	{
 		// Dragged past the rim: the base comes along, so pulling back starts to reverse at once.
 		Origin = Finger - Offset / Distance * Radius;
@@ -365,6 +395,8 @@ FKiteTouchModel::FKiteTouchModel()
 	}
 	// The kite stick springs the bar back to the middle like the right stick: it does not follow.
 	KiteStick.bFollow = false;
+	// The board stick's base is fixed (BeginFixed).
+	BoardStick.bFollow = false;
 }
 
 void FKiteTouchModel::SetLayout(const FKiteTouchLayout& InLayout)
@@ -372,7 +404,6 @@ void FKiteTouchModel::SetLayout(const FKiteTouchLayout& InLayout)
 	Layout = InLayout;
 	BoardStick.Radius = Layout.StickRadius;
 	KiteStick.Radius = Layout.StickRadius;
-	JumpStick.Radius = Layout.PowerStickRadius;
 }
 
 void FKiteTouchModel::SetKiteMode(EKiteTouchKiteMode InMode)
@@ -390,54 +421,36 @@ void FKiteTouchModel::SetPowerMode(EKiteTouchPowerMode InMode)
 	if (PowerMode != InMode)
 	{
 		PowerMode = InMode;
-		// JUMP means something else now: the thumb on it lets go, and nothing pops.
-		ButtonPointer[static_cast<int32>(EKiteTouchButton::Jump)] = INDEX_NONE;
-		JumpStick.End();
-		UpdateJump(false);
+		// The slider comes or goes: the thumb on it lets go, and the bar stays where it is.
+		SliderPointer = INDEX_NONE;
+		bSliderPending = false;
 	}
 }
 
-float FKiteTouchModel::GetJumpStickPower() const
+void FKiteTouchModel::PowerSliderArrived()
 {
-	if (PowerMode != EKiteTouchPowerMode::Stick || !JumpStick.IsActive())
+	if (!IsPowerSliderHeld())
 	{
-		return 0.0f;
+		bSliderPending = false;
 	}
-	return KiteTouch::PowerStickValue(static_cast<float>(JumpStick.GetOffset().Y), JumpStick.Radius, KiteTouchSizes::PowerStickDeadzone, KiteTouchSizes::PowerStickCurve);
 }
 
-void FKiteTouchModel::UpdateJump(bool bThumbLifted)
+void FKiteTouchModel::SyncPowerSlider(float Bar)
 {
-	bool bWant = false;
-	if (IsHeld(EKiteTouchButton::Jump))
+	if (!HasPowerSliderRequest())
 	{
-		if (PowerMode == EKiteTouchPowerMode::Tilt || Context.bAirborne)
-		{
-			// The plain button, and in the air the tuck: held for as long as the thumb is on it.
-			bWant = true;
-		}
-		else
-		{
-			// On the water the stick pulled down loads the edge; eased back, it lets the load go.
-			bWant = GetJumpStickPower() >= (bJumpDown ? KiteTouchSizes::JumpUnloadPower : KiteTouchSizes::JumpLoadPower);
-		}
+		SliderValue = FMath::Clamp(Bar, 0.0f, 1.0f);
 	}
-	if (bWant == bJumpDown)
+}
+
+bool FKiteTouchModel::HitsPowerSlider(const FVector2D& At, bool bWithSlop) const
+{
+	if (!IsPowerSliderShown() || Layout.PowerSlider.GetSize().X <= 0.0)
 	{
-		return;
+		return false;
 	}
-	bJumpDown = bWant;
-	if (bWant)
-	{
-		bJumpPressUnreported = true;
-		bJumpCancelPending = false;
-	}
-	else if (!bThumbLifted)
-	{
-		// Not let go of: eased off, or landed with the thumb at rest. Nothing pops.
-		bJumpCancelPending = true;
-		bJumpPressUnreported = false;
-	}
+	const float Slop = bWithSlop ? Layout.HitSlop : 0.0f;
+	return Layout.PowerSlider.ExpandBy(Slop).IsInsideOrOn(At);
 }
 
 bool FKiteTouchModel::IsButtonShown(EKiteTouchButton Button) const
@@ -494,8 +507,6 @@ void FKiteTouchModel::SetRiderContext(const FKiteTouchRiderContext& InContext)
 			ButtonPointer[Index] = INDEX_NONE;
 		}
 	}
-	// Taking off or landing with the thumb on JUMP: the tuck in the air, the load only when pulled down.
-	UpdateJump(false);
 }
 
 EKiteTouchButton FKiteTouchModel::HitButton(const FVector2D& At) const
@@ -608,7 +619,7 @@ bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
 	{
 		return false;
 	}
-	if (BoardStick.GetPointerIndex() == PointerIndex || KiteStick.GetPointerIndex() == PointerIndex)
+	if (BoardStick.GetPointerIndex() == PointerIndex || KiteStick.GetPointerIndex() == PointerIndex || SliderPointer == PointerIndex)
 	{
 		return true;
 	}
@@ -620,6 +631,19 @@ bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
 		}
 	}
 
+	auto TakeSlider = [this, PointerIndex, &At]()
+	{
+		// The knob goes to the thumb and stays the thumb's until it lifts.
+		SliderPointer = PointerIndex;
+		SliderValue = Layout.PowerSliderValueAt(static_cast<float>(At.Y));
+		bSliderPending = true;
+	};
+	// On the strip itself the slider wins; in the slop round it a button that is also hit comes first.
+	if (!IsPowerSliderHeld() && HitsPowerSlider(At, false))
+	{
+		TakeSlider();
+		return true;
+	}
 	if (HitsGrabChord(At))
 	{
 		Press(EKiteTouchButton::GrabFront, PointerIndex);
@@ -631,22 +655,20 @@ bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
 	{
 		const bool bJumpFree = !IsHeld(EKiteTouchButton::Jump);
 		Press(Button, PointerIndex);
-		if (Button == EKiteTouchButton::Jump && bJumpFree)
-		{
-			if (PowerMode == EKiteTouchPowerMode::Stick)
-			{
-				// The power stick centres where the thumb lands: touching JUMP alone changes nothing.
-				JumpStick.Begin(PointerIndex, At);
-			}
-			UpdateJump(false);
-		}
+		bJumpPressUnreported |= Button == EKiteTouchButton::Jump && bJumpFree;
+		return true;
+	}
+	if (!IsPowerSliderHeld() && HitsPowerSlider(At))
+	{
+		TakeSlider();
 		return true;
 	}
 	if (Layout.LeftZone.IsInsideOrOn(At) && !BoardStick.IsActive())
 	{
-		BoardStick.Begin(PointerIndex, At);
+		// The base is fixed: the thumb's offset from it is the stick's deflection from the first frame.
+		BoardStick.BeginFixed(PointerIndex, Layout.BoardStickHome, At);
 		// Touched down while loading or in the air: the trick stick (IA_Rotate held with it).
-		bBoardStickTrick = bTrickButtons && (Context.bAirborne || bJumpDown);
+		bBoardStickTrick = bTrickButtons && (Context.bAirborne || IsJumpDown());
 		return true;
 	}
 	if (KiteMode == EKiteTouchKiteMode::Drag && Layout.RightZone.IsInsideOrOn(At) && !KiteStick.IsActive())
@@ -669,11 +691,11 @@ bool FKiteTouchModel::PointerMove(int32 PointerIndex, const FVector2D& At)
 		KiteStick.Move(At);
 		return true;
 	}
-	if (JumpStick.GetPointerIndex() == PointerIndex)
+	if (SliderPointer == PointerIndex)
 	{
-		// The touch is the power stick's wherever it goes: it never presses a trick button on the way.
-		JumpStick.Move(At);
-		UpdateJump(false);
+		// The touch is the slider's wherever it goes: it never presses a button on the way.
+		SliderValue = Layout.PowerSliderValueAt(static_cast<float>(At.Y));
+		bSliderPending = true;
 		return true;
 	}
 	// A thumb that slides off a button keeps holding it: a load is not popped by a wobble. The grabs
@@ -703,9 +725,13 @@ bool FKiteTouchModel::PointerUp(int32 PointerIndex, const FVector2D& At)
 		KiteStick.End();
 		bTaken = true;
 	}
-	const bool bJumpThumb = ButtonPointer[static_cast<int32>(EKiteTouchButton::Jump)] == PointerIndex;
-	// The stick is let go where the thumb last moved to (the lift's own position is not trusted: some
-	// platforms report none): pulled down there, the pop.
+	if (SliderPointer == PointerIndex)
+	{
+		// Let go where the thumb last moved it (the lift's own position is not trusted: some platforms
+		// report none). The knob stays there.
+		SliderPointer = INDEX_NONE;
+		bTaken = true;
+	}
 	for (int32& Pointer : ButtonPointer)
 	{
 		if (Pointer == PointerIndex)
@@ -714,11 +740,6 @@ bool FKiteTouchModel::PointerUp(int32 PointerIndex, const FVector2D& At)
 			bTaken = true;
 		}
 	}
-	if (bJumpThumb)
-	{
-		JumpStick.End();
-		UpdateJump(true);
-	}
 	return bTaken;
 }
 
@@ -726,15 +747,14 @@ void FKiteTouchModel::ReleaseAll()
 {
 	BoardStick.End();
 	KiteStick.End();
-	JumpStick.End();
+	SliderPointer = INDEX_NONE;
+	bSliderPending = false;
 	bBoardStickTrick = false;
 	for (int32& Pointer : ButtonPointer)
 	{
 		Pointer = INDEX_NONE;
 	}
-	bJumpDown = false;
 	bJumpPressUnreported = false;
-	bJumpCancelPending = false;
 	bPausePending = false;
 	bRecentrePending = false;
 	bHookPending = false;
@@ -749,15 +769,12 @@ FKiteTouchFrame FKiteTouchModel::ConsumeFrame()
 	{
 		const FVector2D Kite = KiteStick.GetValue();
 		Frame.Steer = static_cast<float>(Kite.X);
-		// Thumb down is the stick pulled back: the bar in.
-		Frame.Sheet = static_cast<float>(-Kite.Y);
+		// Thumb down is the stick pulled back: the bar in. With the power slider the bar is the slider's
+		// alone (a stick that springs back would pull the bar off where the slider left it).
+		Frame.Sheet = PowerMode == EKiteTouchPowerMode::Slider ? 0.0f : static_cast<float>(-Kite.Y);
 	}
-	// The JUMP stick's power, with the kite stick's in Drag mode (either thumb position may set the bar).
-	Frame.Sheet = FMath::Clamp(Frame.Sheet + GetJumpStickPower(), -1.0f, 1.0f);
-	Frame.bJump = bJumpDown || bJumpPressUnreported;
-	Frame.bJumpCancel = bJumpCancelPending;
+	Frame.bJump = IsJumpDown() || bJumpPressUnreported;
 	bJumpPressUnreported = false;
-	bJumpCancelPending = false;
 	Frame.bRotate = IsBoardStickTrick();
 	Frame.bGrabFront = IsHeld(EKiteTouchButton::GrabFront);
 	Frame.bGrabBack = IsHeld(EKiteTouchButton::GrabBack);

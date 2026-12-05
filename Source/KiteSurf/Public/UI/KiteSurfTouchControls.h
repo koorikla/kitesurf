@@ -14,15 +14,18 @@ class FKiteInputDeviceTracker;
 
 /**
  * The phone's controls in a ride: the tilt bar (hold the phone like the bar: roll to steer) and the
- * on-screen controls (board stick under the left thumb, JUMP under the right, pause and recentre at the
- * top). JUMP is the power stick (FKiteTouchModel::GetJumpStick): pulled down, the bar comes in and the
- * pop loads; let go there, the rider pops; pushed up, the bar goes out. The phone's pitch is the power
- * instead when the player picks it (Settings > TOUCH POWER: TILT; SetPowerMode). They show on a touch screen until a gamepad
- * is used, and hide while the game is paused.
+ * on-screen controls (the board stick's fixed base under the left thumb; JUMP under the right with the
+ * trick buttons round it and the power slider just inside them; pause and recentre at the top). JUMP is a
+ * plain button: hold to load the edge, let go to pop, hold in the air to tuck. The power slider sets the
+ * bar and leaves it where the thumb left it (FKiteTouchModel::GetPowerSlider). The phone's pitch is the
+ * power instead when the player picks it (Settings > TOUCH POWER: TILT; SetPowerMode). They show on a
+ * touch screen until a gamepad is used, and hide while the game is paused.
  *
- * Nothing here moves the rider directly: every frame the controls' values are injected into the
- * rider's own Enhanced Input actions (IA_Steer, IA_Sheet, IA_Edge, IA_WeightShift, IA_Jump, ...),
- * the ones the keys and the gamepad are mapped to, so gameplay code has one path for every device.
+ * Every frame the controls' values are injected into the rider's own Enhanced Input actions (IA_Steer,
+ * IA_Sheet, IA_Edge, IA_WeightShift, IA_Jump, ...), the ones the keys and the gamepad are mapped to, so
+ * gameplay code has one path for every device. The one exception is the power slider: it is a bar
+ * position that stays, not a stick, so it sets the rider's bar (AKiteRiderPawn::SheetKite, as a ride's
+ * start does; KiteTouch::DrivePowerSlider).
  *
  * One per local player; the overlay is a Slate widget on the game viewport, under the menus.
  */
@@ -75,9 +78,15 @@ public:
 
 	void SetKiteMode(EKiteTouchKiteMode Mode);
 	EKiteTouchKiteMode GetKiteMode() const { return Model.GetKiteMode(); }
-	/** Where the power comes from: JUMP as a stick (the default) or the phone's pitch (Settings > TOUCH POWER). */
+	/** Where the power comes from: the slider (the default) or the phone's pitch (Settings > TOUCH POWER). */
 	void SetPowerMode(EKiteTouchPowerMode Mode);
 	EKiteTouchPowerMode GetPowerMode() const { return Model.GetPowerMode(); }
+	/**
+	 * The player's bar is the power slider's now: the touch controls show (or will, on a touch screen before
+	 * any input) with TOUCH POWER on the slider. A ride then starts with the bar at a riding power that
+	 * holds (AKiteSurfGameMode::StartSheet), not at the middle BAR TO MIDDLE springs to.
+	 */
+	bool UsesPowerSlider() const;
 	void SetTiltSensitivity(float Sensitivity);
 	float GetTiltSensitivity() const { return TiltBar.Sensitivity; }
 
@@ -100,7 +109,7 @@ public:
 	/** What JUMP's charge ring shows, 0..1: the load building while it is held on the water, the tuck in the air. */
 	float GetJumpCharge() const { return JumpCharge; }
 
-	/** The rider's bar, 0 (out) to 1 (in), for the power mark on JUMP. */
+	/** The rider's bar, 0 (out) to 1 (in), for the power slider's lit line and number. */
 	float GetBarPosition() const { return BarPosition; }
 
 	/** Lays the controls out for the overlay's geometry: size in local units, pixels per local unit. */
@@ -157,12 +166,16 @@ namespace KiteTouch
 	 * input, as InjectInputForAction does for the local player subsystem: the actions then fire on
 	 * the next input tick exactly as the gamepad's do. Held inputs must be injected every frame; one
 	 * that stops being injected is released (Completed), which is how letting go of JUMP pops.
-	 *
-	 * A frame with bJumpCancel lets the rider's load go first (AKiteRiderPawn::SetLoadHeld(false)), so the
-	 * release of IA_Jump that follows finds no load to pop from (AKiteRiderPawn::ReleaseLoadAndPop): the
-	 * JUMP stick eased back to the middle cancels the jump instead of popping.
 	 */
 	KITESURF_API void InjectFrame(UEnhancedPlayerInput& PlayerInput, AKiteRiderPawn& Rider, const FKiteTouchFrame& Frame);
+
+	/**
+	 * The power slider's frame. While the slider asks for a bar position (a thumb on it, or one it was left
+	 * at that the bar has not reached), the rider's bar goes there at KiteTouchSizes::PowerSliderRatePerSec
+	 * as a held position (AKiteRiderPawn::SheetKite), and stays when the thumb lifts whatever BAR TO MIDDLE
+	 * says. Otherwise the slider follows the rider's bar, so it always shows where the bar is.
+	 */
+	KITESURF_API void DrivePowerSlider(FKiteTouchModel& Model, AKiteRiderPawn& Rider, float DeltaSeconds);
 
 	/**
 	 * What the contextual buttons need from the rider: in the air or not, hooked in, the bar lost, and

@@ -42,7 +42,7 @@ namespace
 
 	const TCHAR* GetTouchPowerText(EKiteTouchPowerMode Mode)
 	{
-		return Mode == EKiteTouchPowerMode::Tilt ? TEXT("TILT") : TEXT("SLIDER");
+		return Mode == EKiteTouchPowerMode::Tilt ? TEXT("TILT") : TEXT("STICK");
 	}
 
 	FString GetTiltSensitivityText(float Sensitivity)
@@ -590,7 +590,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						]
 					]
 				]
-				// Touch screens: the power on the slider by the right thumb's buttons, or on the phone's pitch
+				// Touch screens: the power on the board stick's up and down, or on the phone's pitch
 				+ SVerticalBox::Slot()
 				.AutoHeight()
 				.Padding(20.0f, 6.0f)
@@ -1160,7 +1160,7 @@ void UKiteSurfSettingsWidget::ToggleTouchKiteMode()
 
 void UKiteSurfSettingsWidget::ToggleTouchPowerMode()
 {
-	TouchPowerMode = TouchPowerMode == EKiteTouchPowerMode::Slider ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Slider;
+	TouchPowerMode = TouchPowerMode == EKiteTouchPowerMode::Stick ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick;
 	if (UKiteSurfTouchControls* Controls = UKiteSurfTouchControls::Find(GetWorld()))
 	{
 		Controls->SetPowerMode(TouchPowerMode);

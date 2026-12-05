@@ -445,10 +445,12 @@ The motion bar frees the right stick anyway, so none of the above conflicts with
 **Touch (iPhone and iPad, `UKiteSurfTouchControls`).** The phone is held in landscape with both
 thumbs and rolled to steer the kite, so the left thumb has the BOARD stick (a fixed base: a touch
 anywhere in the left half leans it towards the thumb) and the right thumb JUMP, a plain button, with
-the trick buttons round it and the POWER slider just inside them (`FKiteTouchModel::GetPowerSlider`;
-Settings > TOUCH POWER: SLIDER, the default. TILT puts the power on the phone's pitch and hides the
-slider). The slider stays where the thumb leaves it, so the power is set before the jump and the
-thumb is free for JUMP and the tricks. Every trick goes through the same Enhanced Input actions as above
+the trick buttons round it. The BOARD stick is also the bar: sideways turns the board, down pulls the
+bar in, up lets it out (`FKiteTouchModel::GetPowerStickBar`; Settings > TOUCH POWER: STICK, the
+default. TILT puts the power on the phone's pitch and gives the stick's up and down back to the
+rider's weight). The left thumb rests on the stick all ride and holds the power, so the right thumb
+is free for JUMP and the tricks (the power was a slider by the right thumb before, and that thumb
+could not hold the power and jump). Every trick goes through the same Enhanced Input actions as above
 (`KiteTouch::InjectFrame`), so the pawn has one input path. The trick buttons are contextual: they
 show only when they can be used (`FKiteTouchModel::IsButtonShown`, from `KiteTouch::RiderContextFor`),
 and sit on two arcs round JUMP (`KiteTouch::PlaceTrickButtons`, from JUMP's centre and radius, so
@@ -457,10 +459,11 @@ well above the 44 pt minimum.
 
 | Action | Touch | When it shows / works | Notes |
 | --- | --- | --- | --- |
-| Power (the bar) | POWER, the vertical strip left of the trick buttons (8 by 28 mm): the knob goes to the thumb, down is the bar in, up the bar out | Always, with TOUCH POWER: SLIDER | It stays where the thumb leaves it; BAR TO MIDDLE does not apply. Not `IA_Sheet`: the slider sets the bar's position (`KiteTouch::DrivePowerSlider`, `AKiteRiderPawn::SheetKite`). A lit line and the number on the knob show the bar; the tick is the riding power (0.7) a ride starts with. A second finger can hold it while the thumb jumps or grabs |
+| Power (the bar) | BOARD stick, up and down: the centre is the riding power (0.7), pulled down to the rim the bar is fully in (1.0), pushed up to the rim fully out (0.0); each half uses its whole throw (`KiteTouch::PowerStickBar`, 20 % dead zone along the axis so a carve does not move the bar) | A riding touch, with TOUCH POWER: STICK | Not `IA_Sheet`: the stick sets the bar's position (`KiteTouch::DrivePowerStick`, `AKiteRiderPawn::SheetKite`), following the thumb at 4 throws a second. Thumb off on the water: the bar eases to the riding power at 1.5 throws a second (not the middle; BAR TO MIDDLE does not apply). In the air with the thumb off, under a trick touch, or while a grab is held (the stick picks its zone), the bar holds where it was. A line through the base, lit from its centre to the bar's place, and POWER with the percentage above it show the bar |
+| Weight fore and aft (`IA_WeightShift`) | Automatic with TOUCH POWER: STICK: neutral while riding, on the tail (-0.6, `KiteTouchSizes::LoadTailWeight`, **estimate**) while JUMP is held on the water | On the water | The stick's up and down was the weight before the power moved on to it. The tail weight that matters is the pop's (`TailWeightPopBonus`, lessons B1/B2), so it comes with the load. Riding nose weight (less drag) and tail weight while not loading are not on the touch screen in this mode; TOUCH POWER: TILT gives the stick's up and down back to the weight |
 | Load and pop (`IA_Jump`) | JUMP, held: the edge loads and the charge ring fills. Let go: the pop | On the water | A tap is a small hop. A thumb that slides off JUMP keeps holding it |
 | Tuck | JUMP, held in the air (reads TUCK) | In the air | Held into the landing it is a load, and letting go pops, as on the pad |
-| Rotation modifier (`IA_Rotate`) | No button: the BOARD stick touched down while JUMP is held (loading), or in the air, is a *trick touch* and holds `IA_Rotate` for as long as it stays down | Trick touch: drawn in the accent colour, labelled TRICK | A touch that began while riding stays the board's carve and weight shift for its whole life, through the pop, so a plain jump stays straight (the reason for the gate, batch A). Lift and touch again in the air to rotate. The stick touched before JUMP is a plain load (the tail weight lessons B1/B2 teach). A trick touch reverts to the board at the landing |
+| Rotation modifier (`IA_Rotate`) | No button: the BOARD stick touched down while JUMP is held (loading), or in the air, is a *trick touch* and holds `IA_Rotate` for as long as it stays down | Trick touch: drawn in the accent colour, labelled TRICK | A touch that began while riding stays the board's carve and the bar for its whole life, through the pop, so a plain jump stays straight (the reason for the gate, batch A) and the power held in stays in. Lift and touch again in the air to rotate (the bar holds meanwhile). The stick touched before JUMP is a plain load (with the tail weight lessons B1/B2 teach, automatically). A trick touch reverts to the board at the landing |
 | Pre-wind | JUMP held, then the BOARD stick touched and held in a direction | On the water | Carries into the air as the rotation |
 | Rotation in the air | BOARD stick, touched down in the air | In the air | Same directions as the left stick |
 | Grab, front hand (`IA_GrabFront`) | GRAB F, held | In the air (inner arc, up and left of JUMP) | The BOARD stick picks the zone while it is held |
@@ -473,17 +476,19 @@ well above the 44 pt minimum.
 Tuning and debugging on a desktop: `kitesurf.Touch.TrickButtons 0` hides the trick buttons and
 turns the trick touch off; `kitesurf.TouchButton <jump|grabf|grabb|both|onefoot|pass|hook|pause|level> <down|up> [finger]`
 puts a finger on a button through Slate (as `kitesurf.Touch` does; `jump down` then `jump up` is the
-load and the pop), `kitesurf.TouchSlider <bar 0..1 | up> [finger]` works the power slider (1 is the bar
-fully in; `up` lifts the finger and the bar stays), `kitesurf.TouchPower <slider|tilt>` switches the
-power's source, and `kitesurf.TouchState` logs which trick buttons show and are held, where they
-are, the trick touch, the rider's rotation modifier and hook, and the power mode with the slider's
-value, whether it is held, where it and the board stick's base are, and the bar. Tests:
+load and the pop), `kitesurf.TouchStick <x -1..1> <y -1..1 | up> [finger]` puts a thumb on the BOARD stick at that
+deflection (y up, so `0 -1` is the bar fully in; `up` lifts it), `kitesurf.TouchPower <stick|tilt>`
+switches the power's source, and `kitesurf.TouchState` logs which trick buttons show and are held,
+where they are, the trick touch, the rider's rotation modifier and hook, and the power mode with the
+bar the stick asks for, whether it is held, whether a return to the riding power is owed, where the
+board stick's base is, and the bar. Tests:
 `KiteSurf.Touch.TrickButtonsShowOnlyWhenUsable`, `GrabChordIsBoardOff`,
-`BoardStickRotatesOnlyWhenTouchedForATrick`, `TrickButtonsTriggerTheirInputActions`, the slider's and
-JUMP's (`PowerSliderHoldsAfterRelease`, `PowerSliderSetsTheBarAndItStays`,
-`JumpButtonHoldReleasePops`, `TrickButtonsPressableWhilePowerHeld`, `PitchNoLongerPowersByDefault`)
+`BoardStickRotatesOnlyWhenTouchedForATrick`, `TrickButtonsTriggerTheirInputActions`, the power stick's and
+JUMP's (`LeftStickVerticalSetsPower`, `LeftStickReleaseReturnsToRidePower`,
+`JumpAndTrickWhileHoldingPower`, `BoardSteerUnchangedByPowerAxis`, `JumpButtonHoldReleasePops`,
+`PitchNoLongerPowersByDefault`)
 and the board stick's (`BoardStickFixedCentre`, `BoardStickFullThrowInsideSafeArea`), and the
-layout tests (`LayoutStaysInTheSafeArea`, `ButtonsClearTheHUDGauges`) over every button and the slider.
+layout tests (`LayoutStaysInTheSafeArea`, `ButtonsClearTheHUDGauges`) over every button.
 `kitesurf.Input` gains arguments for load, pre-wind, grab, board-off and pass, so scripted rides
 and the menu-video recorder can perform tricks.
 

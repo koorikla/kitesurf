@@ -133,11 +133,8 @@ public:
 		// II and LEVEL: small round icons on the HUD's dark glass.
 		IconBrush = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.04f, 0.08f, 0.5f), FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 1.5f);
 		GlyphBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.95f), 1.0f);
-		// The power slider: a dark glass strip (its corner radius is set when it is drawn), lit at the rim
-		// while the thumb is on it, and a knob light enough for its dark number.
-		SliderBrush = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.05f, 0.1f, 0.6f), 4.0f, FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 2.0f);
-		SliderHeldBrush = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.05f, 0.1f, 0.72f), 4.0f, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), 3.0f);
-		SliderKnobBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), FLinearColor(1.0f, 1.0f, 1.0f, 0.95f), 2.0f);
+		// The bar's mark on the board stick's power line: a white dot with a dark rim.
+		MarkBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.98f), FLinearColor(0.01f, 0.06f, 0.11f, 0.9f), 1.5f);
 	}
 
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(100.0f, 100.0f); }
@@ -290,6 +287,28 @@ public:
 				Circle(Home, 0.45f * R, &HintBrush, ShapeLayer + 1);
 				Label(Home, bTrickAir ? TEXT("TRICK") : TEXT("BOARD"), 1.5f, IdleHintColor);
 			}
+			if (Model.UsesPowerStick())
+			{
+				// The stick's up and down is the bar: a line down the base, out at the top and in at the
+				// bottom, lit from the riding power at the centre to where the bar is, with a mark there and
+				// the bar's percentage above the base. Brighter while the thumb holds the power.
+				const bool bPower = Model.IsPowerStickHeld();
+				const float Bar = FMath::Clamp(Controls->GetBarPosition(), 0.0f, 1.0f);
+				auto At = [&](float StickUp) { return Home + FVector2D(0.0f, -StickUp * 0.86f * R); };
+				const float Thick = FMath::Max(2.0f, 0.5f * U);
+				Polyline({ FVector2f(At(1.0f)), FVector2f(At(-1.0f)) }, Thick, FLinearColor(1.0f, 1.0f, 1.0f, bPower ? 0.35f : 0.2f), ShapeLayer + 1);
+				const float BarUp = KiteTouch::PowerStickUpForBar(Bar);
+				if (FMath::Abs(BarUp) > 0.02f)
+				{
+					Polyline({ FVector2f(At(0.0f)), FVector2f(At(BarUp)) }, Thick, KiteHUDPalette::Fade(KiteHUDPalette::Accent, bPower ? 0.95f : 0.6f), ShapeLayer + 1);
+				}
+				// At rest at the riding power the mark would sit on the base's label; the number says it.
+				if (Stick.IsActive() || FMath::Abs(BarUp) > 0.02f)
+				{
+					Circle(At(BarUp), 0.8f * U, &MarkBrush, ShapeLayer + 2);
+				}
+				Label(Home + FVector2D(0.0f, -(R + 1.7f * U)), FString::Printf(TEXT("POWER %d"), FMath::RoundToInt(100.0f * Bar)), 1.5f, bPower ? TextColor : IdleHintColor);
+			}
 		}
 		if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
 		{
@@ -307,44 +326,6 @@ public:
 				Circle(Layout.KiteStickHome, 0.42f * IdleR, &HintBrush, ShapeLayer + 1);
 				Label(Layout.KiteStickHome, TEXT("KITE"), 1.5f, IdleHintColor);
 			}
-		}
-
-		if (Model.IsPowerSliderShown() && Layout.PowerSlider.GetSize().X > 0.0)
-		{
-			// The power slider: the strip, a line down it lit from the top (bar out) to where the rider's bar
-			// is, a tick at the riding power a new ride starts with, and the knob where the thumb left it,
-			// with the bar's percentage on it.
-			const FBox2D& Strip = Layout.PowerSlider;
-			const float KnobR = Layout.PowerSliderKnobRadius();
-			const bool bSliderHeld = Model.IsPowerSliderHeld();
-			FSlateRoundedBoxBrush& StripBrush = bSliderHeld ? SliderHeldBrush : SliderBrush;
-			StripBrush.OutlineSettings.CornerRadii = FVector4(KnobR, KnobR, KnobR, KnobR);
-			StripBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
-			StripBrush.OutlineSettings.Width = FMath::Max(bSliderHeld ? 2.0f : 1.5f, (bSliderHeld ? 0.4f : 0.25f) * U);
-			FSlateDrawElement::MakeBox(OutDrawElements, ShapeLayer,
-				AllottedGeometry.ToPaintGeometry(FVector2f(Strip.GetSize()), FSlateLayoutTransform(FVector2f(Strip.Min))),
-				&StripBrush, ESlateDrawEffect::None, InWidgetStyle.GetColorAndOpacityTint() * StripBrush.GetTint(InWidgetStyle));
-			const float Bar = FMath::Clamp(Controls->GetBarPosition(), 0.0f, 1.0f);
-			const float LineThick = FMath::Max(2.0f, 0.7f * U);
-			Polyline({ FVector2f(Layout.PowerSliderKnob(0.0f)), FVector2f(Layout.PowerSliderKnob(1.0f)) }, LineThick, FLinearColor(1.0f, 1.0f, 1.0f, 0.28f), ShapeLayer + 1);
-			if (Bar > 0.01f)
-			{
-				Polyline({ FVector2f(Layout.PowerSliderKnob(0.0f)), FVector2f(Layout.PowerSliderKnob(Bar)) }, LineThick, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), ShapeLayer + 1);
-			}
-			const FVector2D Tick = Layout.PowerSliderKnob(KiteTouchSizes::PowerSliderDefault);
-			for (const float Side : { -1.0f, 1.0f })
-			{
-				Polyline({ FVector2f(Tick + FVector2D(Side * 0.55f * KnobR, 0.0f)), FVector2f(Tick + FVector2D(Side * 0.95f * KnobR, 0.0f)) }, FMath::Max(1.5f, 0.3f * U), FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), ShapeLayer + 1);
-			}
-			const FVector2D Knob = Layout.PowerSliderKnob(Model.GetPowerSlider());
-			Circle(Knob, KnobR - 0.5f * U, bSliderHeld ? &JumpHeldBrush : &SliderKnobBrush, ShapeLayer + 2);
-			{
-				const FString Percent = FString::FromInt(FMath::RoundToInt(100.0f * Bar));
-				const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(6, FMath::RoundToInt(2.2f * U * 0.75f)));
-				const FVector2D Size = FontMeasure->Measure(Percent, Font);
-				FSlateDrawElement::MakeText(OutDrawElements, TextLayer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(Knob - Size * 0.5))), Percent, Font, ESlateDrawEffect::None, FLinearColor(0.01f, 0.06f, 0.11f, 1.0f));
-			}
-			Label(FVector2D(Strip.GetCenter().X, Strip.Min.Y - 1.6f * U), TEXT("POWER"), 1.5f, bSliderHeld ? TextColor : IdleHintColor);
 		}
 
 		static const TCHAR* Names[] = { TEXT("JUMP"), TEXT("GRAB F"), TEXT("GRAB B"), TEXT("1 FOOT"), TEXT("PASS"), TEXT("HOOK"), TEXT("II"), TEXT("LEVEL") };
@@ -456,9 +437,7 @@ private:
 	FSlateRoundedBoxBrush ShadowBrush = IdleBrush;
 	mutable FSlateRoundedBoxBrush IconBrush = IdleBrush;
 	FSlateRoundedBoxBrush GlyphBrush = IdleBrush;
-	mutable FSlateRoundedBoxBrush SliderBrush = IdleBrush;
-	mutable FSlateRoundedBoxBrush SliderHeldBrush = IdleBrush;
-	FSlateRoundedBoxBrush SliderKnobBrush = IdleBrush;
+	FSlateRoundedBoxBrush MarkBrush = IdleBrush;
 };
 
 
@@ -499,22 +478,33 @@ void KiteTouch::InjectFrame(UEnhancedPlayerInput& PlayerInput, AKiteRiderPawn& R
 	Button(Rider.GetPauseAction(), Frame.bPausePressed);
 }
 
-void KiteTouch::DrivePowerSlider(FKiteTouchModel& Model, AKiteRiderPawn& Rider, float DeltaSeconds)
+void KiteTouch::DrivePowerStick(FKiteTouchModel& Model, AKiteRiderPawn& Rider, float DeltaSeconds)
 {
-	if (!Model.IsPowerSliderShown() || !Model.HasPowerSliderRequest())
+	if (!Model.UsesPowerStick())
 	{
-		// Nothing asked: the slider shows the bar wherever the ride start, a lesson or a key put it.
-		Model.SyncPowerSlider(Rider.GetCurrentSheetInput());
 		return;
 	}
-	// The bar goes to the knob as a held position (AKiteRiderPawn::SheetKite): no sheet input is held, so
-	// the BAR TO MIDDLE spring has nothing to return from and the bar stays when the thumb lifts.
-	const float Target = Model.GetPowerSlider();
-	const float Bar = FMath::FInterpConstantTo(Rider.GetCurrentSheetInput(), Target, FMath::Max(DeltaSeconds, 0.0f), KiteTouchSizes::PowerSliderRatePerSec);
-	Rider.SheetKite(Bar);
-	if (FMath::IsNearlyEqual(Bar, Target, 1.e-3f))
+	float Target = KiteTouchSizes::RidePower;
+	float Rate = KiteTouchSizes::PowerStickReturnRatePerSec;
+	const bool bHeld = Model.IsPowerStickHeld();
+	if (bHeld)
 	{
-		Model.PowerSliderArrived();
+		Target = Model.GetPowerStickBar();
+		Rate = KiteTouchSizes::PowerStickRatePerSec;
+	}
+	else if (!Model.HasPowerReturn() || Model.GetRiderContext().bAirborne || Model.GetBoardStick().IsActive())
+	{
+		// Nothing asked (a ride's start, a lesson or a key has the bar), or the bar holds: in the air with
+		// the thumb off, and under a trick touch or a grab's zone pick, it stays where it was left.
+		return;
+	}
+	// The bar goes there as a held position (AKiteRiderPawn::SheetKite): no sheet input is held, so the
+	// BAR TO MIDDLE spring has nothing to return from.
+	const float Bar = FMath::FInterpConstantTo(Rider.GetCurrentSheetInput(), Target, FMath::Max(DeltaSeconds, 0.0f), Rate);
+	Rider.SheetKite(Bar);
+	if (!bHeld && FMath::IsNearlyEqual(Bar, Target, 1.e-3f))
+	{
+		Model.PowerStickArrived();
 	}
 }
 
@@ -653,9 +643,9 @@ void UKiteSurfTouchControls::SetPowerMode(EKiteTouchPowerMode Mode)
 	Model.SetPowerMode(Mode);
 }
 
-bool UKiteSurfTouchControls::UsesPowerSlider() const
+bool UKiteSurfTouchControls::UsesPowerStick() const
 {
-	return Model.GetPowerMode() == EKiteTouchPowerMode::Slider && KiteTouch::ShouldShowControls(IsTouchCapable(), LastDevice, CVarTouchShow.GetValueOnGameThread());
+	return Model.GetPowerMode() == EKiteTouchPowerMode::Stick && KiteTouch::ShouldShowControls(IsTouchCapable(), LastDevice, CVarTouchShow.GetValueOnGameThread());
 }
 
 void UKiteSurfTouchControls::SetTiltSensitivity(float Sensitivity)
@@ -827,8 +817,8 @@ bool UKiteSurfTouchControls::UpdateTilt(APlayerController& PC, FKiteTouchFrame& 
 		TiltBar.Calibrate(ScreenUp);
 		bTiltRecentrePending = false;
 	}
-	// The pitch is the power only when the player has chosen it: by default the power is the slider's
-	// and tipping the phone does nothing.
+	// The pitch is the power only when the player has chosen it: by default the power is the board
+	// stick's and tipping the phone does nothing.
 	LastTiltOutput = KiteTouch::ApplyTiltToFrame(TiltBar, ScreenUp, Model.GetPowerMode(), Frame);
 	LastTiltDeg = FVector2D(KiteTilt::RollDeg(ScreenUp), KiteTilt::PitchDeg(ScreenUp));
 	return true;
@@ -854,8 +844,8 @@ void UKiteSurfTouchControls::Tick(float DeltaTime)
 	{
 		LastRider = Rider;
 		RecentreTilt();
-		// A slider position left for the last rider is not asked of this one.
-		Model.PowerSliderArrived();
+		// A return of the bar owed to the last rider is not asked of this one.
+		Model.PowerStickArrived();
 	}
 	const bool bShow = Rider && !World->IsPaused() && KiteTouch::ShouldShowControls(IsTouchCapable(), LastDevice, CVarTouchShow.GetValueOnGameThread());
 	if (!bShow && bShown && Rider && Model.IsJumpDown())
@@ -876,8 +866,8 @@ void UKiteSurfTouchControls::Tick(float DeltaTime)
 	JumpCharge = bRiderAirborne ? Rider->GetTuck() : (Board ? Board->GetLoadAmount() : 0.0f);
 	Model.SetRiderContext(KiteTouch::RiderContextFor(*Rider));
 
-	// The power slider sets the bar itself (a position that stays, not a stick through IA_Sheet).
-	KiteTouch::DrivePowerSlider(Model, *Rider, DeltaTime);
+	// The board stick's up and down sets the bar itself (a position, not a rate through IA_Sheet).
+	KiteTouch::DrivePowerStick(Model, *Rider, DeltaTime);
 	BarPosition = Rider->GetCurrentSheetInput();
 
 	Model.AdvanceTime(DeltaTime);
@@ -1009,9 +999,9 @@ namespace
 			{
 				bHandled = Model.PointerUp(Finger, At);
 			}
-			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump %d, slider %.2f held %d, board stick (%.2f, %.2f) %s%s"),
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump %d, power stick %.2f held %d, board stick (%.2f, %.2f) %s%s"),
 				*FString::Join(Args, TEXT(" ")), At.X, At.Y, View.X, View.Y, *Route, bHandled ? 1 : 0,
-				Model.IsJumpDown() ? 1 : 0, Model.GetPowerSlider(), Model.IsPowerSliderHeld() ? 1 : 0,
+				Model.IsJumpDown() ? 1 : 0, Model.GetPowerStickBar(), Model.IsPowerStickHeld() ? 1 : 0,
 				Model.GetBoardStick().GetValue().X, Model.GetBoardStick().GetValue().Y,
 				Model.GetBoardStick().IsActive() ? TEXT("active") : TEXT("idle"), Model.IsBoardStickTrick() ? TEXT(" (trick)") : TEXT(""));
 		}));
@@ -1050,35 +1040,40 @@ namespace
 
 	FAutoConsoleCommand TouchPowerCommand(
 		TEXT("kitesurf.TouchPower"),
-		TEXT("Where the bar's power comes from with touch controls: slider (a strip by the right thumb's buttons that sets the bar and leaves it there, the default) or tilt (the phone's pitch). Usage: kitesurf.TouchPower <slider|tilt>"),
+		TEXT("Where the bar's power comes from with touch controls: stick (the board stick's up and down: down is the bar in, the centre and a thumb off it the riding power; the default) or tilt (the phone's pitch). Usage: kitesurf.TouchPower <stick|tilt>"),
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 		{
 			if (UKiteSurfTouchControls* Controls = FindGameTouchControls())
 			{
 				const bool bTilt = Args.IsValidIndex(0) && Args[0].Equals(TEXT("tilt"), ESearchCase::IgnoreCase);
-				Controls->SetPowerMode(bTilt ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Slider);
-				UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchPower %s"), bTilt ? TEXT("tilt") : TEXT("slider"));
+				Controls->SetPowerMode(bTilt ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick);
+				UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchPower %s"), bTilt ? TEXT("tilt") : TEXT("stick"));
 			}
 		}));
 
-	FAutoConsoleCommand TouchSliderCommand(
-		TEXT("kitesurf.TouchSlider"),
-		TEXT("Works the power slider with a finger, through Slate as kitesurf.Touch does: a bar position 0..1 (0 the bar out, 1 in) puts the finger on the slider at that height (down if it is not on it, else a move); 'up' lifts it where it is, and the bar stays. Usage: kitesurf.TouchSlider <bar 0..1 | up> [FingerId, default 8]"),
+	FAutoConsoleCommand TouchStickCommand(
+		TEXT("kitesurf.TouchStick"),
+		TEXT("Works the board stick with a finger, through Slate as kitesurf.Touch does: X and Y are the stick's deflection, -1..1 of its throw from the fixed base (x right; y up, so -1 is pulled down: the bar fully in with the power on the stick). Puts the finger down if it is not on the stick, else moves it; 'up' lifts it. Usage: kitesurf.TouchStick <x> <y> | up [FingerId, default 9]"),
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 		{
 			UKiteSurfTouchControls* Controls = FindGameTouchControls();
-			if (!Controls || Args.Num() < 1 || !Controls->GetModel().GetLayout().IsValid() || !Controls->GetModel().IsPowerSliderShown())
+			if (!Controls || Args.Num() < 1 || !Controls->GetModel().GetLayout().IsValid())
 			{
-				UE_LOG(LogKiteSurf, Warning, TEXT("kitesurf.TouchSlider: needs touch controls with a layout, TOUCH POWER on the slider, and <bar | up>"));
+				UE_LOG(LogKiteSurf, Warning, TEXT("kitesurf.TouchStick: needs touch controls with a layout and <x> <y> | up"));
 				return;
 			}
 			const FKiteTouchModel& Model = Controls->GetModel();
 			const FKiteTouchLayout& Layout = Model.GetLayout();
-			const FString Finger = Args.IsValidIndex(1) ? Args[1] : FString(TEXT("8"));
 			const bool bUp = Args[0].Equals(TEXT("up"), ESearchCase::IgnoreCase);
-			const FVector2D At = Layout.PowerSliderKnob(bUp ? Model.GetPowerSlider() : FCString::Atof(*Args[0]));
+			const FString Finger = Args.IsValidIndex(bUp ? 1 : 2) ? Args[bUp ? 1 : 2] : FString(TEXT("9"));
+			FVector2D At = Layout.BoardStickHome + Model.GetBoardStick().GetOffset();
+			if (!bUp)
+			{
+				const FVector2D Stick(FCString::Atof(*Args[0]), Args.IsValidIndex(1) ? FCString::Atof(*Args[1]) : 0.0f);
+				At = Layout.BoardStickHome + FVector2D(Stick.X, -Stick.Y) * Layout.StickRadius;
+			}
 			const FVector2D Frac = At / Layout.ViewSize;
-			const TCHAR* What = bUp ? TEXT("up") : (Model.IsPowerSliderHeld() ? TEXT("move") : TEXT("down"));
+			const TCHAR* What = bUp ? TEXT("up") : (Model.GetBoardStick().IsActive() ? TEXT("move") : TEXT("down"));
 			IConsoleManager::Get().ProcessUserConsoleInput(*FString::Printf(TEXT("kitesurf.Touch %s %s %.4f %.4f"), *Finger, What, Frac.X, Frac.Y), *GLog, nullptr);
 		}));
 
@@ -1155,7 +1150,7 @@ namespace
 			}
 			const FVector2D View = Model.GetLayout().ViewSize;
 			const FVector2D Both = View.X > 0.0 && View.Y > 0.0 ? Model.GetLayout().GrabChordCentre / View : FVector2D::ZeroVector;
-			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchState shown=%d device=%d kite=%s tilt=%d hold=(%.1f, %.1f) out=(%.2f, %.2f) jump=%d board=(%.2f, %.2f) layout=%.0fx%.0f %.2f u/mm pause@(%.3f, %.3f) level@(%.3f, %.3f) jump@(%.3f, %.3f) | tricks=%d trickstick=%d both@(%.3f, %.3f)%s | rider steer=%.2f sheet=%.2f load=%d edge=%.2f weight=%.2f rotate=%d hooked=%d | power=%s slider=%.2f sliderheld=%d slider@(%.3f, %.3f) boardstick@(%.3f, %.3f) bar=%.2f"),
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchState shown=%d device=%d kite=%s tilt=%d hold=(%.1f, %.1f) out=(%.2f, %.2f) jump=%d board=(%.2f, %.2f) layout=%.0fx%.0f %.2f u/mm pause@(%.3f, %.3f) level@(%.3f, %.3f) jump@(%.3f, %.3f) | tricks=%d trickstick=%d both@(%.3f, %.3f)%s | rider steer=%.2f sheet=%.2f load=%d edge=%.2f weight=%.2f rotate=%d hooked=%d | power=%s powerstick=%.2f powerheld=%d return=%d boardstick@(%.3f, %.3f) bar=%.2f"),
 				Controls->AreControlsShown() ? 1 : 0, static_cast<int32>(Controls->GetLastInputDevice()),
 				Controls->GetKiteMode() == EKiteTouchKiteMode::Drag ? TEXT("drag") : TEXT("tilt"), Controls->IsTiltActive() ? 1 : 0,
 				Controls->GetLastTiltDeg().X, Controls->GetLastTiltDeg().Y, Controls->GetLastTiltOutput().X, Controls->GetLastTiltOutput().Y,
@@ -1166,8 +1161,7 @@ namespace
 				Rider ? Rider->GetCurrentSteerInput() : 0.0f, Rider ? Rider->GetCurrentSheetInput() : 0.0f,
 				Board && Board->IsLoadHeld() ? 1 : 0, Board ? Board->GetEdgeInput() : 0.0f, Board ? Board->GetWeightShift() : 0.0f,
 				Rider && Rider->IsRotateHeld() ? 1 : 0, Rider && Rider->IsHooked() ? 1 : 0,
-				Controls->GetPowerMode() == EKiteTouchPowerMode::Tilt ? TEXT("tilt") : TEXT("slider"), Model.GetPowerSlider(), Model.IsPowerSliderHeld() ? 1 : 0,
-				View.X > 0.0 ? Model.GetLayout().PowerSlider.GetCenter().X / View.X : 0.0, View.Y > 0.0 ? Model.GetLayout().PowerSlider.GetCenter().Y / View.Y : 0.0,
+				Controls->GetPowerMode() == EKiteTouchPowerMode::Tilt ? TEXT("tilt") : TEXT("stick"), Model.GetPowerStickBar(), Model.IsPowerStickHeld() ? 1 : 0, Model.HasPowerReturn() ? 1 : 0,
 				View.X > 0.0 ? Model.GetLayout().BoardStickHome.X / View.X : 0.0, View.Y > 0.0 ? Model.GetLayout().BoardStickHome.Y / View.Y : 0.0,
 				Controls->GetBarPosition());
 		}));

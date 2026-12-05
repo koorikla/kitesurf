@@ -169,6 +169,13 @@ namespace LessonCatalogPrivate
 	 */
 	constexpr float B3MinHeightM = 1.5f;
 
+	/**
+	 * B2's highest jump (m). The estimate was 2 m. Re-tuned on rides on the feel epic's pop
+	 * (docs/tutorials.md 2.1): the slow send popped at the top lands 2.8 to 3.2 m jumps in 14 kn where it
+	 * landed 1.6 to 1.7 m, so a 1 to 2 m window failed every competent jump. Still a small jump: B3 goes to 5 m.
+	 */
+	constexpr float B2MaxHeightM = 4.0f;
+
 	/** B3's slow motion: the rider passing this height on the way down (m above the water). */
 	constexpr float B3DiveCueHeightM = 4.0f;
 
@@ -435,7 +442,7 @@ namespace LessonCatalogPrivate
 			L.Setup.Assists.bSlowMotion = true;
 			L.Steps.Add(Step(LOCTEXT("B2.Step1", "Send the kite slowly to 12"), TEXT("IA_Steer"), ELessonCue::GhostKite,
 				[] { FLessonObjective O = Objective(EM::Channel, LessonTiming::SheetPerfectMinDeg); O.Channel = EC::KiteElevation; return O; }()));
-			FLessonObjective Jump1 = Objective(EM::JumpHeight, 1.0f, 2.0f, 5);
+			FLessonObjective Jump1 = Objective(EM::JumpHeight, 1.0f, B2MaxHeightM, 5);
 			Jump1.bInARow = true;
 			Jump1.Conditions.Add(Clean);
 			// The lesson is the timing of the bar: a jump only counts with the bar kept out while the kite climbed (the

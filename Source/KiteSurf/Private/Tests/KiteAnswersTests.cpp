@@ -1,7 +1,6 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "FeelBench.h"
-#include "LegacyAirKite.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -285,10 +284,12 @@ bool FKiteSurfKiteSlowKiteStillTurns::RunTest(const FString& Parameters)
 
 #endif // WITH_DEV_AUTOMATION_TESTS
 
-// After a jump the kite is overhead (a centred bar in the air flies it to 12). Landing with the bar
-// still centred, the hold brings it down to the riding clock on the side the board is travelling,
-// where it pulls, instead of keeping it at 12 where the rider stops under it. A kite parked at 12
-// that never left the water stays there (the water start), and so does one with the landing clock off.
+// After a short jump the kite is high: a centred bar in the air holds it a little in front of 12
+// (AirHoldForwardDeg, 25 deg), and this second in the air is over before the landing approach would
+// bring it down (no height is reported here, so there is none). Landing with the bar still centred,
+// the hold brings it down to the riding clock on the side the board is travelling, where it pulls,
+// instead of keeping it high where the rider stops under it. A kite parked at 12 that never left the
+// water stays there (the water start), and so does one with the landing clock off.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteComesDownToRideAfterALanding, "KiteSurf.Kite.ComesDownToRideAfterALanding", KiteAnswers::Flags)
 
 bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameters)
@@ -312,10 +313,6 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 			return false;
 		}
 		UKiteComponent* Kite = Standing.Kite;
-		// The landing this is about finds the kite still at 12: the hold as it was before the landing
-		// approach (LegacyAirKite.h), which now has it most of the way down before the board touches
-		// (KiteSurf.Jump.SentJumpRidesAway). It is what a rider gets who centres the bar at the last moment.
-		KiteTestAir::UsePreEpicAirKite(Kite);
 		if (Case.LandingClockDeg >= 0.0f)
 		{
 			Kite->LandingParkClockDeg = Case.LandingClockDeg;
@@ -331,7 +328,8 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 		const float ClockAfter = Kite->GetClockDeg() * Case.Side;
 		UE_LOG(LogKiteSurf, Display, TEXT("ComesDownToRideAfterALanding %s: clock %.0f after %.0f s in the air, %.0f on the riding side %.0f s after landing (elevation %.0f deg)"),
 			Case.Name, ClockInTheAir, AirSeconds, ClockAfter, AfterSeconds, Kite->GetElevationDeg());
-		TestTrue(FString::Printf(TEXT("%s: the kite is near 12 at the landing (clock %.0f)"), Case.Name, ClockInTheAir), FMath::Abs(ClockInTheAir) <= 20.0f);
+		// Measured 24 on the side of travel after a jump (the hold's 25 deg forward), 0 on the water.
+		TestTrue(FString::Printf(TEXT("%s: the kite is high at the landing, no further forward than the air hold flies it (clock %.0f)"), Case.Name, ClockInTheAir), FMath::Abs(ClockInTheAir) <= Kite->AirHoldForwardDeg + 5.0f);
 		if (Case.bJumped && Case.LandingClockDeg != 0.0f)
 		{
 			// Measured 67: the hold leans against the wind the moving rider feels and settles a little low of 55.
@@ -340,8 +338,9 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 		}
 		else
 		{
-			// Measured 15 and 26: held where it was left, high in the window.
-			TestTrue(FString::Printf(TEXT("%s: it stays high, where it was left (clock %.0f)"), Case.Name, ClockAfter), FMath::Abs(ClockAfter) <= 35.0f);
+			// Measured 37 after the jump (left at 24 by the air hold) and 15 on the water: held where it
+			// was left, high in the window and well short of the riding clock.
+			TestTrue(FString::Printf(TEXT("%s: it stays high, where it was left (clock %.0f)"), Case.Name, ClockAfter), FMath::Abs(ClockAfter) <= 45.0f);
 		}
 		TestFalse(TEXT("out of the water"), Kite->IsCrashed());
 	}

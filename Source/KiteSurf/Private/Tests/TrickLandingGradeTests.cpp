@@ -1,7 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -33,7 +31,8 @@ namespace TrickLandingGradeTest
 	 * overhead. With DiveLeadSeconds > 0, in the last DiveLeadSeconds estimated before touchdown
 	 * (height over sink rate) the bar goes to DiveSteer instead of staying centred: the B3 lesson's
 	 * dive (SchoolLessonRideTests.cpp's FJumper::DiveLeadSeconds), steering the kite down and
-	 * forward to catch the rider instead of holding it overhead all the way down.
+	 * forward to catch the rider instead of holding it overhead all the way down. With
+	 * bKiteKeptUpByHand the rider steers the kite to 12 from the apex to the water.
 	 */
 	struct FGradeJump
 	{
@@ -46,7 +45,7 @@ namespace TrickLandingGradeTest
 		float AirSeconds = 0.0f;
 	};
 
-	FGradeJump RunTimedJump(float WindKnots, float ReleaseSeconds, float DiveLeadSeconds = 0.0f, float DiveSteer = 1.0f)
+	FGradeJump RunTimedJump(float WindKnots, float ReleaseSeconds, float DiveLeadSeconds = 0.0f, float DiveSteer = 1.0f, bool bKiteKeptUpByHand = false)
 	{
 		FGradeJump Result;
 		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
@@ -68,10 +67,6 @@ namespace TrickLandingGradeTest
 			Wind->DirectionDriftDeg = 0.0f;
 		}
 		AKiteSurfGameMode::InitializeRide(Pawn, 12.0f * KnotCmS, 1.0f);
-		// The grades were measured on the 10.7 m timed jump of the take-off before the feel epic
-		// (LegacyPop.h): the 17 m jump of the new pop lands at 8.2 g. Re-tuned with the landings (workstream C).
-		KiteTestPop::UsePreEpicTakeoff(Board);
-		KiteTestAir::UsePreEpicAirKite(Pawn->GetKite()); // and the kite in the air from before it (LegacyAirKite.h)
 		// As FRideFixture (RideLoopTests.cpp): hold the kite where the start put it, as a rider's
 		// hands would, rather than letting it drift to 12 with the bar centred during the warm-up.
 		Kite->bParkHoldAssist = true;
@@ -129,7 +124,18 @@ namespace TrickLandingGradeTest
 					const float SecondsToTouchdown = SinkMS > 0.01f ? HeightM / SinkMS : UE_BIG_NUMBER;
 					bDiving = DiveLeadSeconds > 0.0f && SecondsToTouchdown <= DiveLeadSeconds;
 				}
-				Pawn->SteerKite(bDiving ? DiveSteer : 0.0f); // the dive: catch the rider instead of holding overhead
+				float AirBar = bDiving ? DiveSteer : 0.0f; // the dive, or the centred bar: the hold over the rider, then the landing approach
+				if (bKiteKeptUpByHand && Board->Velocity.Z < 0.0f)
+				{
+					// The kite steered to 12 by hand all the way down: a bar that is not centred is the
+					// rider's, so there is no landing approach.
+					AirBar = FMath::Clamp(-Kite->GetClockDeg() / 40.0f, -0.6f, 0.6f);
+					if (FMath::Abs(AirBar) < 0.12f)
+					{
+						AirBar = AirBar < 0.0f ? -0.12f : 0.12f;
+					}
+				}
+				Pawn->SteerKite(AirBar);
 			}
 			else if (bLeftWater && Result.AirSeconds > 0.3f)
 			{
@@ -157,9 +163,10 @@ namespace TrickLandingGradeTest
 	}
 }
 
-// The timed jump at 30 kn, crouched for the landing, no dive: lands at a g the crouch has already
-// taken most of the sting out of, the kite still well above 45 deg. Before batch C it graded
-// sketchy, too hard, from its raw sink alone (docs/jumping.md "The timed jump at 30 kn").
+// The timed jump at 30 kn (16 m since the feel epic's pop), crouched for the landing, the bar centred:
+// the landing approach brings the kite forward and it lands at a g the crouch has already taken most
+// of the sting out of, the kite still above 45 deg: clean or better (3.8 g, stomped). Before batch C
+// it graded sketchy, too hard, from its raw sink alone (docs/jumping.md "The timed jump at 30 kn").
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickCrouchedBigAirLandsClean, "KiteSurf.Trick.CrouchedBigAirLandsClean", TrickLandingGradeTest::Flags)
 
 bool FKiteSurfTrickCrouchedBigAirLandsClean::RunTest(const FString& Parameters)
@@ -177,21 +184,23 @@ bool FKiteSurfTrickCrouchedBigAirLandsClean::RunTest(const FString& Parameters)
 
 	TestTrue(FString::Printf(TEXT("A real big air (%.1f m)"), Jump.PeakCm / 100.0f), Jump.PeakCm > 500.0f);
 	TestTrue(FString::Printf(TEXT("The kite is above 45 deg at touchdown (%.1f deg)"), Jump.LandingKiteElevationDeg), Jump.LandingKiteElevationDeg > 45.0f);
-	TestEqual(FString::Printf(TEXT("Graded clean, not sketchy (landing %.2f g)"), Jump.LandingG), Jump.Verdict.Grade, ELandingGrade::Clean);
+	TestTrue(FString::Printf(TEXT("Graded clean or stomped, not sketchy (landing %.2f g, %s)"), Jump.LandingG, *GradeName(Jump.Verdict.Grade)),
+		Jump.Verdict.Grade == ELandingGrade::Clean || Jump.Verdict.Grade == ELandingGrade::Stomped);
 	TestEqual(TEXT("with no cause"), Jump.Verdict.Cause, ELandingCause::None);
 	return true;
 }
 
-// The 60 kn storm jump (docs/jumping.md "In a storm the kite loads up at once"): released at 0.2 s,
-// it landed at about 9.4 g, over SketchyMinLandingG but under CrashLandingG, and stayed sketchy, too
-// hard, as before batch C: a landing that hard is too hard whichever rule reads the g. Since the
-// feel epic's workstream A it lands at 7.4 g (see below).
+// The 60 kn storm jump (docs/jumping.md "In a storm the kite loads up at once"), released at 0.2 s,
+// with the kite kept at 12 by hand all the way down: the hardest landing in these tests that is not a
+// crash (8.4 g on RideLoopTests' jump), over SketchyMinLandingG and under CrashLandingG, graded
+// sketchy, too hard. With the bar centred the landing approach takes the kite low in front of a
+// 50 kn touchdown and it is a 10.8 g crash (the storm gap in docs/physics/feel.md).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickStormLandingStaysHot, "KiteSurf.Trick.StormLandingStaysHot", TrickLandingGradeTest::Flags)
 
 bool FKiteSurfTrickStormLandingStaysHot::RunTest(const FString& Parameters)
 {
 	using namespace TrickLandingGradeTest;
-	const FGradeJump Jump = RunTimedJump(60.0f, 0.2f);
+	const FGradeJump Jump = RunTimedJump(60.0f, 0.2f, 0.0f, 1.0f, true);
 	TestTrue(TEXT("The rider came back down"), Jump.bCameDown);
 	if (!Jump.bCameDown)
 	{
@@ -202,10 +211,7 @@ bool FKiteSurfTrickStormLandingStaysHot::RunTest(const FString& Parameters)
 		*GradeName(Jump.Verdict.Grade), Jump.Verdict.Cause == ELandingCause::None ? TEXT("") : *(TEXT(", ") + CauseName(Jump.Verdict.Cause)));
 
 	TestTrue(FString::Printf(TEXT("A storm jump, higher than the 30 kn one (%.1f m)"), Jump.PeakCm / 100.0f), Jump.PeakCm > 1500.0f);
-	// Since the feel epic's workstream A the kite answers the bar sooner and is back overhead earlier
-	// in the fall: the same jump lands at 7.4 g where it landed at 9.4 g, and no release from 0.1 to
-	// 0.6 s lands over 8 g. It is the hardest landing in these tests and still not a crash; whether it
-	// is sketchy follows from which side of SketchyMinLandingG (8 g) it falls.
+	// Whether it is sketchy follows from which side of SketchyMinLandingG (8 g) it falls.
 	const float SketchyMinG = 8.0f;
 	TestTrue(FString::Printf(TEXT("A hard landing, over 6 g but under CrashLandingG (%.2f g)"), Jump.LandingG), Jump.LandingG > 6.0f && Jump.LandingG < 10.0f);
 	TestNotEqual(TEXT("Not a crash"), Jump.Verdict.Grade, ELandingGrade::Crash);
@@ -221,38 +227,34 @@ bool FKiteSurfTrickStormLandingStaysHot::RunTest(const FString& Parameters)
 	return true;
 }
 
-// The B3 lesson's dive (docs/tutorials.md, LessonCatalog.cpp "B3"), flown on the big 30 kn jump
-// instead of B3's small one: steering the kite down and forward in the last second instead of
-// holding it overhead trades some of the kite's overhead hold for a last-moment catch, landing
-// softer than the undived crouch.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickDivedBigAirStomps, "KiteSurf.Trick.DivedBigAirStomps", TrickLandingGradeTest::Flags)
+// The big 30 kn jump with the bar centred stomps: the landing approach is the dive, flown for the
+// rider (3.8 g, the kite 49 deg up). The B3 lesson's dive by hand (docs/tutorials.md, LessonCatalog.cpp
+// "B3"), the bar towards the side of travel from 1.8 s out, takes the kite off the approach and is
+// no softer (4.6 g), but it still lands clean with the kite above 45 deg: diving by hand is not
+// punished. Before the feel epic's airborne kite the centred bar held the kite at 12 to the water
+// and the dive by hand was what softened the landing (KiteSurf.Trick.DivedBigAirStomps then).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickBigAirStompsDivedOrNot, "KiteSurf.Trick.BigAirStompsDivedOrNot", TrickLandingGradeTest::Flags)
 
-bool FKiteSurfTrickDivedBigAirStomps::RunTest(const FString& Parameters)
+bool FKiteSurfTrickBigAirStompsDivedOrNot::RunTest(const FString& Parameters)
 {
 	using namespace TrickLandingGradeTest;
 	const FGradeJump Undived = RunTimedJump(30.0f, 0.60f);
-	// 1.8 s out, a steer of 0.7: steering the kite down and forward that early (B3's own dive is
-	// much shorter, but B3's jumps are a fifth the height and a third the airtime) trades some of
-	// the overhead hold for a last-moment catch, slowing the sink from 8.17 to 6.66 m/s. Found by a
-	// sweep (not committed) of lead times 0.2 to 2.6 s and steers 0.3 to 1.0 either way: under about
-	// 1.2 s the dive starts and ends too fast to add anything (the kite stays overhead regardless,
-	// at the same g as undived); past 1.2 s a steer under about 0.6 softens only a little, a full
-	// 1.0 swings the kite past vertical and loses more lift than it gains, so it lands harder than
-	// undived; this combination is inside the window that works, not the edge of it.
 	const FGradeJump Dived = RunTimedJump(30.0f, 0.60f, 1.8f, 0.7f);
 	TestTrue(TEXT("Both rides came back down"), Undived.bCameDown && Dived.bCameDown);
 	if (!Undived.bCameDown || !Dived.bCameDown)
 	{
 		return false;
 	}
-	UE_LOG(LogKiteSurf, Log, TEXT("DivedBigAirStomps: undived %.2f m/s, kite %.1f deg, %.2f g, %s; dived %.2f m/s, kite %.1f deg, %.2f g, %s"),
+	UE_LOG(LogKiteSurf, Log, TEXT("BigAirStompsDivedOrNot: undived %.2f m/s, kite %.1f deg, %.2f g, %s; dived %.2f m/s, kite %.1f deg, %.2f g, %s"),
 		Undived.LandingSinkMS, Undived.LandingKiteElevationDeg, Undived.LandingG, *GradeName(Undived.Verdict.Grade),
 		Dived.LandingSinkMS, Dived.LandingKiteElevationDeg, Dived.LandingG, *GradeName(Dived.Verdict.Grade));
 
-	TestTrue(FString::Printf(TEXT("The dive softens the landing (%.2f g against %.2f g undived)"), Dived.LandingG, Undived.LandingG), Dived.LandingG < Undived.LandingG);
-	TestTrue(FString::Printf(TEXT("The kite is still above 45 deg at touchdown (%.1f deg)"), Dived.LandingKiteElevationDeg), Dived.LandingKiteElevationDeg > 45.0f);
-	TestTrue(FString::Printf(TEXT("Soft enough to stomp (%.2f g, StompedMaxLandingG 4)"), Dived.LandingG), Dived.LandingG <= 4.0f);
-	TestEqual(FString::Printf(TEXT("Graded stomped (%.2f g, kite %.1f deg)"), Dived.LandingG, Dived.LandingKiteElevationDeg), Dived.Verdict.Grade, ELandingGrade::Stomped);
+	TestTrue(FString::Printf(TEXT("Bar centred: soft enough to stomp (%.2f g, StompedMaxLandingG 4)"), Undived.LandingG), Undived.LandingG <= 4.0f);
+	TestEqual(FString::Printf(TEXT("Bar centred: graded stomped (%.2f g, kite %.1f deg)"), Undived.LandingG, Undived.LandingKiteElevationDeg), Undived.Verdict.Grade, ELandingGrade::Stomped);
+	TestTrue(FString::Printf(TEXT("Dived by hand: the kite is still above 45 deg at touchdown (%.1f deg)"), Dived.LandingKiteElevationDeg), Dived.LandingKiteElevationDeg > 45.0f);
+	TestTrue(FString::Printf(TEXT("Dived by hand: under 6 g (%.2f g)"), Dived.LandingG), Dived.LandingG < 6.0f);
+	TestTrue(FString::Printf(TEXT("Dived by hand: clean or stomped (%s)"), *GradeName(Dived.Verdict.Grade)),
+		Dived.Verdict.Grade == ELandingGrade::Clean || Dived.Verdict.Grade == ELandingGrade::Stomped);
 	return true;
 }
 

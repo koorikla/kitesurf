@@ -1,7 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -68,10 +66,6 @@ namespace TrickRaleyTest
 			AKiteSurfGameMode::InitializeRide(Pawn, KiteUnits::KnotsToCmS(12.0f), 1.0f);
 			Kite->bParkHoldAssist = false;
 			Kite->SetKiteSize(KiteM2);
-			// The raley's swing was measured on the take-off before the feel epic (LegacyPop.h): a harder
-			// pop leaves the lines less to swing the body out with. Re-tuned with the tricks (workstream E).
-			KiteTestPop::UsePreEpicTakeoff(Board);
-			KiteTestAir::UsePreEpicAirKite(Kite); // and the kite in the air from before it (LegacyAirKite.h)
 			// Sampled positions are the simulation's, not the drawn ones between steps.
 			Pawn->bInterpolateRendering = false;
 		}
@@ -296,7 +290,7 @@ namespace TrickRaleyTest
 using namespace TrickRaleyTest;
 
 // tricks.md 6.4 and T3.2: 20 kn on the 9 m2 kite, unhooked with the low park, the arms straight out and a
-// loaded pop with no rotation input. The line pull at the hands swings the body out past 60 deg from
+// loaded pop with no rotation input. The line pull at the hands swings the body out past 45 deg from
 // upright towards the kite, with no inversion: the tracker sets bRaley and the jump is named "Raley".
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickRaleyFromUnhookedPop, "KiteSurf.Trick.RaleyFromUnhookedPop", TrickRaleyTest::Flags)
 
@@ -314,7 +308,8 @@ bool FKiteSurfTrickRaleyFromUnhookedPop::RunTest(const FString& Parameters)
 		return true;
 	}
 	TestFalse(TEXT("Unhooked for the jump"), O.Record.bHooked);
-	TestTrue(FString::Printf(TEXT("The body swung out past 60 deg from upright (%.1f deg)"), O.MaxTiltDeg), O.MaxTiltDeg > 60.0f);
+	// Measured 53.0 deg (RaleyMinTiltDeg 45, re-tuned from 60 on the feel epic's pop).
+	TestTrue(FString::Printf(TEXT("The body swung out past RaleyMinTiltDeg from upright (%.1f deg)"), O.MaxTiltDeg), O.MaxTiltDeg > FRaleyRecognizerSettings().RaleyMinTiltDeg);
 	TestNearlyEqual(TEXT("The record's tilt is the attitude's (deg)"), O.Record.MaxTiltDeg, O.MaxTiltDeg, 0.5f);
 	TestEqual(TEXT("No inversion"), O.Inversions, 0);
 	TestEqual(TEXT("No inversion in the record"), O.Record.Inversions.Num(), 0);
@@ -452,7 +447,8 @@ bool FKiteSurfTrickClassifiesSBendSense::RunTest(const FString& Parameters)
 	TestTrue(TEXT("70 deg towards the kite with the arms out is a raley"), Raley.bRaley);
 	TestNearlyEqual(TEXT("...the most tilted (deg)"), Raley.MaxTiltDeg, 70.0f, 0.5f);
 	TestTrue(TEXT("...leaning towards the kite"), Raley.SwingFromKiteDeg < 1.0f);
-	TestFalse(TEXT("50 deg is short of a raley"), RunSynthetic(TowardsKite, 50.0f, 1.0f, Line, true, true, 0, 0).bRaley);
+	TestTrue(TEXT("50 deg is a raley too (RaleyMinTiltDeg 45, re-tuned from 60)"), RunSynthetic(TowardsKite, 50.0f, 1.0f, Line, true, true, 0, 0).bRaley);
+	TestFalse(TEXT("40 deg is short of a raley"), RunSynthetic(TowardsKite, 40.0f, 1.0f, Line, true, true, 0, 0).bRaley);
 	TestFalse(TEXT("70 deg away from the kite is no raley"), RunSynthetic(-TowardsKite, 70.0f, 1.0f, Line, true, true, 0, 0).bRaley);
 	TestFalse(TEXT("70 deg with an inversion counted is no raley"), RunSynthetic(TowardsKite, 70.0f, 1.0f, Line, true, true, 1, 0).bRaley);
 	TestFalse(TEXT("70 deg with the arms in is no raley"), RunSynthetic(TowardsKite, 70.0f, 1.0f, Line, false, true, 0, 0).bRaley);

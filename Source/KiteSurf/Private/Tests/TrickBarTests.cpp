@@ -177,13 +177,16 @@ bool FKiteSurfTrickGripLimitTiming::RunTest(const FString& Parameters)
 	using namespace TrickBarTest;
 	const FBarTunables T;
 
-	// 1.35 BW for OverSeconds, then 1.2 BW, facing the kite on the water.
-	const auto Burst = [](float OverSeconds)
+	// Just over the grip limit (GripLimitBW + 0.05, 1.65 BW) for OverSeconds, then just under it
+	// (- 0.1, 1.5 BW), facing the kite on the water.
+	const float OverBW = T.GripLimitBW + 0.05f;
+	const float UnderBW = T.GripLimitBW - 0.1f;
+	const auto Burst = [OverBW, UnderBW](float OverSeconds)
 	{
-		return [OverSeconds](float T0, float Dt)
+		return [OverSeconds, OverBW, UnderBW](float T0, float Dt)
 		{
 			const float Mid = T0 + 0.5f * Dt;
-			return Inputs(Mid < OverSeconds ? 1.35f : 1.2f, FQuat::Identity, false);
+			return Inputs(Mid < OverSeconds ? OverBW : UnderBW, FQuat::Identity, false);
 		};
 	};
 
@@ -196,11 +199,11 @@ bool FKiteSurfTrickGripLimitTiming::RunTest(const FString& Parameters)
 		const FString Rate = RateName(Dt);
 
 		Short[I] = Run(Unhooked(), Dt, 1.0f, Burst(0.14f));
-		TestEqual(Rate + TEXT(" 1.35 BW for 0.14 s then 1.2 BW keeps the bar"), *CauseName(Short[I].Cause), *CauseName(EBarLossCause::None));
+		TestEqual(Rate + TEXT(" Over the limit for 0.14 s then under it keeps the bar"), *CauseName(Short[I].Cause), *CauseName(EBarLossCause::None));
 		TestTrue(Rate + TEXT(" ...still in front with both hands"), Short[I].State.Place == EBarPlace::Front && Short[I].State.Hands == EBarHands::Both);
 
 		Long[I] = Run(Unhooked(), Dt, 1.0f, Burst(0.16f));
-		TestEqual(Rate + TEXT(" 1.35 BW for 0.16 s loses the bar"), *CauseName(Long[I].Cause), *CauseName(EBarLossCause::OverGrip));
+		TestEqual(Rate + TEXT(" Over the limit for 0.16 s loses the bar"), *CauseName(Long[I].Cause), *CauseName(EBarLossCause::OverGrip));
 		TestEqual(Rate + TEXT(" ...and it stays lost"), *PlaceName(Long[I].State.Place), *PlaceName(EBarPlace::Lost));
 		TestTrue(FString::Printf(TEXT("%s ...after the 0.15 s limit and within a step of it (lost at %.4f s)"), *Rate, Long[I].LostAt),
 			Long[I].LostAt > T.GripLimitSeconds && Long[I].LostAt <= T.GripLimitSeconds + Dt + Dt60);
@@ -208,13 +211,13 @@ bool FKiteSurfTrickGripLimitTiming::RunTest(const FString& Parameters)
 		TestFalse(Rate + TEXT(" A lost bar cannot be landed"), BarStateMachine::CanLandRideable(Long[I].State));
 
 		// Under the limit holds for ever; short bursts do not add up.
-		const FRun Under = Run(Unhooked(), Dt, 2.0f, [](float, float) { return Inputs(1.29f, FQuat::Identity, false); });
-		TestEqual(Rate + TEXT(" 1.29 BW for 2 s keeps the bar"), *CauseName(Under.Cause), *CauseName(EBarLossCause::None));
-		const FRun Bursts = Run(Unhooked(), Dt, 1.0f, [](float T0, float Step)
+		const FRun Under = Run(Unhooked(), Dt, 2.0f, [&T](float, float) { return Inputs(T.GripLimitBW - 0.01f, FQuat::Identity, false); });
+		TestEqual(Rate + TEXT(" A hair under the limit for 2 s keeps the bar"), *CauseName(Under.Cause), *CauseName(EBarLossCause::None));
+		const FRun Bursts = Run(Unhooked(), Dt, 1.0f, [OverBW, UnderBW](float T0, float Step)
 		{
 			const float Mid = T0 + 0.5f * Step;
 			const bool bOver = Mid < 0.1f || (Mid >= 0.15f && Mid < 0.25f);
-			return Inputs(bOver ? 1.35f : 1.2f, FQuat::Identity, false);
+			return Inputs(bOver ? OverBW : UnderBW, FQuat::Identity, false);
 		});
 		TestEqual(Rate + TEXT(" Two 0.1 s bursts with a gap keep the bar"), *CauseName(Bursts.Cause), *CauseName(EBarLossCause::None));
 

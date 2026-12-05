@@ -6,7 +6,6 @@
 #include "KiteRiderPawn.h"
 #include "KiteSurf.h"
 #include "KiteSurfGameMode.h"
-#include "LegacyAirKite.h"
 #include "KiteSurfHUD.h"
 #include "KiteSurfUnits.h"
 #include "WindComponent.h"
@@ -127,7 +126,7 @@ namespace TrickTrackerTestsLocal
 	 * (crouched, loading the edge) with the weight back, let go TrackerTimedReleaseSeconds after the bar reaches
 	 * the kite, and held again from the apex to crouch for the landing (physics phase 2: landed standing,
 	 * a jump this big is a crash). With LoopSteer non-zero the bar is held over with the loop forced
-	 * through (SetLoopHeld) from take-off until touchdown. A HUD passed in is updated each frame as
+	 * through (SetLoopHeld) from the apex until the nose has gone once round, then centred for the landing. A HUD passed in is updated each frame as
 	 * DrawHUD would.
 	 */
 	FTrackedJump RunTrackedJump(float LoopSteer = 0.0f, AKiteSurfHUD* HUD = nullptr, bool bSecondPop = false)
@@ -139,9 +138,6 @@ namespace TrickTrackerTestsLocal
 			return Out;
 		}
 		Out.bValid = true;
-		// The loop's timing in this jump was scripted on the kite in the air from before the feel epic
-		// (LegacyAirKite.h): what is tested is the tracker naming it. Re-timed with the tricks (workstream E).
-		KiteTestAir::UsePreEpicAirKite(Ride.Kite);
 		Ride.Simulate(8.0f);
 
 		Ride.Pawn->SteerKite(-1.0f);
@@ -173,15 +169,20 @@ namespace TrickTrackerTestsLocal
 				Ride.Board->SetWeightShift(0.0f);
 				bLeftWater = true;
 			}
-			if (LoopSteer != 0.0f && bAir && !bLooping)
+			if (LoopSteer != 0.0f && bAir && !bLooping && Ride.Board->Velocity.Z <= 0.0f)
 			{
 				bLooping = true;
 				Ride.Kite->SetLoopHeld(true);
 				Ride.Pawn->SteerKite(LoopSteer);
 			}
-			else if (!bLooping && Ride.Kite->GetClockDeg() < 0.0f)
+			else if (bLooping && Ride.Kite->IsLoopHeld() && FMath::Abs(Ride.Kite->GetTurnDeg()) >= 360.0f)
 			{
-				Ride.Pawn->SteerKite(0.0f); // keep the kite overhead
+				Ride.Kite->SetLoopHeld(false); // once round: let go, the centred bar brings the kite to the landing
+				Ride.Pawn->SteerKite(0.0f);
+			}
+			else if (!bLooping && (bAir || Ride.Kite->GetClockDeg() < 0.0f))
+			{
+				Ride.Pawn->SteerKite(0.0f); // the send is over: the centred bar holds the kite over the rider
 			}
 			if (bAir && Ride.Board->Velocity.Z < 0.0f)
 			{

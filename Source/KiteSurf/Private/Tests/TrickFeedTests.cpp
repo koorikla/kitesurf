@@ -1,7 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -476,21 +474,21 @@ bool FKiteSurfTrickTakeoffEventsCountAndPop::RunTest(const FString& Parameters)
 		TestNearlyEqual(TEXT("Pop: the record's take-off time is the pop's (s)"), Record.TakeoffTimeSeconds, PopTime, 1e-5f);
 	}
 
-	// 2. The kite sent hard up with no edge and no pop lifts the rider off (RideLoopTests' send only).
-	// On the take-off before the feel epic (LegacyPop.h): with the edge's hold of the defaults this
-	// send no longer lifts a standing rider, and the lift-off's events are what is tested here.
+	// 2. The kite sent hard up against a loaded edge (the jump button held and never let go) tears
+	// the rider off it in 30 kn: a take-off that is not a pop. A send with the bar alone no longer
+	// lifts a standing rider (KiteSurf.Jump.LiftoffNeedsAHighHardPull).
 	{
 		FFeedRideFixture Ride(30.0f);
 		if (!Ride.IsValid())
 		{
 			return false;
 		}
-		KiteTestPop::UsePreEpicTakeoff(Ride.Board);
-		KiteTestAir::UsePreEpicAirKite(Ride.Kite); // and the kite in the air from before it (LegacyAirKite.h)
 		Ride.Simulate(8.0f);
 		const int32 Takeoffs = Ride.Board->GetTakeoffCount();
 		const int32 Apexes = Ride.Board->GetApexCount();
 		Ride.Pawn->SteerKite(-1.0f);
+		Ride.Board->SetWeightShift(-1.0f);
+		Ride.Pawn->SetLoadHeld(true);
 		bool bLifted = false;
 		float FrameStart = 0.0f;
 		float FrameEnd = 0.0f;
@@ -512,14 +510,13 @@ bool FKiteSurfTrickTakeoffEventsCountAndPop::RunTest(const FString& Parameters)
 			Ride.Board->GetLastTakeoffTimeSeconds() > FrameStart && Ride.Board->GetLastTakeoffTimeSeconds() <= FrameEnd + 1e-5f);
 
 		Ride.Pawn->SteerKite(0.0f);
+		Ride.Board->SetWeightShift(0.0f);
 		bool bDown = false;
 		for (float Elapsed = 0.0f; Elapsed < 30.0f && !bDown; Elapsed += FeedDeltaTime)
 		{
 			Ride.Simulate(FeedDeltaTime);
-			if (Ride.IsAirborne() && Ride.Board->Velocity.Z < 0.0f)
-			{
-				Ride.Pawn->SetLoadHeld(true); // crouch for the landing
-			}
+			// The button stays held all the way down (the crouch for the landing): it is never let go
+			// in the air, so there is no late pop either.
 			bDown = !Ride.IsAirborne();
 		}
 		Ride.Pawn->SetLoadHeld(false);

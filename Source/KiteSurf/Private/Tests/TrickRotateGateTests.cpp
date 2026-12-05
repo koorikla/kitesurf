@@ -1,7 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "Camera/CameraComponent.h"
@@ -792,9 +790,6 @@ bool FKiteSurfTrickRaleyStaysPhysical::RunTest(const FString& Parameters)
 	// Unhooked, arms out, no stick and no modifier: still the raley.
 	{
 		FGateRide Ride(20.0f, 9.0f);
-		// The raley's swing was measured on the take-off before the feel epic (LegacyPop.h, as TrickRaleyTests).
-		KiteTestPop::UsePreEpicTakeoff(Ride.Board);
-		KiteTestAir::UsePreEpicAirKite(Ride.Kite); // and the kite in the air from before it (LegacyAirKite.h)
 		if (!TestTrue(TEXT("Ride fixture created"), Ride.IsValid()))
 		{
 			return false;
@@ -803,7 +798,7 @@ bool FKiteSurfTrickRaleyStaysPhysical::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("No stick, no modifier: %s"), *Describe(O)));
 		if (TestTrue(TEXT("Popped, landed and recorded"), O.bTookOff && O.bLanded && O.bRecorded))
 		{
-			TestTrue(FString::Printf(TEXT("Still a raley (tilt %.1f deg)"), O.Record.MaxTiltDeg), O.Record.bRaley && O.Record.MaxTiltDeg > 60.0f);
+			TestTrue(FString::Printf(TEXT("Still a raley (tilt %.1f deg)"), O.Record.MaxTiltDeg), O.Record.bRaley && O.Record.MaxTiltDeg > FRaleyRecognizerSettings().RaleyMinTiltDeg);
 		}
 	}
 	// Unhooked, arms out, stick X held without the modifier: no S-bend (the stick never reaches the

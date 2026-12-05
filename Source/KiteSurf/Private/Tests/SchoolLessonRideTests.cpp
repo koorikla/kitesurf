@@ -1,8 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
-#include "LegacySteering.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "InputActionValue.h"
@@ -59,9 +56,6 @@ namespace SchoolRideTest
 			if (Pawn)
 			{
 				Pawn->bInterpolateRendering = false;
-				// The lesson scripts were written for the take-off before the feel epic (LegacyPop.h); the lessons are re-tuned to the new pop by its workstream E.
-				KiteTestPop::UsePreEpicTakeoff(Pawn->GetBoardMovement());
-				KiteTestAir::UsePreEpicAirKite(Pawn->GetKite()); // and the kite in the air from before it (LegacyAirKite.h)
 				if (UWindComponent* Wind = Pawn->GetWind())
 				{
 					Wind->BaseWind = FVector(KiteUnits::KnotsToCmS(15.0f), 0.0f, 0.0f);
@@ -744,8 +738,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA7, "KiteSurf.School.RideA7"
 
 bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 {
-	// Left unpassable on today's physics (docs/tutorials.md 2.1): the best carving transition found keeps the kite's
-	// timing in A7's band but is off the plane for about 2.5 s of the 4 s around the tack change (the pass asks for
+	// Left unpassable on today's physics (docs/tutorials.md 2.1): the carving transitions found keep the kite's
+	// timing in A7's band but are off the plane for 0.6 to 3.5 s of the 4 s around the tack change (the pass asks for
 	// at most 0.1 s). The test rides it and records what it measures, so a physics change that makes it passable shows.
 	{
 		FLessonRun Run(TEXT("A7"), TEXT("A7good"));
@@ -754,8 +748,6 @@ bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 			return false;
 		}
 		TestNearlyEqual(TEXT("Player default: the bar starts at the middle"), Run.StartBar, 0.5f, 1e-3f);
-		// Calibrated on the steering before the feel epic (LegacySteering.h); re-tuned with the lessons (workstream E).
-		KiteTestSteering::UsePreEpicSteering(Run.Fx.Pawn->GetKite());
 		FTacker Tacker;
 		Tacker.LegSeconds = 8.0f;
 		Tacker.CarveEdge = 0.5f;
@@ -786,10 +778,14 @@ bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("and gets back on the plane after each (best %.2f s off it in the 4 s around the change)"), BestOffPlane), BestOffPlane < 4.0f);
 	}
 	{
-		// The kite flown across early and the board only following it: "The kite left the power too soon".
+		// The kite flown across early, lazily, with a third of the bar, and the board only following it: it
+		// is 2.5 s past 12 when the board turns (A7's line is drawn at 1.5 s). "The kite left the power too
+		// soon". Steered across with 0.6 of the bar the kite now leads by 0.3 to 1.3 s: it answers sooner
+		// since the feel epic, and that ride is no longer this mistake.
 		FLessonRun Run(TEXT("A7"), TEXT("A7bad"));
 		FTacker Tacker;
 		Tacker.LegSeconds = 8.0f;
+		Tacker.CrossSteer = 0.3f;
 		const ELessonOutcome Outcome = Run.Ride(90.0f, true, [&](FLessonRun& R) { Tacker.Step(R); });
 		TestEqual(TEXT("The kite across long before the board fails"), Outcome, ELessonOutcome::AttemptFailed);
 		TestEqual(TEXT("with the line"), Run.Director()->GetLastFaultLine().ToString(), FString(TEXT("The kite left the power too soon")));
@@ -1153,9 +1149,11 @@ bool FKiteSurfSchoolRideB5::RunTest(const FString& Parameters)
 	}
 	{
 		FLessonRun Run(TEXT("B5"), TEXT("B5bad"));
-		// Calibrated on the steering before the feel epic (LegacySteering.h); re-tuned with the lessons (workstream E).
-		KiteTestSteering::UsePreEpicSteering(Run.Fx.Pawn->GetKite());
+		// A hard send popped at once, 3 deg into the kite's climb, with the board still at speed. Held to
+		// 45 deg (HardSender's pop) the send now takes the speed first: the kite answers sooner and crosses
+		// deep in the window, and the board is down to 2.1 m/s by then, under B5's 2.5.
 		FJumper Jumper = HardSender();
+		Jumper.TopDeg = 33.0f;
 		Jumper.bTransition = true;
 		Jumper.TransitionSteer = 0.35f;
 		const ELessonOutcome Outcome = Run.Ride(120.0f, true, [&](FLessonRun& R) { Jumper.Step(R); });

@@ -17,6 +17,7 @@ air game: very high jumps, kite loops, tricks and scoring.
 | `docs/physics/feel.md` | Feel benchmark (`KiteSurf.Feel.*`): what it measures, baseline numbers and targets |
 | `docs/tutorials.md` | Interactive kite school: lesson progression, design and plan |
 | `docs/tricks.md` | Trick catalogue (big air, freestyle, strapless) and the trick implementation plan |
+| `docs/graphics-epic.md` | Graphics epic: visual audit, art direction, iPhone budget, Blender asset pipeline and the six workstreams |
 | `.agents/skills/` | Skills for working in this repository (index below) |
 
 ## Working rules

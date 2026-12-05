@@ -65,38 +65,45 @@ PALETTE = [
     ('skin_tan', (198, 134, 96), 0.50),
     ('skin_rosy', (236, 138, 120), 0.50),
     ('lips', (178, 92, 82), 0.40),
-    ('eye', (28, 22, 20), 0.15),
+    ('eye', (34, 26, 24), 0.15),
+    ('eye_white', (250, 250, 246), 0.30),
+    ('mouth', (112, 42, 46), 0.60),
     # santa
-    ('santa_red', (196, 18, 30), 0.80),
-    ('santa_red_dark', (128, 10, 18), 0.80),
+    ('santa_red', (214, 44, 48), 0.80),
+    ('santa_red_dark', (150, 26, 32), 0.80),
     ('fur_white', (246, 244, 238), 0.95),
     ('beard', (240, 238, 232), 0.92),
     ('glove_white', (236, 236, 232), 0.70),
-    ('boot_black', (22, 20, 20), 0.32),
+    ('boot_black', (40, 36, 38), 0.36),
     ('gold', (232, 176, 56), 0.28),
     # harness and hardware
-    ('harness_black', (26, 28, 32), 0.45),
-    ('webbing_grey', (78, 82, 90), 0.75),
+    ('harness_black', (44, 48, 58), 0.50),
+    ('webbing_grey', (120, 126, 138), 0.75),
     ('chrome', (214, 216, 220), 0.18),
     ('sole', (38, 38, 40), 0.85),
     # wetsuit rider
-    ('neoprene', (24, 26, 30), 0.58),
-    ('neoprene_grey', (92, 96, 104), 0.75),
-    ('lime', (182, 226, 30), 0.50),
-    ('vest_charcoal', (48, 52, 60), 0.62),
+    ('neoprene', (40, 52, 76), 0.58),
+    ('neoprene_grey', (88, 106, 138), 0.70),
+    ('lime', (186, 226, 70), 0.50),
+    ('vest_coral', (240, 120, 92), 0.62),
     ('helmet_white', (238, 240, 242), 0.30),
     ('frame_black', (16, 16, 18), 0.35),
     ('lens_mirror', (70, 150, 230), 0.06),
-    ('hair_brown', (60, 40, 28), 0.70),
+    ('hair_brown', (96, 62, 40), 0.80),
+    ('shorts_teal', (60, 178, 176), 0.75),
+    ('shorts_white', (244, 246, 240), 0.75),
+    ('seam', (64, 80, 110), 0.60),
     # robot
-    ('robot_white', (226, 230, 236), 0.28),
-    ('robot_dark', (46, 50, 58), 0.40),
+    ('robot_white', (232, 236, 240), 0.30),
+    ('robot_dark', (58, 66, 82), 0.40),
     ('robot_metal', (168, 174, 184), 0.30),
     ('robot_orange', (255, 116, 18), 0.40),
     ('robot_glow', (40, 210, 255), 0.50),
     ('bar_black', (30, 30, 34), 0.40),
     ('bar_red', (200, 30, 30), 0.40),
     ('bar_blue', (30, 90, 200), 0.40),
+    ('bar_grip', (58, 62, 70), 0.85),
+    ('robot_visor', (22, 26, 36), 0.12),
 ]
 SWATCH_INDEX = {name: index for index, (name, _, _) in enumerate(PALETTE)}
 assert len(PALETTE) <= PALETTE_SWATCHES
@@ -495,10 +502,10 @@ OUTFITS = {
         'foot': 'boot_black', 'sole': 'sole',
     },
     'wetsuit': {
-        'skin': 'skin_tan', 'torso': (CLOTH, 'neoprene'), 'hips': (CLOTH, 'neoprene'),
+        'skin': 'skin_tan', 'torso': (CLOTH, 'neoprene'), 'hips': (CLOTH, 'shorts_teal'),
         'harness': 'harness_black', 'harness_trim': 'lime', 'spreader': (CLOTH, 'harness_black'),
         'arm': (CLOTH, 'neoprene'), 'hand': (SKIN, 'skin_tan'), 'leg': (CLOTH, 'neoprene'),
-        'foot': 'neoprene', 'sole': 'lime',
+        'foot': 'skin_tan', 'sole': 'skin_tan',
     },
     'robot': {
         'skin': None, 'torso': (CLOTH, 'robot_white'), 'hips': (CLOTH, 'robot_dark'),
@@ -548,18 +555,19 @@ def torso_section_at(sections, z):
 
 
 HEAD_CENTRE = (7.5, 0.0, 74.0)
-HEAD_SCALE = 1.12               # the head grows by this about HEAD_PIVOT, the top of the neck
+HEAD_SCALE = 1.22               # the head grows by this about HEAD_PIVOT, the top of the neck: a cartoon's big head
 HEAD_PIVOT = (6.4, 0.0, 64.0)
-# (height above the head's centre, centre forwards, face radius, back radius, half width, squareness)
+# (height above the head's centre, centre forwards, face radius, back radius, half width, squareness).
+# Rounder than life, with full cheeks.
 HEAD = [
-    (-12.0, 2.8, 3.0, 3.4, 3.8, 2.0),
-    (-9.5, 1.8, 6.0, 6.5, 6.2, 2.0),
-    (-6.0, 0.8, 8.0, 8.4, 7.3, 2.1),
-    (-2.0, 0.2, 9.0, 9.4, 7.9, 2.2),
-    (2.0, -0.2, 9.2, 9.8, 8.2, 2.2),
-    (5.5, -0.6, 8.6, 9.8, 8.2, 2.2),
-    (8.5, -1.0, 7.0, 8.8, 7.3, 2.1),
-    (10.8, -1.4, 4.4, 5.8, 4.8, 2.0),
+    (-12.0, 2.6, 3.2, 3.6, 4.2, 2.0),
+    (-9.5, 1.8, 6.5, 6.8, 7.0, 2.0),
+    (-6.0, 0.8, 8.5, 8.6, 8.4, 2.1),
+    (-2.0, 0.2, 9.3, 9.5, 9.0, 2.2),
+    (2.0, -0.2, 9.5, 9.9, 9.2, 2.2),
+    (5.5, -0.6, 8.9, 9.8, 9.0, 2.2),
+    (8.5, -1.0, 7.2, 8.8, 7.9, 2.1),
+    (10.8, -1.4, 4.5, 5.8, 5.1, 2.0),
 ]
 HEAD_SECTIONS = make_sections_z(HEAD, HEAD_CENTRE)
 
@@ -576,6 +584,44 @@ def head_front(z, y):
     return section.centre[0] + section.ap * (1.0 - t ** section.n) ** (1.0 / section.n)
 
 
+def face_point(z, y, out=0.0):
+    """A point on the face at height z above the head's centre and y across, out cm proud of the skin."""
+    return (head_front(z, y) + out, y, HEAD_CENTRE[2] + z)
+
+
+def surface_axes(point_at, z, y):
+    """(normal, up, across) of a face surface z -> point_at(z, y) at that point: the axes to lay a
+    feature flat on it (sphere_like's w, u, v)."""
+    e = 0.3
+    dy = sub(point_at(z, y + e), point_at(z, y - e))
+    dz = sub(point_at(z + e, y), point_at(z - e, y))
+    n = normalize(cross(dy, dz))
+    up = normalize(sub(dz, scale(n, dot(dz, n))))
+    return (n, up, cross(n, up))
+
+
+def build_eye(mesh, side, z=1.7, y=3.9, height=2.5, width=2.0, pupil=1.3):
+    """A cartoon eye lying on the face: the white, a big dark pupil and a catchlight. Big enough to read from the chase camera."""
+    centre = face_point(z, side * y, -0.35)
+    axes = surface_axes(face_point, z, side * y)
+    n, up, across = axes
+    sphere_like(mesh, centre, (0.9, height, width), solid(CLOTH, 'eye_white'), rings=5, count=10, axes=axes)
+    pupil_centre = add(add(centre, scale(n, 0.55)), scale(up, -0.2))
+    sphere_like(mesh, pupil_centre, (0.5, pupil * 1.1, pupil), solid(CLOTH, 'eye'), rings=4, count=8, axes=axes)
+    light = add(add(pupil_centre, scale(n, 0.4)), add(scale(across, 0.45), scale(up, 0.5)))
+    sphere_like(mesh, light, (0.2, 0.42, 0.42), solid(CLOTH, 'eye_white'), rings=3, count=6, axes=axes)
+
+
+def build_smile(mesh, point_at, z, half_width, rise, radius, paint, points=7, sides=6):
+    """A smile: a line along the surface, its corners turned up by rise."""
+    path, radii = [], []
+    for k in range(points):
+        t = -1.0 + 2.0 * k / (points - 1)
+        path.append(point_at(z + rise * t * t, half_width * t))
+        radii.append(radius * (0.55 if abs(t) > 0.99 else 1.0))
+    tube(mesh, path, radii, sides, paint)
+
+
 def build_head(mesh, variant):
     outfit = OUTFITS[variant]
     if variant == 'robot':
@@ -585,14 +631,12 @@ def build_head(mesh, variant):
     loft(mesh, HEAD_SECTIONS, AXES_Z, 22, solid(SKIN, skin), cap_start=1.0, cap_end=1.6, cap_rings=2)
     hz = HEAD_CENTRE[2]
     hx = HEAD_CENTRE[0]
-    # Nose, ears.
-    nose_x = head_front(-0.5, 0.0) - 0.6
+    # A round button nose and the ears.
     nose_swatch = 'skin_rosy' if variant == 'santa' else skin
-    tube(mesh, [(nose_x - 0.6, 0.0, hz + 1.5), (nose_x + 1.0, 0.0, hz - 0.4), (nose_x + 2.2, 0.0, hz - 2.2), (nose_x + 1.4, 0.0, hz - 3.4)],
-         [0.9, 1.3, 1.5, 0.8], 8, solid(SKIN, nose_swatch))
+    nose_r = 2.3 if variant == 'santa' else 1.9
+    sphere_like(mesh, (head_front(-1.6, 0.0) + 0.5, 0.0, hz - 1.6), (nose_r * 0.95, nose_r, nose_r), solid(SKIN, nose_swatch), rings=6, count=10)
     for side in (-1.0, 1.0):
-        sphere_like(mesh, (nose_x + 0.8, side * 1.3, hz - 3.0), (0.9, 1.0, 1.0), solid(SKIN, nose_swatch), rings=4, count=6)
-        sphere_like(mesh, (hx - 1.4, side * 8.0, hz + 0.5), (3.3, 2.3, 1.1), solid(SKIN, skin), rings=5, count=8)
+        sphere_like(mesh, (hx - 1.4, side * 8.9, hz + 0.3), (3.4, 2.4, 1.2), solid(SKIN, skin), rings=5, count=8)
     if variant == 'santa':
         build_santa_head(mesh)
     else:
@@ -602,48 +646,51 @@ def build_head(mesh, variant):
 def build_santa_head(mesh):
     hx, hz = HEAD_CENTRE[0], HEAD_CENTRE[2]
     for side in (-1.0, 1.0):
-        y = side * 3.3
-        ex = head_front(1.8, y)
-        sphere_like(mesh, (ex - 0.45, y, hz + 1.8), (1.15, 0.8, 0.95), solid(CLOTH, 'eye'), rings=5, count=8)
-        # Bushy brows and apple cheeks.
-        tube(mesh, [(head_front(4.3, side * 1.4) - 0.1, side * 1.4, hz + 4.3), (head_front(4.8, side * 3.6) + 0.1, side * 3.6, hz + 4.8),
-                    (head_front(4.4, side * 5.6) - 0.3, side * 5.6, hz + 4.4)], [0.8, 1.0, 0.7], 6, solid(CLOTH, 'beard'))
-        sphere_like(mesh, (head_front(-2.4, side * 4.8) - 1.4, side * 4.8, hz - 2.4), (1.8, 2.0, 2.1), solid(SKIN, 'skin_rosy'), rings=5, count=8)
-    # Beard: a full chin and jaw, a point below, and the moustache.
-    sphere_like(mesh, (hx + 4.0, 0.0, hz - 9.0), (9.0, 7.6, 9.2), solid(CLOTH, 'beard'), rings=8, count=14)
-    sphere_like(mesh, (hx + 5.6, 0.0, hz - 15.5), (6.5, 5.6, 6.6), solid(CLOTH, 'beard'), rings=7, count=12)
+        build_eye(mesh, side)
+        # Bushy brows, lifted at the outer ends: a kind face.
+        tube(mesh, [face_point(4.7, side * 1.6, 0.2), face_point(5.4, side * 3.9, 0.4), face_point(4.9, side * 6.2, 0.0)],
+             [0.8, 1.05, 0.7], 6, solid(CLOTH, 'beard'))
+        # Apple cheeks.
+        sphere_like(mesh, face_point(-2.6, side * 5.3, -1.3), (1.9, 2.1, 2.2), solid(SKIN, 'skin_rosy'), rings=5, count=8)
+    # Beard: a full chin and jaw, a point below, and the moustache over a smiling mouth.
+    sphere_like(mesh, (hx + 3.2, 0.0, hz - 9.4), (9.0, 7.4, 9.9), solid(CLOTH, 'beard'), rings=7, count=12)
+    sphere_like(mesh, (hx + 5.0, 0.0, hz - 15.5), (6.5, 5.6, 6.8), solid(CLOTH, 'beard'), rings=6, count=10)
+    sphere_like(mesh, (hx + 10.1, 0.0, hz - 6.9), (1.5, 1.0, 2.5), solid(CLOTH, 'mouth'), rings=4, count=8)
     for side in (-1.0, 1.0):
         mx = head_front(-4.0, 2.0)
-        tube(mesh, [(mx + 0.6, side * 0.4, hz - 3.6), (mx + 0.6, side * 2.6, hz - 4.0), (mx - 0.6, side * 4.8, hz - 5.4), (mx - 2.0, side * 6.0, hz - 6.8)],
-             [1.3, 1.7, 1.3, 0.7], 8, solid(CLOTH, 'beard'))
+        tube(mesh, [(mx + 1.2, side * 0.4, hz - 4.0), (mx + 1.3, side * 2.8, hz - 4.5), (mx + 0.2, side * 5.2, hz - 5.4), (mx - 1.6, side * 6.9, hz - 5.0)],
+             [1.4, 1.9, 1.4, 0.7], 7, solid(CLOTH, 'beard'))
     # White hair at the back under the hat.
-    sphere_like(mesh, (hx - 4.6, 0.0, hz + 0.5), (6.0, 6.6, 8.6), solid(CLOTH, 'beard'), rings=6, count=12)
+    sphere_like(mesh, (hx - 4.6, 0.0, hz + 0.5), (6.0, 6.8, 9.5), solid(CLOTH, 'beard'), rings=6, count=10)
     # The hat: a band of fur, the crown, and the tip flopping back with its pom-pom.
-    band = torso_section_at(HEAD_SECTIONS, hz + 5.2)
-    tube(mesh, torus_path(band, 20, AXES_Z[1], AXES_Z[2], 1.2), [2.1] * 20, 8, solid(CLOTH, 'fur_white'), closed_path=True)
+    band = torso_section_at(HEAD_SECTIONS, hz + 5.9)
+    tube(mesh, torus_path(band, 18, AXES_Z[1], AXES_Z[2], 1.2), [2.1] * 18, 7, solid(CLOTH, 'fur_white'), closed_path=True)
     crown = [band.grown(0.6)]
     for z, grow in ((8.0, 1.0), (10.5, 1.2), (12.5, 0.4)):
         s = torso_section_at(HEAD_SECTIONS, hz + min(z, 10.8)).grown(grow)
         crown.append(Section((s.centre[0], 0.0, hz + z), s.ap, s.an, s.bp, s.bn, 2.0))
-    loft(mesh, crown, AXES_Z, 18, solid(CLOTH, 'santa_red'), cap_end=2.5, cap_rings=2)
-    tip = [(hx - 2.0, 0.0, hz + 12.0), (hx - 4.0, 1.0, hz + 16.5), (hx - 8.5, 2.6, hz + 19.5), (hx - 14.0, 4.4, hz + 19.0),
-           (hx - 18.0, 5.6, hz + 15.5), (hx - 19.5, 6.0, hz + 12.5)]
-    tube(mesh, tip, [6.4, 5.0, 3.8, 2.6, 1.7, 1.1], 12, solid(CLOTH, 'santa_red'))
-    sphere_like(mesh, (hx - 19.8, 6.1, hz + 11.2), (3.0, 3.0, 3.0), solid(CLOTH, 'fur_white'), rings=6, count=10)
+    loft(mesh, crown, AXES_Z, 16, solid(CLOTH, 'santa_red'), cap_end=2.5, cap_rings=2)
+    tip = [(hx - 2.0, 0.0, hz + 12.0), (hx - 4.0, 1.0, hz + 15.5), (hx - 8.5, 2.6, hz + 17.8), (hx - 14.0, 4.4, hz + 17.0),
+           (hx - 18.0, 5.6, hz + 13.8), (hx - 19.5, 6.0, hz + 11.0)]
+    tube(mesh, tip, [6.6, 5.0, 3.8, 2.6, 1.7, 1.1], 10, solid(CLOTH, 'santa_red'))
+    sphere_like(mesh, (hx - 19.8, 6.1, hz + 9.7), (3.0, 3.0, 3.0), solid(CLOTH, 'fur_white'), rings=6, count=10)
 
 
 def build_wetsuit_head(mesh):
     hx, hz = HEAD_CENTRE[0], HEAD_CENTRE[2]
-    # Lips.
-    sphere_like(mesh, (head_front(-6.2, 0.0) - 0.45, 0.0, hz - 6.2), (0.7, 0.9, 2.4), solid(SKIN, 'lips'), rings=4, count=8)
+    # A wide grin: the teeth, and the lip's line curling up round them.
+    sphere_like(mesh, face_point(-5.6, 0.0, -0.45), (0.8, 1.25, 3.0), solid(CLOTH, 'eye_white'), rings=4, count=10, axes=AXES_X)
+    build_smile(mesh, lambda z, y: face_point(z, y, 0.1), -7.0, 4.0, 2.2, 0.5, solid(CLOTH, 'mouth'))
+    # Hair showing under the helmet at the nape.
+    sphere_like(mesh, (hx - 5.2, 0.0, hz - 4.6), (5.4, 5.6, 8.8), solid(CLOTH, 'hair_brown'), rings=6, count=10)
     # Helmet: a dome over the head down to the brow at the front and over the ears at the sides.
     centre = (hx - 0.8, 0.0, hz + 2.0)
-    radii_front, radii_back, radii_side, radii_up = 10.6, 11.6, 10.0, 12.4
+    radii_front, radii_back, radii_side, radii_up = 11.0, 11.8, 10.9, 12.4
     count = 24
-    rows = 9
+    rows = 8
 
     def rim_z(theta):
-        return 5.0 - 9.5 * smoothstep(0.15 * math.pi, 0.48 * math.pi, abs((theta + math.pi) % (2.0 * math.pi) - math.pi))
+        return 5.6 - 9.5 * smoothstep(0.15 * math.pi, 0.48 * math.pi, abs((theta + math.pi) % (2.0 * math.pi) - math.pi))
 
     rings = []
     for r in range(1, rows + 1):
@@ -660,20 +707,20 @@ def build_wetsuit_head(mesh):
     rings.append([lerp(p, (centre[0], 0.0, p[2]), 0.12) for p in rings[-1]])
 
     def helmet_paint(point, theta):
-        if theta_near(theta, 0.0, 0.22) and point[2] > hz + 6.0:
+        if theta_near(theta, 0.0, 0.22) or theta_near(theta, math.pi, 0.22):
             return (CLOTH, 'lime')
         return (CLOTH, 'helmet_white')
     add_grid(mesh, rings, helmet_paint, start_pole=(centre[0], 0.0, centre[2] + radii_up))
     # Sport sunglasses: a wrap-round lens over the eyes and arms back to the ears.
     lens_rows = []
     thetas = [math.radians(-78.0 + 156.0 * k / 16) for k in range(17)]
-    for z, extra in ((0.0, 0.6), (0.0, 1.3), (3.2, 1.4), (3.2, 0.7)):
+    for z, extra in ((-0.6, 0.6), (-0.6, 1.3), (3.3, 1.4), (3.3, 0.7)):
         lens_rows.append([head_point(z, theta, extra) for theta in thetas])
     # add_grid closes rings round; build the strip as quads by hand with an open ring.
-    add_strip(mesh, lens_rows, lambda point, theta: (GLOSS, 'lens_mirror') if abs(point[1]) < 6.4 else (CLOTH, 'frame_black'))
+    add_strip(mesh, lens_rows, lambda point, theta: (GLOSS, 'lens_mirror') if abs(point[1]) < 7.2 and abs(point[1]) > 0.7 else (CLOTH, 'frame_black'))
     for side in (-1.0, 1.0):
-        start = head_point(1.6, side * math.radians(76.0), 0.9)
-        tube(mesh, [start, (hx - 1.0, side * 9.2, hz + 1.8)], [0.45, 0.4], 6, solid(CLOTH, 'frame_black'))
+        start = head_point(1.4, side * math.radians(76.0), 0.9)
+        tube(mesh, [start, (hx - 1.0, side * 10.0, hz + 1.6)], [0.45, 0.4], 5, solid(CLOTH, 'frame_black'))
 
 
 def add_strip(mesh, rows, paint):
@@ -716,20 +763,39 @@ def add_strip(mesh, rows, paint):
         mesh.add_triangle(material, *ids)
 
 
+ROBOT_HEAD_RADII = (11.0, 9.6, 8.8)   # up, forwards, across
+ROBOT_HEAD_N = 3.0
+
+
+def robot_head_centre():
+    return (HEAD_CENTRE[0] - 0.5, 0.0, HEAD_CENTRE[2] + 0.5)
+
+
+def robot_face_point(z, y, out=0.0):
+    """A point on the front of the robot's head, z above its centre and y across."""
+    centre = robot_head_centre()
+    up, forwards, across = ROBOT_HEAD_RADII
+    t = max(1.0 - abs(y / across) ** ROBOT_HEAD_N - abs(z / up) ** ROBOT_HEAD_N, 0.0)
+    return (centre[0] + forwards * t ** (1.0 / ROBOT_HEAD_N) + out, y, centre[2] + z)
+
+
 def build_robot_head(mesh):
     hx, hz = HEAD_CENTRE[0], HEAD_CENTRE[2]
-    centre = (hx - 0.5, 0.0, hz + 0.5)
+    centre = robot_head_centre()
 
     def paint(point, theta):
         z = point[2] - centre[2]
-        if theta_near(theta, 0.0, 1.05) and -0.2 <= z <= 3.6:
-            return (GLOW, 'robot_glow')
-        if theta_near(theta, 0.0, 1.25) and -1.9 <= z <= 5.4:
-            return (GLOSS, 'robot_dark')
-        if z < -6.0:
+        if theta_near(theta, 0.0, 1.2) and -5.6 <= z <= 5.6:
+            return (GLOSS, 'robot_visor')
+        if z < -7.0:
             return (GLOSS, 'robot_metal')
         return (CLOTH, 'robot_white')
-    sphere_like(mesh, centre, (11.0, 9.6, 8.8), paint, rings=12, count=24, n=3.0)
+    sphere_like(mesh, centre, ROBOT_HEAD_RADII, paint, rings=12, count=24, n=ROBOT_HEAD_N)
+    # The face on the visor: two glowing eyes and a smile.
+    for side in (-1.0, 1.0):
+        axes = surface_axes(robot_face_point, 1.6, side * 3.5)
+        sphere_like(mesh, robot_face_point(1.6, side * 3.5, -0.1), (0.5, 2.2, 1.5), solid(GLOW, 'robot_glow'), rings=5, count=10, axes=axes)
+    build_smile(mesh, lambda z, y: robot_face_point(z, y, 0.05), -3.4, 3.2, 1.3, 0.42, solid(GLOW, 'robot_glow'))
     for side in (-1.0, 1.0):
         tube(mesh, [(hx - 1.0, side * 8.2, hz + 0.5), (hx - 1.0, side * 10.4, hz + 0.5)], [3.4, 3.0], 12, solid(GLOSS, 'robot_metal'))
         sphere_like(mesh, (hx - 1.0, side * 10.5, hz + 0.5), (0.8, 2.0, 2.0), solid(GLOW, 'robot_glow'), rings=4, count=12, axes=AXES_Y)
@@ -757,7 +823,12 @@ def build_harness(mesh, variant, sections):
             row.append(torso_section_at(sections, z).point(theta, AXES_Z[1], AXES_Z[2], extra))
         rows.append(row)
 
-    add_grid(mesh, rows, solid(CLOTH, outfit['harness']))
+    def harness_paint(point, theta):
+        # A lighter back plate, where the harness is tallest.
+        if theta_near(theta, math.pi, 0.6) and 13.0 < point[2] < 24.0:
+            return (CLOTH, 'webbing_grey')
+        return (CLOTH, outfit['harness'])
+    add_grid(mesh, rows, harness_paint)
     # Trim stripes along the top and bottom edges of the outer face.
     for z_of, sign in ((z_bottom, 1.0), (z_top, -1.0)):
         path = []
@@ -772,6 +843,14 @@ def build_harness(mesh, variant, sections):
     material, swatch = outfit['spreader']
     tube(mesh, [(bar_x - 3.0, -11.5, 16.0), (bar_x, -7.0, 16.0), (bar_x + 0.4, 0.0, 16.0), (bar_x, 7.0, 16.0), (bar_x - 3.0, 11.5, 16.0)],
          [1.5, 1.8, 1.8, 1.8, 1.5], 10, solid(material, swatch))
+    # Webbing from each end of the spreader bar back round the sides, and the grab handle on the back.
+    for side in (-1.0, 1.0):
+        anchor = torso_section_at(sections, 16.5).point(side * math.radians(96.0), AXES_Z[1], AXES_Z[2], 2.3)
+        tube(mesh, [(bar_x - 3.2, side * 11.2, 16.0), lerp((bar_x - 3.2, side * 11.2, 16.0), anchor, 0.5), anchor], [1.5, 1.6, 1.6], 6,
+             solid(CLOTH, 'webbing_grey'), cap_start=False, squash=0.35)
+        sphere_like(mesh, (bar_x - 2.6, side * 11.6, 16.0), (2.0, 1.2, 1.5), solid(GLOSS, 'chrome'), rings=4, count=6)
+    back = [torso_section_at(sections, z).point(math.pi, AXES_Z[1], AXES_Z[2], extra) for z, extra in ((15.0, 1.6), (16.5, 4.2), (20.5, 4.2), (22.0, 1.6))]
+    tube(mesh, back, [0.75] * 4, 5, solid(CLOTH, outfit['harness_trim'] if variant != 'santa' else 'santa_red'))
     hx, _, hz = HARNESS_HOOK
     hook = [(bar_x, 0.0, hz - 1.0), (hx - 0.5, 0.0, hz - 2.4), (hx + 1.0, 0.0, hz - 2.2), (hx + 1.9, 0.0, hz - 0.4),
             (hx + 1.8, 0.0, hz + 1.8), (hx + 1.0, 0.0, hz + 3.2)]
@@ -791,8 +870,11 @@ def build_torso(variant):
             return (SKIN, 'skin')
     elif variant == 'wetsuit':
         def paint(point, theta):
-            if point[2] > 47.0 and (theta_near(theta, 0.5 * math.pi, 0.35) or theta_near(theta, -0.5 * math.pi, 0.35)):
-                return (CLOTH, 'lime')
+            # Side panels in a lighter neoprene, and the back zip's line.
+            if sides_stripe(theta, 0.4):
+                return (CLOTH, 'neoprene_grey')
+            if theta_near(theta, math.pi, 0.14) and point[2] > 26.0:
+                return (CLOTH, 'seam')
             return (CLOTH, 'neoprene')
     else:
         def paint(point, theta):
@@ -810,13 +892,13 @@ def build_torso(variant):
     # Shoulders: a deltoid over each arm's joint, so the arm's own round end tucks under it.
     sx, sy, sz = SHOULDER
     for side in (-1.0, 1.0):
-        delt_paint = paint if variant != 'wetsuit' else solid(CLOTH, 'lime')
+        delt_paint = paint if variant != 'wetsuit' else solid(CLOTH, 'neoprene_grey')
         if variant == 'robot':
             delt_paint = solid(GLOSS, 'robot_metal')
         sphere_like(mesh, (sx - 0.5, side * (sy - 2.4), sz - 1.0), (7.6, 6.6, 6.6), delt_paint, rings=8, count=12)
         # Trapezius slope from the neck to the shoulder.
         tube(mesh, [(sx - 1.0, side * 5.0, sz + 4.0), (sx - 1.5, side * 12.0, sz + 2.0), (sx - 1.0, side * (sy - 3.0), sz)],
-             [4.5, 4.2, 4.6], 10, delt_paint if variant == 'robot' else paint, cap_start=False)
+             [4.5, 4.2, 4.6], 10, delt_paint if variant == 'robot' else (solid(CLOTH, 'neoprene') if variant == 'wetsuit' else paint), cap_start=False)
     # Pecs and the six-pack for the athletes; Santa has his belly.
     if variant == 'wetsuit':
         build_vest(mesh, sections)
@@ -829,11 +911,13 @@ def build_torso(variant):
 
     # Neck.
     neck_material = (CLOTH, 'robot_dark') if variant == 'robot' else (SKIN, outfit['skin'])
-    loft(mesh, [Section((4.0, 0.0, 54.0), 5.6, 5.6, 5.4, 5.4), Section((5.2, 0.0, 62.0), 5.0, 5.2, 4.9, 4.9), Section((6.4, 0.0, 68.0), 4.8, 5.0, 4.8, 4.8)],
+    loft(mesh, [Section((4.0, 0.0, 54.0), 5.2, 5.2, 5.0, 5.0), Section((5.2, 0.0, 62.0), 4.4, 4.6, 4.3, 4.3), Section((6.4, 0.0, 68.0), 4.3, 4.5, 4.3, 4.3)],
           AXES_Z, 14, solid(*neck_material))
     if variant == 'wetsuit':
         # The suit's collar.
-        loft(mesh, [Section((4.2, 0.0, 55.5), 6.4, 6.4, 6.2, 6.2), Section((4.5, 0.0, 58.0), 6.0, 6.2, 5.8, 5.8)], AXES_Z, 14, solid(CLOTH, 'neoprene'))
+        loft(mesh, [Section((4.2, 0.0, 55.5), 6.2, 6.2, 6.0, 6.0), Section((4.6, 0.0, 58.5), 5.4, 5.6, 5.2, 5.2)], AXES_Z, 14, solid(CLOTH, 'neoprene'))
+        # The back zip's pull cord.
+        tube(mesh, [(-7.4, 0.0, 53.0), (-9.6, 0.4, 47.0), (-10.4, 0.8, 40.0)], [0.45, 0.45, 0.45], 5, solid(CLOTH, 'lime'))
     # The head, a touch big for the body (a cartoon's proportions), grown from the top of the neck.
     head = RiderMesh()
     build_head(head, variant)
@@ -844,7 +928,7 @@ def build_torso(variant):
 
 
 def build_vest(mesh, sections):
-    """The wetsuit rider's impact vest: a padded shell over the chest with lime sides and a zip."""
+    """The wetsuit rider's impact vest: a padded coral shell over the chest with darker sides and a zip."""
     rings = []
     heights = [22.5, 23.5, 30.0, 37.0, 44.0, 48.5, 49.5]
     count = 24
@@ -855,11 +939,13 @@ def build_vest(mesh, sections):
 
     def paint(point, theta):
         if theta_near(theta, 0.5 * math.pi, 0.4) or theta_near(theta, -0.5 * math.pi, 0.4):
-            return (CLOTH, 'lime')
-        if theta_near(theta, 0.0, 0.07):
-            return (CLOTH, 'frame_black')
-        return (CLOTH, 'vest_charcoal')
+            return (CLOTH, 'neoprene_grey')
+        return (CLOTH, 'vest_coral')
     add_grid(mesh, rings, paint)
+    # The zip down the front, with its puller at the top.
+    zip_line = [torso_section_at(sections, z).point(0.0, AXES_Z[1], AXES_Z[2], 1.75) for z in (24.0, 30.0, 37.0, 44.0, 48.0)]
+    tube(mesh, zip_line, [0.5] * 5, 5, solid(CLOTH, 'shorts_white'))
+    sphere_like(mesh, add(zip_line[-1], (0.5, 0.0, -1.0)), (1.4, 0.6, 0.8), solid(GLOSS, 'chrome'), rings=4, count=6)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -951,12 +1037,18 @@ def leg_paint(variant):
     if variant == 'wetsuit':
         def paint(point, theta):
             x = point[0]
+            if x < 20.0:
+                return (CLOTH, 'shorts_teal')   # under the board shorts, so no suit shows where they meet the seat
+            if x > knee + 38.0:
+                return (SKIN, 'skin_tan')       # bare ankles and feet
+            if x > knee + 34.0:
+                return (CLOTH, 'lime')          # the ankle cuff
             if knee - 8.0 < x < knee + 7.0 and theta_near(theta, 0.0, 1.0):
-                return (CLOTH, 'neoprene_grey')
+                return (CLOTH, 'neoprene_grey')  # knee pads
+            if x > knee + 8.0 and theta_near(theta, math.pi, 1.0):
+                return (CLOTH, 'neoprene_grey')  # calf panels
             if sides_stripe(theta, 0.14) and x < knee - 9.0:
-                return (CLOTH, 'lime')
-            if knee + 33.0 < x < knee + 35.0:
-                return (CLOTH, 'lime')
+                return (CLOTH, 'seam')
             return (CLOTH, 'neoprene')
         return paint
 
@@ -975,20 +1067,24 @@ def build_leg(variant):
     mesh = RiderMesh()
     knee = THIGH_LENGTH
     loft(mesh, jointed_sections(LEG, knee), AXES_X, 16, leg_paint(variant), cap_start=8.6, cap_end=3.6, cap_rings=3)
-    if variant == 'santa':
-        # Board shorts: a looser leg over the thigh down to a fur hem.
-        hem = 27.0
+    if variant in ('santa', 'wetsuit'):
+        # Board shorts: a looser leg over the thigh, down to a fur hem on Santa and a white band on the wetsuit rider.
+        hem = 27.0 if variant == 'santa' else 30.0
+        colour = 'santa_red' if variant == 'santa' else 'shorts_teal'
         shell = [s.grown(1.5) for s in limb_sections(LEG) if s.centre[0] < hem]
-        last = limb_section_at(LEG, hem).grown(2.0)
+        last = limb_section_at(LEG, hem).grown(2.0 if variant == 'santa' else 2.6)
         shell = [Section((-7.0, 0.0, 0.0), 6.8, 6.8, 6.8, 6.8), Section((-3.5, 0.0, 0.0), 9.2, 9.2, 9.2, 9.2)] + shell + [last]
-        loft(mesh, shell, AXES_X, 16, solid(CLOTH, 'santa_red'))
+        if variant == 'wetsuit':
+            shell.insert(-1, limb_section_at(LEG, hem - 3.0).grown(2.3))
+        loft(mesh, shell, AXES_X, 16, lambda point, theta: (CLOTH, 'shorts_white') if variant == 'wetsuit' and point[0] > hem - 3.0 else (CLOTH, colour))
+    if variant == 'santa':
         ring = limb_section_at(LEG, hem)
-        tube(mesh, torus_path(ring, 16, AXES_X[1], AXES_X[2], 1.9), [1.7] * 16, 7, solid(CLOTH, 'fur_white'), closed_path=True)
+        tube(mesh, torus_path(ring, 14, AXES_X[1], AXES_X[2], 1.9), [1.7] * 14, 6, solid(CLOTH, 'fur_white'), closed_path=True)
         # The boot's leg, wider than the shin, with a fur cuff on top.
         boot = [Section((knee + 27.0, 0.0, 0.0), 5.4, 5.6, 5.0), Section((knee + 34.0, 0.0, 0.0), 4.9, 5.0, 4.7),
                 Section((knee + 42.0, 0.0, 0.0), 4.8, 4.8, 4.8)]
-        loft(mesh, boot, AXES_X, 16, solid(CLOTH, 'boot_black'))
-        tube(mesh, torus_path(boot[0], 16, AXES_X[1], AXES_X[2], 0.9), [2.0] * 16, 7, solid(CLOTH, 'fur_white'), closed_path=True)
+        loft(mesh, boot, AXES_X, 14, solid(CLOTH, 'boot_black'))
+        tube(mesh, torus_path(boot[0], 14, AXES_X[1], AXES_X[2], 0.9), [2.0] * 14, 6, solid(CLOTH, 'fur_white'), closed_path=True)
     return mesh
 
 
@@ -1003,8 +1099,10 @@ def arm_paint(variant):
                 return (SKIN, 'skin_tan')
             if x > elbow + 18.5:
                 return (CLOTH, 'lime')
+            if x > elbow + 5.0 and theta_near(theta, math.pi, 1.0):
+                return (CLOTH, 'neoprene_grey')   # forearm panels
             if sides_stripe(theta, 0.14) and x < elbow - 3.0:
-                return (CLOTH, 'lime')
+                return (CLOTH, 'seam')
             return (CLOTH, 'neoprene')
         return paint
 
@@ -1018,21 +1116,78 @@ def arm_paint(variant):
     return robot
 
 
-def build_arm(variant):
-    """A whole arm from the shoulder to the fist, in the upper arm's frame. The fist closes round
-    the bar, which runs across it (local Y) through the arm's end point, where the rig puts the hand."""
+# Where the right hand holds the bar when riding, from the pelvis in the torso's frame: half a metre up the
+# lines from the harness hook, the hands AKiteRiderPawn's HandSpacingCm either side of the bar's middle.
+RIDING_BAR = (50.0, 14.0, 46.0)
+GRIP_RADIUS = 2.0   # the bar's grip (kite_meshes.py build_bar): the hand closes round it
+
+
+def curl(mesh, axis_x, y, radius, start_deg, end_deg, thickness, half_width, paint, count=6, steps=6, n=2.4):
+    """A finger wrapped round the bar: a rounded strip swept round the bar's axis, which runs along
+    local Y through (axis_x, 0, 0). Angles are from +X towards +Z."""
+    rings, centres, radials = [], [], []
+    for k in range(steps + 1):
+        a = math.radians(start_deg + (end_deg - start_deg) * k / steps)
+        radial = (math.cos(a), 0.0, math.sin(a))
+        taper = 0.75 if k == steps else 1.0
+        centre = add((axis_x, y, 0.0), scale(radial, radius))
+        section = Section(centre, thickness * taper, None, half_width * taper, None, n)
+        rings.append([section.point(2.0 * math.pi * j / count, radial, (0.0, 1.0, 0.0)) for j in range(count)])
+        centres.append(centre)
+    tip = add(centres[-1], scale(normalize(sub(centres[-1], centres[-2])), 0.7 * thickness))
+    add_grid(mesh, rings, paint, centres[0], tip)
+
+
+def hand_on_bar_rotation(side):
+    """The hand's frame in its forearm's, so that its grip lies along the bar when riding. The
+    rider has no hand bones: the hand is part of the forearm, and the forearm's frame rolls with
+    the elbow, so the grip is set for the riding stance (pose_rider, the bar where
+    AKiteRiderPawn holds it) and stays within a few degrees of the bar as it sheets in and out."""
+    pose, _, torso = pose_rider()
+    forearm = pose['forearm_' + ('r' if side > 0.0 else 'l')][0]
+    left = scale(inverse_rotate(forearm, torso[1]), -1.0)
+    x = normalize(sub((1.0, 0.0, 0.0), scale(left, left[0])))
+    return (x, left, cross(x, left))
+
+
+def build_arm(variant, side=1.0):
+    """A whole arm from the shoulder to the hand, in the upper arm's frame. The hand grips the bar,
+    which runs across it (local Y) through the arm's end point, where the rig puts the hand: the
+    palm behind it, the fingers over the top and round the far side, the thumb under it. side is
+    +1 for the right arm, -1 for the left: the thumb is on the side of the other hand."""
     mesh = RiderMesh()
     outfit = OUTFITS[variant]
     elbow = UPPER_ARM_LENGTH
     loft(mesh, jointed_sections(ARM, elbow, half_width=6.0), AXES_X, 14, arm_paint(variant), cap_start=5.6, cap_end=None, cap_rings=3)
     material, swatch = outfit['hand']
+    paint = solid(material, swatch)
     end = ARM_LENGTH
     h = HAND_SCALE
-    sphere_like(mesh, (end + 0.2, 0.0, -0.2), (4.6 * h, 4.2 * h, 4.3 * h), solid(material, swatch), rings=8, count=12, axes=AXES_X, n=2.6)
-    tube(mesh, [(end - 4.0 * h, 0.0, 0.0), (end - 1.5 * h, 0.0, 0.0)], [3.2, 3.9 * h], 12, solid(material, swatch), cap_start=False, cap_end=False)
+    finger = 1.25 * h                       # half a finger's thickness
+    wrap = GRIP_RADIUS + finger + 0.05      # the fingers' centre line round the bar
+    # Built round the grip point: X on from the wrist, Y along the bar towards the rider's left, Z
+    # to the underside of the bar.
+    hand = RiderMesh()
+    tube(hand, [(-4.4 * h, 0.0, 0.0), (-2.2 * h, 0.0, -0.5)], [3.2, 3.5 * h], 10, paint, cap_start=False, cap_end=False)
+    sphere_like(hand, (-2.5 * h, 0.0, -1.3 * h), (3.1 * h, 2.5 * h, 4.1 * h), paint, rings=6, count=10, axes=AXES_X, n=2.6)
+    if variant == 'santa':
+        # A mitten: the four fingers as one.
+        curl(hand, 0.0, -0.4 * side, wrap, 205.0, 425.0, finger, 3.4 * h, paint, count=10, steps=7, n=3.0)
+    else:
+        for k in range(4):
+            y = (-3.15 + 2.1 * k) * h - 0.4 * side
+            reach = 425.0 - 12.0 * abs(k - 1.5)
+            curl(hand, 0.0, y, wrap, 205.0, reach, finger * (0.95 if k in (0, 3) else 1.0), 0.98 * h, paint)
+    # The thumb, under the bar on the side of the other hand.
+    curl(hand, 0.0, side * 4.3 * h, wrap + 0.1, 158.0, 48.0, finger * 1.05, 1.15 * h, paint, steps=5)
+    mesh.extend(hand, hand_on_bar_rotation(side), (end, 0.0, 0.0))
     if variant == 'santa':
         cuff = limb_section_at(ARM, elbow + 19.5)
-        tube(mesh, torus_path(cuff, 14, AXES_X[1], AXES_X[2], 0.7), [1.3] * 14, 6, solid(CLOTH, 'fur_white'), closed_path=True)
+        tube(mesh, torus_path(cuff, 12, AXES_X[1], AXES_X[2], 0.7), [1.3] * 12, 6, solid(CLOTH, 'fur_white'), closed_path=True)
+    if variant == 'robot':
+        # A wrist joint ring.
+        ring = limb_section_at(ARM, elbow + 22.0)
+        tube(mesh, torus_path(ring, 10, AXES_X[1], AXES_X[2], 0.4), [0.8] * 10, 5, solid(CLOTH, 'robot_orange'), closed_path=True)
     return mesh
 
 
@@ -1043,8 +1198,9 @@ FOOT = [(-6.0, -3.6, 3.0, 3.4, 3.4, 2.4), (-4.0, -2.4, 4.6, 4.6, 4.0, 2.6), (0.0
         (19.0, -4.9, 1.4, 2.1, 4.6, 2.6)]
 
 
-def build_foot(variant):
-    """A foot standing in its strap: flat on the deck, the toes across the board. Origin at the ankle."""
+def build_foot(variant, side=1.0):
+    """A foot standing in its strap: flat on the deck, the toes across the board. Origin at the
+    ankle. side is +1 for the right foot, -1 for the left: the big toe is on the other foot's side."""
     mesh = RiderMesh()
     outfit = OUTFITS[variant]
     grow = 0.6 if variant == 'santa' else 0.0
@@ -1052,18 +1208,26 @@ def build_foot(variant):
     sections = [Section((x * f, 0.0, zc + grow * 0.5), top + grow * 0.5, bottom + grow * 0.5, (b + grow) * f, (b + grow) * f, n)
                 for x, zc, top, bottom, b, n in FOOT]
     sole_z = -ANKLE_HEIGHT + 0.9
+    material = SKIN if variant == 'wetsuit' else CLOTH
 
     def paint(point, theta):
         if point[2] < sole_z:
-            return (CLOTH, outfit['sole'])
+            return (material, outfit['sole'])
         if variant == 'robot' and point[2] > -3.0 and point[0] > 2.0:
             return (CLOTH, 'robot_white')
-        return (CLOTH, outfit['foot'])
+        return (material, outfit['foot'])
     axes = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0))
     loft(mesh, sections, axes, 16, paint, cap_start=1.8, cap_end=2.2, cap_rings=2)
     if variant == 'santa':
         # The boot's ankle, up into the boot leg on the shin.
         loft(mesh, [Section((-0.6, 0.0, -3.0), 5.0, 5.2, 4.8), Section((-0.4, 0.0, 4.0), 4.9, 5.1, 4.8)], AXES_Z, 14, solid(CLOTH, 'boot_black'), cap_end=0.0)
+    if variant == 'wetsuit':
+        # Bare feet: five toes, the big one on the inside.
+        for k, radius in enumerate((1.75, 1.35, 1.25, 1.15, 1.05)):
+            y = -side * (3.6 - 1.85 * k) * f
+            x = (20.3 - 0.55 * k * k * 0.5) * f
+            sphere_like(mesh, (x, y, -ANKLE_HEIGHT + radius * 0.95), (radius * 0.9, radius * 1.25, radius), solid(SKIN, 'skin_tan'),
+                        rings=4, count=6, axes=AXES_Z)
     return mesh
 
 
@@ -1182,11 +1346,11 @@ def build_skinned_rider(variant):
     rider = SkinnedRider()
     rider.add(build_torso(variant), 'spine', torso_weights)
     rider.add(build_hips(variant), 'pelvis', hips_weights)
-    leg, arm, foot = build_leg(variant), build_arm(variant), build_foot(variant)
-    for side, _ in SIDES:
+    leg = build_leg(variant)
+    for side, s in SIDES:
         rider.add(leg, 'thigh_' + side, leg_weights(side))
-        rider.add(arm, 'upperarm_' + side, arm_weights(side))
-        rider.add(foot, 'foot_' + side, foot_weights(side))
+        rider.add(build_arm(variant, s), 'upperarm_' + side, arm_weights(side))
+        rider.add(build_foot(variant, s), 'foot_' + side, foot_weights(side))
     return rider
 
 
@@ -1233,8 +1397,9 @@ def solve_two_bone(root, target, pole, upper, lower):
     return add(add(root, scale(direction, along)), scale(bend, out)), end
 
 
-def pose_rider(lean_deg=10.0, crouch=0.25, bar=(46.0, 21.0, 24.0)):
+def pose_rider(lean_deg=10.0, crouch=0.25, bar=None):
     """Each bone's part frame in a riding stance: ({bone: (rotation, origin)}, pelvis, torso)."""
+    bar = bar or RIDING_BAR
     torso = axis_rotation((0.0, 1.0, 0.0), -lean_deg)   # leaning back against the kite
     facing, right, up = torso
     height = STANDING_PELVIS_HEIGHT * (1.0 - 0.4 * crouch)
@@ -1259,22 +1424,33 @@ def pose_rider(lean_deg=10.0, crouch=0.25, bar=(46.0, 21.0, 24.0)):
 
 
 def build_bar(mesh, pelvis, torso, bar):
-    """A control bar in the preview rider's hands, with its chicken loop to the hook."""
+    """A control bar in the preview rider's hands, like SM_ControlBar (kite_meshes.py): grips, end
+    floats (red on the left), and the chicken loop from the bar down to the harness hook."""
     centre = add(pelvis, rotate(torso, (bar[0], 0.0, bar[2])))
     right = torso[1]
-    half = 27.5
-    tube(mesh, [add(centre, scale(right, -half)), add(centre, scale(right, -half + 4.0))], [1.6, 1.6], 10, solid(CLOTH, 'bar_red'))
-    tube(mesh, [add(centre, scale(right, -half + 4.0)), add(centre, scale(right, half - 4.0))], [1.5, 1.5], 10, solid(CLOTH, 'bar_black'), cap_start=False, cap_end=False)
-    tube(mesh, [add(centre, scale(right, half - 4.0)), add(centre, scale(right, half))], [1.6, 1.6], 10, solid(CLOTH, 'bar_blue'))
+
+    def at(y):
+        return add(centre, scale(right, y))
+    tube(mesh, [at(-23.6), at(23.6)], [GRIP_RADIUS - 0.1] * 2, 10, solid(CLOTH, 'bar_grip'), cap_start=False, cap_end=False)
+    tube(mesh, [at(-4.6), at(4.6)], [2.3, 2.3], 10, solid(CLOTH, 'bar_black'))
+    for side, colour in ((-1.0, 'bar_red'), (1.0, 'bar_blue')):
+        tube(mesh, [at(side * y) for y in (23.4, 24.4, 26.2, 28.2, 29.3)], [1.9, 2.8, 3.0, 2.7, 1.9], 10, solid(CLOTH, colour))
     hook = add(pelvis, rotate(torso, HARNESS_HOOK))
-    tube(mesh, [centre, lerp(centre, hook, 0.5), hook], [0.5, 0.5, 0.5], 6, solid(CLOTH, 'webbing_grey'))
+    along = normalize(sub(centre, hook))
+    # The chicken loop round the hook, its red release, and the depower line up through the bar.
+    across = normalize(cross(along, right))
+    loop = [add(hook, add(scale(along, 4.0 + 5.5 * math.cos(a)), scale(across, 3.2 * math.sin(a)))) for a in [2.0 * math.pi * k / 12 for k in range(12)]]
+    tube(mesh, loop, [0.85] * 12, 5, solid(CLOTH, 'bar_black'), closed_path=True)
+    tube(mesh, [add(hook, scale(along, 9.5)), add(hook, scale(along, 15.5))], [2.1, 1.4], 8, solid(CLOTH, 'bar_red'))
+    tube(mesh, [add(hook, scale(along, 15.5)), add(centre, scale(along, 26.0))], [0.5, 0.5], 5, solid(CLOTH, 'webbing_grey'))
+    tube(mesh, [add(centre, scale(along, 14.0)), add(centre, scale(along, 19.0))], [2.4, 2.4], 8, solid(CLOTH, 'bar_black'))
 
 
 def build_preview(variant, rider=None):
     """The one-piece rider for the gear screen's preview: the skinned rider posed in a riding
     stance, with a bar in the hands."""
     rider = rider or build_skinned_rider(variant)
-    bar = (46.0, 21.0, 24.0)
+    bar = RIDING_BAR
     pose, pelvis, torso = pose_rider(bar=bar)
     mesh = skin_to_pose(rider, pose)
     build_bar(mesh, pelvis, torso, bar)

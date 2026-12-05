@@ -60,7 +60,11 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      texture `T_RiderPalette` and the four rider materials. Their lengths and the bind pose are
      mirrored in `RiderRig.h` (`BindPartTransforms`). Colour a part by its palette swatch in `rider_meshes.py` (a `paint` function per
      loft), not with a new material. `python3 scripts/editor/rider_meshes.py` prints each outfit's
-     triangle count without the editor.
+     triangle count without the editor. Faces, hands, feet and kit are small lofts, tubes and
+     ellipsoids added in the part builders (`build_head`, `build_arm`, `build_foot`, `build_harness`);
+     a rider stays under 12,000 triangles (`KiteSurf.Assets.RiderMeshes`). The hands have no bones:
+     they are set on the bar for the riding stance (`RIDING_BAR`, mirrored from where
+     `AKiteRiderPawn` holds the bar).
    - `scripts/editor/import_geometry.py` generates and imports the board mesh
      (`generate_mesh_objs.py`) and the kite gear: the four kites, `SM_ControlBar` and
      `SM_ChickenLoop` (`kite_meshes.py`, with their line sockets), all with Nanite off for phones, one

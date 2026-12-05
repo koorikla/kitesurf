@@ -1,8 +1,8 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "Kitesurfing game on Unreal Engine 5.8",
+	"Description": "Kitesurfing game on Unreal Engine 5.9",
 	"Modules": [
 		{
 			"Name": "KiteSurf",
@@ -52,6 +52,20 @@
 		},
 		{
 			"Name": "EditorScriptingUtilities",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
+			"Name": "ModelContextProtocol",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
+			"Name": "AllToolsets",
 			"Enabled": true,
 			"TargetAllowList": [
 				"Editor"

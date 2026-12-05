@@ -1,6 +1,6 @@
 # KiteSurf
 
-Kitesurfing game built on Unreal Engine 5.8 with C++ and Enhanced Input.
+Kitesurfing game built on Unreal Engine 5.9 with C++ and Enhanced Input.
 
 ## Repository Layout
 
@@ -26,10 +26,14 @@ Kitesurfing game built on Unreal Engine 5.8 with C++ and Enhanced Input.
    scripts/free-resources.sh stop
    ```
 
-2. **Install Unreal Engine 5.8** (one-time setup):
+2. **Install Unreal Engine 5.9** (one-time setup):
    ```bash
-   scripts/setup-engine.sh /path/to/Linux_Unreal_Engine_5.7.x.zip /opt/unreal-engine
+   scripts/setup-engine.sh /path/to/Linux_Unreal_Engine_5.9.0.zip
    ```
+   It installs to `/opt/unreal-engine-<version>` (the version comes from `KiteSurf.uproject`),
+   which `scripts/common.sh` picks up by itself; `/opt/unreal-engine` is the fallback for an
+   older unversioned install. `UE_ROOT` or a `.engine-path` file override both, unless they
+   name another engine version and the default install matches the project.
 
 3. **Build the project**:
    ```bash

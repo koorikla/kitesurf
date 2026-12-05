@@ -362,6 +362,7 @@ private:
 		bool bParkHoldAssist = false;
 		bool bNoWaterLoopAssist = false;
 		bool bAutoEdge = true;
+		bool bRelaxedStance = false;
 		float LandingAssistStrength = 1.0f;
 	};
 

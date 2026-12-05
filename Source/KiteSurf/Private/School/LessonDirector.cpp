@@ -213,6 +213,7 @@ void ALessonDirector::TakeSnapshot()
 	{
 		Snapshot.BoardSize = Board->GetBoardSize();
 		Snapshot.bAutoEdge = Board->bAutoEdge;
+		Snapshot.bRelaxedStance = Board->bRelaxedStance;
 	}
 	if (const URiderAttitudeComponent* Attitude = P->GetRiderAttitude())
 	{
@@ -243,6 +244,7 @@ void ALessonDirector::RestoreSnapshot()
 	{
 		Board->SetBoardSize(Snapshot.BoardSize);
 		Board->bAutoEdge = Snapshot.bAutoEdge;
+		Board->bRelaxedStance = Snapshot.bRelaxedStance;
 	}
 	if (URiderAttitudeComponent* Attitude = P->GetRiderAttitude())
 	{
@@ -273,6 +275,11 @@ void ALessonDirector::ApplySetup()
 	// (AKiteSurfGameMode::GetPlayerStartSheet: the middle with BAR TO MIDDLE on), so the first touch
 	// of the sheet input does not jump it.
 	AKiteSurfGameMode::InitializePlayerRide(P, KiteUnits::KnotsToCmS(StartKnots), Tack);
+	// The lessons are still written for a rider who holds whatever course the board is pointed on:
+	// the free ride's relaxed stance (UBoardMovementComponent::bRelaxedStance, which the player's ride
+	// start has just switched on) stays off until the lessons are re-tuned to teach it
+	// (docs/physics/feel.md). The snapshot puts the player's back when the lesson ends.
+	Board->bRelaxedStance = false;
 	if (bFloating)
 	{
 		// In the water with the board on the feet and the kite at 12.

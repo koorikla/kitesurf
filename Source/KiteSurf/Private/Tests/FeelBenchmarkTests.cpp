@@ -16,6 +16,11 @@
 // In KiteFeel, not at file scope: the module is a unity build and the other tests have their own names.
 namespace KiteFeel
 {
+	/** The kite of the edged cruise: low and forward, worked gently (clock deg on the riding side, share of the bar). */
+	constexpr float EdgedKiteLowClockDeg = 55.0f;
+	constexpr float EdgedKiteHighClockDeg = 70.0f;
+	constexpr float EdgedKiteBar = 0.5f;
+
 	const TCHAR* ModelName(EKiteModel Model)
 	{
 		return Model == EKiteModel::Boost ? TEXT("Boost") : TEXT("Loop");
@@ -83,8 +88,26 @@ bool FKiteSurfFeelReport::RunTest(const FString& Parameters)
 		{
 			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model);
 			const FCruise C = MeasureCruise(Ride, 30.0f, false, AboveBeamDeg);
-			UE_LOG(LogKiteSurf, Display, TEXT("FEEL cruise %+.0f deg | %s | planing share %.2f | mean %.1f kn | upwind %.2f m/s | unpopped take-offs %d | max pull %.2f BW | kite crashes %d"),
-				AboveBeamDeg, *Name, C.PlaningShare, C.MeanSpeedKnots, C.UpwindMS, C.UnpoppedTakeoffs, C.MaxTensionBW, C.KiteCrashes);
+			UE_LOG(LogKiteSurf, Display, TEXT("FEEL cruise %+.0f deg | %s | planing share %.2f | mean %.1f kn | upwind %.2f m/s | ends pointing %+.0f deg | pull mean %.2f BW (%.2f to %.2f, slack %.2f) | unpopped take-offs %d | max pull %.2f BW | kite crashes %d"),
+				AboveBeamDeg, *Name, C.PlaningShare, C.MeanSpeedKnots, C.UpwindMS, C.EndHeadingAboveBeamDeg, C.MeanPullBW, C.LowPullBW, C.HighPullBW, C.SlackShare, C.UnpoppedTakeoffs, C.MaxTensionBW, C.KiteCrashes);
+			bNaN |= Ride.bNaN;
+		}
+		for (const float AboveBeamDeg : { 0.0f, 20.0f, 35.0f })
+		{
+			// The edge held hard and the kite low: what going upwind takes.
+			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model);
+			const FCruise C = MeasureCruise(Ride, 30.0f, false, AboveBeamDeg, ECruiseEdge::Hard, EdgedKiteLowClockDeg, EdgedKiteHighClockDeg, EdgedKiteBar);
+			UE_LOG(LogKiteSurf, Display, TEXT("FEEL edged cruise %+.0f deg | %s | planing share %.2f | mean %.1f kn | upwind %.2f m/s | ends pointing %+.0f deg | stick %.2f | pull mean %.2f BW (%.2f to %.2f, slack %.2f) | unpopped take-offs %d | max pull %.2f BW | kite crashes %d"),
+				AboveBeamDeg, *Name, C.PlaningShare, C.MeanSpeedKnots, C.UpwindMS, C.EndHeadingAboveBeamDeg, C.MeanStick, C.MeanPullBW, C.LowPullBW, C.HighPullBW, C.SlackShare, C.UnpoppedTakeoffs, C.MaxTensionBW, C.KiteCrashes);
+			bNaN |= Ride.bNaN;
+		}
+		{
+			// The same upwind course with the bar a quarter in: what an overpowered rider does.
+			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model);
+			Ride.Pawn->SheetKite(0.25f);
+			const FCruise C = MeasureCruise(Ride, 30.0f, false, 20.0f, ECruiseEdge::Hard, EdgedKiteLowClockDeg, EdgedKiteHighClockDeg, EdgedKiteBar);
+			UE_LOG(LogKiteSurf, Display, TEXT("FEEL edged cruise +20 deg, bar a quarter in | %s | planing share %.2f | mean %.1f kn | upwind %.2f m/s | ends pointing %+.0f deg | stick %.2f | pull mean %.2f BW (%.2f to %.2f, slack %.2f) | unpopped take-offs %d | max pull %.2f BW | kite crashes %d"),
+				*Name, C.PlaningShare, C.MeanSpeedKnots, C.UpwindMS, C.EndHeadingAboveBeamDeg, C.MeanStick, C.MeanPullBW, C.LowPullBW, C.HighPullBW, C.SlackShare, C.UnpoppedTakeoffs, C.MaxTensionBW, C.KiteCrashes);
 			bNaN |= Ride.bNaN;
 		}
 		for (int32 Seed = 1; Seed <= 2; ++Seed)
@@ -162,6 +185,46 @@ bool FKiteSurfFeelTrace::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A cruise's time series on the default ride, for reading what the board and the kite did:
+// KiteSurf.Feel.CruiseTrace logs FEELCRUISE lines for the worked cruise 20 deg above the beam.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelCruiseTrace, "KiteSurf.Feel.CruiseTrace", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfFeelCruiseTrace::RunTest(const FString& Parameters)
+{
+	using namespace KiteFeel;
+	FFeelRide Ride(DefaultWindKnots, DefaultKiteAreaM2);
+	TestTrue(TEXT("Ride created"), Ride.IsValid());
+	if (!Ride.IsValid())
+	{
+		return false;
+	}
+	const FRotator BeamReach = Ride.Pawn->GetActorRotation();
+	const float Side = Ride.RidingSide();
+	const FRotator Heading(0.0f, BeamReach.Yaw + 20.0f * Side, 0.0f);
+	Ride.Pawn->SetActorRotation(Heading);
+	Ride.Board->Velocity = Heading.Vector() * Ride.Board->Velocity.Size2D();
+	int32 Frame = 0;
+	for (float T = 0.0f; T < 20.0f; T += KiteFeel::FrameSeconds, ++Frame)
+	{
+		Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+		Ride.Frame();
+		if (Frame % 15 == 0)
+		{
+			const FVector Force = Ride.Kite->GetLineForce() / 100.0f;
+			const FVector Velocity = Ride.Board->Velocity;
+			const FBoardStepDebug& Step = Ride.Board->GetLastStepDebug();
+			UE_LOG(LogKiteSurf, Display, TEXT("FEELCRUISE t %.2f | clock %.0f elev %.0f | pull %.2f BW up %.2f BW yaw %.0f | alpha %.1f | %.1f kn | heading %+.0f course %+.0f above beam | leeway %.1f heel %.1f | across %.0f N carried %.0f N side %.0f N | harness %d up-of-pull %.0f | state %d"),
+				T, Ride.Kite->GetClockDeg(), Ride.Kite->GetElevationDeg(), Ride.BodyWeights(Force.Size()), Ride.BodyWeights(Force.Z), FMath::RadiansToDegrees(FMath::Atan2(Force.Y, Force.X)),
+				Ride.Kite->GetAngleOfAttackDeg(), Ride.SpeedKnots(),
+				Side * FRotator::NormalizeAxis(Ride.Pawn->GetActorRotation().Yaw - BeamReach.Yaw), FMath::RadiansToDegrees(FMath::Atan2(-Velocity.X, FMath::Abs(Velocity.Y))),
+				Ride.Board->GetLeewayDeg(), Ride.Board->GetHeelDeg(), Step.PullAcrossN, Step.CarriedN, Step.SideForceN.Size(), Step.bHarnessActive, Step.UpwindOfBeamDeg,
+				static_cast<int32>(Ride.Board->GetBoardState()));
+		}
+	}
+	TestFalse(TEXT("Nothing went NaN"), Ride.bNaN);
+	return true;
+}
+
 // The kite answers the bar: how long before the nose moves, how long a send takes to reach 12, and
 // whether a held bar brings the kite once round.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfFeelKiteAnswersTheBar, "KiteSurf.Feel.KiteAnswersTheBar", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -207,8 +270,9 @@ bool FKiteSurfFeelGetsUpAndRides::RunTest(const FString& Parameters)
 	// The water start: 2.4 s since the lift-off hold (the dive no longer hops the rider off the water),
 	// with no take-off nobody asked for.
 	// Hands off the board planes for all of the 30 s (1.00, from 0.22): the kite holds its clock.
-	const float MaxSecondsToPlaning = 3.0f;
-	const float MinPlaningShare = 0.8f;
+	// Workstream D: 2.0 s to planing and 1.00 of the worked cruise, running off on the relaxed course.
+	const float MaxSecondsToPlaning = 2.5f;
+	const float MinPlaningShare = 0.95f;
 	const float MinHandsOffPlaningShare = 0.95f;
 
 	FFeelRide Start(DefaultWindKnots, DefaultKiteAreaM2);

@@ -50,6 +50,7 @@ Limits to keep in mind when reading the numbers:
 | water-start | From rest with the kite at 12: dive it and keep it working | Seconds to planing, share of the next 20 s spent planing, take-offs nobody asked for |
 | hands-off 30 s | Start riding, touch nothing | Share of the time planing, speed at the end, where the kite ended up |
 | cruise +0 / +20 / -30 deg | Hold a course that many degrees upwind of the beam, working the kite | Planing share, mean speed, velocity made good upwind (negative is downwind), take-offs without a pop, hardest pull |
+| edged cruise +0 / +20 / +35 deg | The same courses with the carve stick held towards the wind as far as it takes to keep them (`ECruiseEdge::Hard`) and the kite parked low, 55 to 70 deg, on half the bar; once more at +20 with the bar a quarter in | The same numbers, the share of the stick the course took, where the board points at the end, and the pull: mean, the band it is in nine tenths of the time, and the share of the ride under a quarter of a body weight |
 | gusty cruise 120 s | The +0 cruise in the level's gusts | Take-offs without a pop a minute and how high, hardest pull, crashes |
 | jump early / peak / late / held | Load the edge, send the kite, pop early in the send, as the upward pull peaks, just after, or not until the kite lifts the rider; bar in | Upward pull and vertical speed at take-off, apex, airtime, distance, mean airspeed over the canopy in the air, landing g, crashes, whether the rider is planing 3 s after landing |
 | jump pop only | The one-button pop: the kite left where it flies, the jump button held 0.4 s at cruising speed and let go, no send | The same numbers as the other jumps |
@@ -235,6 +236,79 @@ Older tests that were calibrated on the 10.7 m timed jump or on the kite lifting
 fly the take-off from before this change (`Tests/LegacyPop.h`): the kite school's scripted lessons,
 the raley, the loop timings and landing grades in a jump, the kite's own lift-off. The lessons and
 tricks themselves have not been re-tuned to the new pop: workstream E.
+
+## Progress: constant pull, upwind as a skill (workstream D)
+
+What changed (`UBoardMovementComponent`, `docs/movement.md`):
+
+- **The relaxed stance** (`bRelaxedStance`, on for a player's ride and for this benchmark, off for
+  a bare component and during a kite school lesson). A rider planing in the harness with the carve
+  stick left alone is dragged round by the kite at 6 deg/s until the board points 8 deg below a
+  beam reach, and runs off downwind at about 1 m/s. The stick held towards the wind keeps a course
+  (0.08 of it holds +20 deg), and half the stick either way takes the board over completely. Before,
+  a board pointed 20 deg upwind and left alone made 2.2 m/s against the wind for nothing.
+- **The load is edging.** With the jump button held the drag-round stops and the crouch brings the
+  board back up to the beam reach at up to 40 deg/s (`LoadedLuffRateDegPerS`), never past it, so
+  the one-button pop from the relaxed course loads the edge as it did from a held one.
+- **A board barely planing keeps its course**: the drag-round fades out below the planing hump's
+  speed (none under 9.3 kn on the twin-tip).
+
+The cruise rows now ride relaxed, so "cruise +20" is a board pointed upwind and left alone, and the
+new "edged cruise" rows are the rider holding the edge with the kite low. Before is main at
+`3c04446` (workstreams A and B merged), measured with the same harness and the stance off.
+
+| Measure | Before | With workstream D | Floor in the test | Target |
+| --- | --- | --- | --- | --- |
+| Cruise +20 deg, edge held hard, kite low: made good upwind, 20 kn, m/s | +2.25 (with or without the edge) | +2.21, at 12.9 kn, 0.08 of the stick | +1.8 | +1 or more |
+| The same pointed +20 and left alone, m/s | +2.23 | -0.73 over 30 s (-0.65 with the kite low); ends pointing -8 deg | -0.5 | below 0: upwind takes the edge |
+| Cruise +0 left alone, m/s | 0.00 | -0.99 | none | below 0 |
+| Cruise -30 deg, m/s | -3.00 | -3.00 | -2.4 | -2 or lower |
+| Worked cruise, planing share, 20 kn | 1.00 | 1.00 | 0.95 | 1.0 |
+| Pull on the worked cruise, stick alone, BW (mean; nine tenths of the time) | 0.56 (0.47 to 0.62) | 0.48 (0.41 to 0.53) | 0.4; 0.35 | 0.6 to 1.2 |
+| Pull with the edge held on a beam reach, kite worked, BW | 0.56 (the same ride) | 0.55 (0.47 to 0.61) | 0.5; 0.35 | 0.6 to 1.2 |
+| Pull with the edge held, kite parked low: +0 / +20 deg, BW | 0.44 / 0.57 | 0.44 / 0.57 | 0.4 (+0) | 0.6 to 1.2 |
+| Share of any of those rides under 0.25 BW | 0.00 | 0.00 | 0.05 | 0 |
+| Water loop, 360 deg, 20 kn: s / peak pull, BW | 1.77 / 3.22 | 1.87 / 2.96 from the relaxed course, on the water throughout | 2.2 | 1.8 or less at 3 to 4.5 |
+| Water start to planing, 20 kn, s | 2.0 | 2.0 | 2.5 | 3.0 |
+| 12 kn Boost (17 m^2) water loop | kite in the water | kite in the water | none | completes |
+| One-button pop, 20 kn: apex, m / airtime, s | 1.6 / 1.2 | 1.6 / 1.2 (1.5 / 1.1 before the load brought the board up) | 1.5 to 2.5 / 1.1 | 1.5 to 2 / 1.2 |
+| Jump popped early / at the peak / late, 20 kn, m | 7.9 / 5.9 / 4.3 | 7.8 / 5.8 / 4.0 | 2.0 each | |
+| Bar-to-kite latency / send 10 to 12, 20 kn, s | 0.08 / 1.50 | 0.08 / 1.58 | 0.15 / 2.0 | 0.15 / 2.0 |
+
+The same on the 9 m^2 in 30 kn:
+
+| Measure | Before | With workstream D |
+| --- | --- | --- |
+| Cruise +20 deg, edge held hard, kite low, m/s upwind | +3.84 | +3.77, at 22.7 kn |
+| The same left alone, m/s | +3.69 | -1.31, ends pointing -8 deg |
+| Cruise -30 deg, m/s | -5.27 | -5.27 |
+| Worked cruise: planing share / pull, BW | 1.00 / 1.14 | 1.00 / 0.98 (0.94 to 0.97) |
+| Pull with the edge held, kite low: +0 / +20 deg, BW | 1.07 / 1.38 | 1.06 / 1.38 |
+| Water loop: s / peak pull, BW | 1.25 / 6.85 | 1.33 / 6.45 |
+| Water start to planing, s | 0.9 | 0.9 |
+| Take-offs without a pop a minute, gusts, seed 1 / 2 | 0 / 0 | 0 / 0 |
+| Storm sea, bar at the middle: most the board was clear of the water, cm | 142 | 136 |
+
+What is not reached, and why:
+
+- **The pull is 0.44 to 0.57 body weights at 20 kn, not 0.6.** It is what the board resists, so it
+  falls when the rider runs off (0.48) and rises pointing up (0.57 at +20). The lever on the kite's
+  side is its power at the bar's middle. A trim knee there (the bar's middle at -4.4 deg instead of
+  the straight line's -5.9) gave 0.63 with the edge held and a 6.5 m jump landed at 3.6 g, but it
+  stalls the 17 m^2 in 12 kn (water start 3.4 s to never; 13 s at -5.2) and the storm sea's
+  skimming got worse, so it is not in. On an iPhone the bar rests at 0.7, where the pull is higher
+  than these rows; the 30 kn rig is inside the band (0.98 to 1.38).
+- **The water loop from the relaxed course is 1.87 s at 2.96 BW** (1.77 s and 3.22 BW with the
+  course held, as before): running 8 deg off the wind the kite has a little less apparent wind.
+- **The 12 kn water loop still puts the 17 m^2 in the water**, and hands off in 12 kn the board
+  now planes 0.69 of 30 s (0.94): dragged to the relaxed course at the start, it has less apparent
+  wind than it needs and nothing points it back up. A light-wind rider has to hold the edge.
+- **The storm sea in 30 kn** still skims crest to crest. The measure is chaotic (135 to 210 cm
+  across half a degree of trim or 2 deg of relaxed course), the board is as heavy there as one with
+  no kite, and only its speed (22 kn) would change it. The floor is unchanged at 1.7 m.
+- The kite school rides with the stance off (`ALessonDirector::ApplySetup`): the lessons were
+  written for a board that holds its course, and the upwind lesson (A4) should teach the held edge.
+  Workstream E.
 
 ## Tightening the floors
 

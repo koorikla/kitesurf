@@ -77,6 +77,8 @@ struct FBoardStepDebug
 	float UpwindOfBeamDeg = 0.0f;
 	/** True while the carve input was held against the harness limit this step, which builds the harness lean. */
 	bool bAgainstHarness = false;
+	/** The rate the relaxed stance dragged the nose downwind at in this step (deg/s): UBoardMovementComponent::RelaxedBearAwayRateDegPerS. */
+	float RelaxedBearAwayDegPerS = 0.0f;
 };
 
 /** A clean landing, with its load in g: 1 + v^2 / (2 g s), v the sink into the water, s the absorb distance (UBoardMovementComponent::GetLastLandingG). */
@@ -759,6 +761,55 @@ public:
 	/** How fast the harness turns a heading that is outside MaxUpwindHeadingDeg back inside it (deg/s), on the water with the lines taut. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.0"))
 	float HarnessYawRateDegPerS;
+
+	/**
+	 * The relaxed stance: upwind is something the rider does, not something the board gives. On, a
+	 * rider with the carve stick left alone and no load is standing on the board without driving its
+	 * edge in, and the kite drags the nose round to a broad reach (RelaxedBearAwayRateDegPerS,
+	 * RelaxedCourseBelowBeamDeg); the stick held towards the wind is what keeps a course. Off, the
+	 * default for a bare component, the rider holds whatever course the board was pointed on with no
+	 * input, as every ride did before the feel epic: the scenario tests of the force balance ride
+	 * that way. A player's ride has it on (AKiteSurfGameMode::InitializePlayerRide), and so do the
+	 * kite school's lessons and the feel benchmark.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness")
+	bool bRelaxedStance;
+
+	/**
+	 * With bRelaxedStance, planing in the harness with the carve stick left alone and no load, the kite
+	 * drags the board's nose round towards a broad reach at this rate (deg/s), until it points
+	 * RelaxedCourseBelowBeamDeg downwind of a beam reach across the true wind. Stick held either way is
+	 * the rider steering the board, and the drag-round fades out with it (and with the load, which is
+	 * edging hard): by RelaxedBearAwayFullStick it has gone, and about a tenth of the stick towards
+	 * the wind holds a course. It also fades out below the planing hump's speed (PlaningTrimHumpSpeedCmS,
+	 * none under 0.8 of it): a board barely planing keeps its course. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.0"))
+	float RelaxedBearAwayRateDegPerS;
+
+	/** Where the relaxed stance's drag-round stops (deg downwind of a beam reach): the course a rider who is not edging ends up on. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float RelaxedCourseBelowBeamDeg;
+
+	/** The stick (either way, 0..1) by which the rider has taken the board over and the relaxed stance's drag-round is gone. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.01", ClampMax = "1.0"))
+	float RelaxedBearAwayFullStick;
+
+	/**
+	 * With bRelaxedStance, the rate a loaded rider (the jump button held, LoadAmount 1) brings a board
+	 * pointing below a beam reach back up to it with the stick left alone (deg/s): the crouch drives
+	 * the edge in. It stops at the beam reach. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Harness", meta = (ClampMin = "0.0"))
+	float LoadedLuffRateDegPerS;
+
+	/** The rate the relaxed stance turned the board at in the last step (deg/s, 0 or more): 0 when the rider held the edge, or the board was not planing in the harness. */
+	UFUNCTION(BlueprintPure, Category = "Board|Physics")
+	float GetRelaxedBearAwayDegPerS() const { return LastStepDebug.RelaxedBearAwayDegPerS; }
+
+	/** The heading's angle upwind of a beam reach across the true wind (deg), negative bearing away; 0 without a kite to feel the wind through. */
+	UFUNCTION(BlueprintPure, Category = "Board|Physics")
+	float GetHeadingAboveBeamDeg() const;
 
 	/** How far the rider leans back against the harness, 0..1: it builds while the carve input pushes the heading against MaxUpwindHeadingDeg. For the rider's pose and the debug text. */
 	UFUNCTION(BlueprintPure, Category = "Board|Physics")

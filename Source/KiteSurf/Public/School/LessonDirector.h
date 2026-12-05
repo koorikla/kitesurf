@@ -353,6 +353,7 @@ private:
 		float KiteSizeM2 = 9.0f;
 		EBoardSize BoardSize = EBoardSize::Medium;
 		bool bParkHoldAssist = false;
+		bool bNoWaterLoopAssist = false;
 		bool bAutoEdge = true;
 		float LandingAssistStrength = 1.0f;
 	};

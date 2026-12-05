@@ -92,6 +92,7 @@ UKiteComponent::UKiteComponent()
 	ZenithDriftGain = 1.0f;
 	ZenithDriftMaxHeadingDeg = 20.0f;
 	bParkHoldAssist = false;
+	bNoWaterLoopAssist = false;
 	ParkHoldGain = 2.5f;
 	ParkHoldMaxDeg = 45.0f;
 	AirborneZenithGain = 2.0f;
@@ -108,6 +109,11 @@ UKiteComponent::UKiteComponent()
 	CrashHeightCm = 60.0f;
 	RelaunchDelaySeconds = 3.0f;
 	MinRelaunchWindCmS = 350.0f;
+	SteeredRelaunchAfterSeconds = 0.4f;
+	RelaunchElevationDeg = 20.0f;
+	RelaunchDepthDeg = 45.0f;
+	RelaunchClimbElevationDeg = 35.0f;
+	RelaunchClimbMaxSeconds = 5.0f;
 	MaxLineTensionN = 6000.0f;
 	bDrawDebug = false;
 	MaxStepSeconds = 1.0f / 240.0f;
@@ -714,11 +720,13 @@ void UKiteComponent::PlaceParked()
 	bCrashed = false;
 	bLinesTaut = true;
 	CrashedSeconds = 0.0f;
+	RelaunchClimbSecondsLeft = 0.0f; // Relaunch starts the climb after placing the kite
 }
 
 void UKiteComponent::Crash()
 {
 	bCrashed = true;
+	RelaunchClimbSecondsLeft = 0.0f;
 	bLinesTaut = false;
 	CrashedSeconds = 0.0f;
 	AirspeedCmS = 0.0f;
@@ -735,10 +743,19 @@ void UKiteComponent::Crash()
 
 void UKiteComponent::Relaunch()
 {
-	// Back into the air from where it lies, just above the water, nose-out.
+	// Back into the air on the side it lies, a little above the water and part way into the window
+	// (enough air to hold the lines tight), nose out, then the climb (IsRelaunchClimbing) takes it up:
+	// not wherever it came down, which may be deep in the power zone, nor right on the edge, where a
+	// big kite in light wind has too little air to fly.
 	UpdateAngles();
-	ElevationDeg = MinElevationDeg;
+	const float Side = GetClockDeg() < 0.0f ? -1.0f : 1.0f;
+	// The clock that puts it RelaunchElevationDeg up at RelaunchDepthDeg into the window: sin(elevation) = cos(clock) cos(depth).
+	const float DepthRad = FMath::DegreesToRadians(FMath::Clamp(RelaunchDepthDeg, 0.0f, 60.0f));
+	const float SinElevation = FMath::Sin(FMath::DegreesToRadians(FMath::Clamp(RelaunchElevationDeg, MinElevationDeg, 60.0f)));
+	const float ClockDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(SinElevation / FMath::Cos(DepthRad), 0.0f, 1.0f)));
+	SetWindowPosition(Side * ClockDeg, RelaunchDepthDeg);
 	PlaceParked();
+	RelaunchClimbSecondsLeft = RelaunchClimbMaxSeconds;
 	UE_LOG(LogKiteSurf, Log, TEXT("Kite relaunched"));
 	OnKiteRelaunched.Broadcast();
 }
@@ -846,7 +863,11 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	{
 		bLooping = false;
 	}
-	if (bSteering && !bLooping && (bLoopHeld || bAirFullBar || GetClockDeg() * SteerSide >= LoopClockDeg))
+	// The clock rule loops the kite on the water and in the air, except with the beginner's hands on
+	// the water and while a relaunched kite climbs the edge (bNoWaterLoopAssist, IsRelaunchClimbing).
+	const bool bClimbing = IsRelaunchClimbing();
+	const bool bClockLoops = !bClimbing && (bRiderAirborne || !bNoWaterLoopAssist);
+	if (bSteering && !bLooping && (bLoopHeld || bAirFullBar || (bClockLoops && GetClockDeg() * SteerSide >= LoopClockDeg)))
 	{
 		bLooping = true;
 		LoopSide = SteerSide;
@@ -886,6 +907,16 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		OffsetDeg = Bar * TravelHeadingDeg;
 		bHasParkClock = false;
 		bHasLowParkSide = false;
+	}
+	else if (bClimbing)
+	{
+		// Bar centred after a relaunch: up the window edge towards 12, whatever the park assist says,
+		// so the kite comes up to where it can be flown rather than being held where it came up.
+		bHasParkClock = false;
+		const float ZenithClockDeg = 0.0f;
+		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
+		const float ClimbMaxHeadingDeg = 60.0f; // nose well up the edge, as a rider climbs a relaunched kite
+		OffsetDeg = FMath::Clamp(ZenithDriftGain * DriftDeg, -ClimbMaxHeadingDeg, ClimbMaxHeadingDeg);
 	}
 	else if (bLowParkAssist)
 	{
@@ -1273,8 +1304,7 @@ void UKiteComponent::StepKite(float StepSeconds)
 		UpdateAngles();
 		StepLoopTracker(RiderPos, RiderVelocity);
 
-		const float MinSecondsBeforeSteeredRelaunch = 1.0f;
-		const bool bSteeredUp = CrashedSeconds >= MinSecondsBeforeSteeredRelaunch && FMath::Abs(Steer) >= CentredBarThreshold;
+		const bool bSteeredUp = CrashedSeconds >= SteeredRelaunchAfterSeconds && FMath::Abs(Steer) >= CentredBarThreshold;
 		// It will not come off the water without enough wind to fly in.
 		const bool bEnoughWind = (GetWindAt(KiteWorldPosition) - RiderVelocity).SizeSquared() >= FMath::Square(MinRelaunchWindCmS);
 		// A kite on its leash stays in the water until the rider has the bar back.
@@ -1290,6 +1320,10 @@ void UKiteComponent::StepKite(float StepSeconds)
 	// own corrections to hold a heading are not delayed.
 	// Letting the bar out lengthens the dead time; the kite then holds the bar it has rather than
 	// going back to an older one, so the time it reads never runs backwards.
+	if (RelaunchClimbSecondsLeft > 0.0f)
+	{
+		RelaunchClimbSecondsLeft = GetElevationDeg() >= RelaunchClimbElevationDeg ? 0.0f : FMath::Max(RelaunchClimbSecondsLeft - StepSeconds, 0.0f);
+	}
 	RecordSteer(SimTimeSeconds, Steer);
 	BarReadSeconds = FMath::Max(SimTimeSeconds - GetSteeringDeadTimeSeconds(), BarReadSeconds);
 	const float BarAtKite = GetRecordedSteer(BarReadSeconds);

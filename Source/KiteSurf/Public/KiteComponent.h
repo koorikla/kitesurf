@@ -555,6 +555,15 @@ public:
 	bool bParkHoldAssist;
 
 	/**
+	 * The kite school's beginner hands (with FLessonAssists::bAutoPark): on the water the LoopClockDeg
+	 * rule does not loop the kite, so a bar held over flies it round the window and the floor keeps it
+	 * out of the water, instead of a held bar looping a big kite into the water from 35 deg round. In
+	 * the air, and with SetLoopHeld, the loop rules are unchanged. Off outside lessons.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist")
+	bool bNoWaterLoopAssist;
+
+	/**
 	 * With bParkHoldAssist, degrees of heading correction per degree the kite has drifted from where
 	 * the bar was centred... 2.5 holds a kite parked low at the edge within 4 deg of its clock; it was
 	 * 2 before phase 2, when the kite flew on its flat area and its weight counted for less.
@@ -705,6 +714,41 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning")
 	float MinRelaunchWindCmS;
 
+	/**
+	 * The bar off the middle relaunches a kite once it has been down this long (s), so a bar still over
+	 * from the crash does not snatch it up the instant it lands. Estimate (was 1 s).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0"))
+	float SteeredRelaunchAfterSeconds;
+
+	/**
+	 * Where a relaunched kite comes up (deg above the water), on the side it lay, RelaunchDepthDeg into
+	 * the window: not wherever it came down (often deep in the power zone, 10 deg up, before). Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "5.0", ClampMax = "60.0"))
+	float RelaunchElevationDeg;
+
+	/** How far into the window from its edge the relaunched kite comes up (deg): enough air to fly in and hold the lines tight. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0", ClampMax = "60.0"))
+	float RelaunchDepthDeg;
+
+	/**
+	 * After a relaunch the kite climbs the window edge until it is this high (deg) or
+	 * RelaunchClimbMaxSeconds have passed: with the bar centred it flies up the edge towards 12 (not
+	 * held low by the park assist), and a bar held over flies it round the window but does not loop
+	 * it, so a bar still over from the crash cannot put it straight back in. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float RelaunchClimbElevationDeg;
+
+	/** The climb's time limit (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0"))
+	float RelaunchClimbMaxSeconds;
+
+	/** True while a relaunched kite is climbing the edge (RelaunchClimbElevationDeg). */
+	UFUNCTION(BlueprintPure, Category = "Kite")
+	bool IsRelaunchClimbing() const { return RelaunchClimbSecondsLeft > 0.0f; }
+
 	/** Cap on the pull passed to the rider, standing in for line stretch and the rider giving way (N). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning")
 	float MaxLineTensionN;
@@ -850,6 +894,8 @@ protected:
 	bool bCrashed;
 	bool bLinesTaut;
 	float CrashedSeconds;
+	/** Time left of the climb after a relaunch (s); 0 when not climbing. */
+	float RelaunchClimbSecondsLeft = 0.0f;
 
 	/** The low park's side for this park (+1, -1), chosen when it starts and again after the bar has steered. */
 	float LowParkActiveSide = 1.0f;

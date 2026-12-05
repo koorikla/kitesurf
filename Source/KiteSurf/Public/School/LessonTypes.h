@@ -372,7 +372,7 @@ struct FLessonAssists
 {
 	GENERATED_BODY()
 
-	/** The kite holds where it was parked (UKiteComponent::bParkHoldAssist). */
+	/** The kite holds where it was parked (UKiteComponent::bParkHoldAssist), and a held bar does not loop it on the water (UKiteComponent::bNoWaterLoopAssist). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "School")
 	bool bAutoPark = false;
 

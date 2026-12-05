@@ -22,7 +22,9 @@
 
 namespace TrickUnhookTest
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+	// Not "Flags": this file pulls the namespace into file scope, and in a unity build that name
+	// shadows the engine's Flags parameters in headers compiled after it (-Wshadow).
+	constexpr EAutomationTestFlags UnhookFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
 	constexpr float FrameSeconds60 = 1.0f / 60.0f;
 
 	/** A rider on the water in steady wind along +X, started on a beam reach as the game mode does. */
@@ -299,7 +301,7 @@ using namespace TrickUnhookTest;
 // PR 3, measure first (docs/tricks/T3.md T3.1 PR 3): the unhooked pop's telemetry, a CSV line per frame
 // ("unhookpop,...") of the height, the line's lift and tension in body weights and the kite's elevation,
 // next to the same pop hooked in with the kite left to drift up in the air.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedPopTelemetry, "KiteSurf.Trick.UnhookedPopTelemetry", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedPopTelemetry, "KiteSurf.Trick.UnhookedPopTelemetry", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickUnhookedPopTelemetry::RunTest(const FString& Parameters)
 {
@@ -322,7 +324,7 @@ bool FKiteSurfTrickUnhookedPopTelemetry::RunTest(const FString& Parameters)
 // tricks.md 6.4 and T3.1 PR 3: 20 kn, 9 m2, unhooked, 8 s of riding, loaded for 0.5 s with the weight
 // back and let go: a near-ballistic hop of 1 to 4 m with 8h/t^2 within 30% of g, the bar kept, and the
 // same at 30, 60 and 120 frames a second (the fixed step) to within 3% of the apex.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedPopIsBallistic, "KiteSurf.Trick.UnhookedPopIsBallistic", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedPopIsBallistic, "KiteSurf.Trick.UnhookedPopIsBallistic", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickUnhookedPopIsBallistic::RunTest(const FString& Parameters)
 {
@@ -361,7 +363,7 @@ bool FKiteSurfTrickUnhookedPopIsBallistic::RunTest(const FString& Parameters)
 // holds it until the pop, then the bar centred so the kite drifts up over the rider (the airborne
 // overhead hold): it floats, so 8h/t^2 is strictly smaller than unhooked, where the low park keeps the
 // kite at 45 deg.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookedPopFloatsMore, "KiteSurf.Trick.HookedPopFloatsMore", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookedPopFloatsMore, "KiteSurf.Trick.HookedPopFloatsMore", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickHookedPopFloatsMore::RunTest(const FString& Parameters)
 {
@@ -387,7 +389,7 @@ bool FKiteSurfTrickHookedPopFloatsMore::RunTest(const FString& Parameters)
 // tricks.md 6.4: 30 kn on a 12 m2 kite, unhooked, the bar steered over for 1.5 s: the grip limit pulls
 // the bar from the hands within 2 s, the rider crashes (on the water at once), the kite hangs on its
 // leash with under 150 N felt, and the kite does not lift the rider off the water in between.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedOverpowerLosesBar, "KiteSurf.Trick.UnhookedOverpowerLosesBar", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedOverpowerLosesBar, "KiteSurf.Trick.UnhookedOverpowerLosesBar", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickUnhookedOverpowerLosesBar::RunTest(const FString& Parameters)
 {
@@ -445,7 +447,7 @@ bool FKiteSurfTrickUnhookedOverpowerLosesBar::RunTest(const FString& Parameters)
 
 // 15 kn on the recommended kite, 10 s unhooked: the bar is kept, the tension stays under the grip limit
 // (1.3 body weights), the kite's sheet is held at the stopper and the low park holds it near 45 deg.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedHoldsBelowLimit, "KiteSurf.Trick.UnhookedHoldsBelowLimit", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedHoldsBelowLimit, "KiteSurf.Trick.UnhookedHoldsBelowLimit", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickUnhookedHoldsBelowLimit::RunTest(const FString& Parameters)
 {
@@ -488,7 +490,7 @@ bool FKiteSurfTrickUnhookedHoldsBelowLimit::RunTest(const FString& Parameters)
 // The hook button on the pawn (KiteSurf.Trick.HookOnlyOnWater is the bar machine on its own) works on
 // the water only: pressed in the air it is ignored (and not kept for the
 // landing), and while crashing too; on the water it toggles.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookOnlyOnWaterOnPawn, "KiteSurf.Trick.HookOnlyOnWaterOnPawn", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickHookOnlyOnWaterOnPawn, "KiteSurf.Trick.HookOnlyOnWaterOnPawn", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickHookOnlyOnWaterOnPawn::RunTest(const FString& Parameters)
 {
@@ -529,7 +531,7 @@ bool FKiteSurfTrickHookOnlyOnWaterOnPawn::RunTest(const FString& Parameters)
 
 // A reset rehooks: the low park off, the bar's position back on the kite's sheet, the motion bar
 // recentred. After a lost bar the crash's own reset takes the kite off its leash and gives the bar back.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickResetRehooks, "KiteSurf.Trick.ResetRehooks", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickResetRehooks, "KiteSurf.Trick.ResetRehooks", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickResetRehooks::RunTest(const FString& Parameters)
 {
@@ -574,7 +576,7 @@ bool FKiteSurfTrickResetRehooks::RunTest(const FString& Parameters)
 
 // Bar lost in the air: the rider is not stopped mid-air (TriggerCrash would zero their climb); they fly
 // on and the landing evaluator crashes them at the touchdown with the cause BarLost.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickBarLostInAirCrashesAtTouchdown, "KiteSurf.Trick.BarLostInAirCrashesAtTouchdown", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickBarLostInAirCrashesAtTouchdown, "KiteSurf.Trick.BarLostInAirCrashesAtTouchdown", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickBarLostInAirCrashesAtTouchdown::RunTest(const FString& Parameters)
 {
@@ -622,7 +624,7 @@ bool FKiteSurfTrickBarLostInAirCrashesAtTouchdown::RunTest(const FString& Parame
 // Unhooked, every bar input moves the arms and not the kite's sheet (docs/tricks/T3.md 1.2 and the
 // addendum's routing through SheetKite): the stick and keys (IA_Sheet, spring-loaded), a scripted
 // SheetKite, and the motion bar. Hooked, the same inputs sheet the kite, as always.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedArmExtensionRouting, "KiteSurf.Trick.UnhookedArmExtensionRouting", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickUnhookedArmExtensionRouting, "KiteSurf.Trick.UnhookedArmExtensionRouting", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickUnhookedArmExtensionRouting::RunTest(const FString& Parameters)
 {
@@ -691,7 +693,7 @@ bool FKiteSurfTrickUnhookedArmExtensionRouting::RunTest(const FString& Parameter
 
 // The motion bar recentres on every hook toggle (docs/tricks/T3.md 1.5): the pad as it is held then is
 // the bar where it is, so nothing jumps however the pad had drifted.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfMotionBarUnhookRecentres, "KiteSurf.MotionBar.UnhookRecentres", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfMotionBarUnhookRecentres, "KiteSurf.MotionBar.UnhookRecentres", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfMotionBarUnhookRecentres::RunTest(const FString& Parameters)
 {
@@ -732,7 +734,7 @@ bool FKiteSurfMotionBarUnhookRecentres::RunTest(const FString& Parameters)
 }
 
 // Where the lines pull on the body (docs/tricks/T3.md 1.1), pure.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickLineAttachPoints, "KiteSurf.Trick.LineAttachPoints", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickLineAttachPoints, "KiteSurf.Trick.LineAttachPoints", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickLineAttachPoints::RunTest(const FString& Parameters)
 {
@@ -782,7 +784,7 @@ bool FKiteSurfTrickLineAttachPoints::RunTest(const FString& Parameters)
 
 // The drawn bar follows the bar's state (docs/tricks/T3.md 1.4): unhooked it is at the hands, further
 // out with the arms out; on the leash it hangs up the lines from the harness with the hands off it.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfRiderUnhookedBarPose, "KiteSurf.Rider.UnhookedBarPose", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfRiderUnhookedBarPose, "KiteSurf.Rider.UnhookedBarPose", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfRiderUnhookedBarPose::RunTest(const FString& Parameters)
 {
@@ -829,7 +831,7 @@ bool FKiteSurfRiderUnhookedBarPose::RunTest(const FString& Parameters)
 // reachable on this pop: after the pass the lines' pull at the lower back swings the rider back to face
 // away from the kite (held, the stick lands them with the lines wrapped), and the T1 spin rates give
 // about 180 deg in the airtime.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickPassOnRide, "KiteSurf.Trick.PassOnRide", TrickUnhookTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickPassOnRide, "KiteSurf.Trick.PassOnRide", TrickUnhookTest::UnhookFlags)
 
 bool FKiteSurfTrickPassOnRide::RunTest(const FString& Parameters)
 {

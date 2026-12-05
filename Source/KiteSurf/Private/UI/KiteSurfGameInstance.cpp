@@ -20,7 +20,7 @@ UKiteSurfGameInstance::UKiteSurfGameInstance()
 	, bMotionBar(false)
 	, MotionSheetMode(EMotionSheetMode::Tilt)
 	, TouchKiteMode(EKiteTouchKiteMode::Tilt)
-	, TouchPowerMode(EKiteTouchPowerMode::Slider)
+	, TouchPowerMode(EKiteTouchPowerMode::Stick)
 	, TiltSensitivity(1.0f)
 	, bBarReturnsToMiddle(true)
 	, bHaptics(true)
@@ -103,7 +103,7 @@ void UKiteSurfGameInstance::ApplySaveGame(const UKiteSurfSaveGame& SaveGame)
 	MotionSheetMode = SaveGame.MotionSheetModeIndex == static_cast<int32>(EMotionSheetMode::Move) ? EMotionSheetMode::Move : EMotionSheetMode::Tilt;
 	bBarReturnsToMiddle = SaveGame.bBarReturnsToMiddle;
 	SetTouchKiteMode(SaveGame.TouchKiteModeIndex == static_cast<int32>(EKiteTouchKiteMode::Drag) ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt);
-	SetTouchPowerMode(SaveGame.TouchPowerModeIndex == static_cast<int32>(EKiteTouchPowerMode::Tilt) ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Slider);
+	SetTouchPowerMode(SaveGame.TouchPowerModeIndex == static_cast<int32>(EKiteTouchPowerMode::Tilt) ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick);
 	SetTiltSensitivity(SaveGame.TiltSensitivity);
 	bHaptics = SaveGame.bHaptics;
 	SetSpotFeatures(SaveGame.bSpotIslands, SaveGame.bSpotSandbars, SaveGame.bSpotSharks);
@@ -277,7 +277,7 @@ void UKiteSurfGameInstance::SetTouchKiteMode(EKiteTouchKiteMode InMode)
 
 void UKiteSurfGameInstance::SetTouchPowerMode(EKiteTouchPowerMode InMode)
 {
-	TouchPowerMode = InMode == EKiteTouchPowerMode::Tilt ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Slider;
+	TouchPowerMode = InMode == EKiteTouchPowerMode::Tilt ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick;
 }
 
 TConstArrayView<float> UKiteSurfGameInstance::GetTiltSensitivitySteps()

@@ -111,7 +111,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void SetTouchKiteMode(EKiteTouchKiteMode InMode);
 
-	/** Where the power comes from with touch controls: the power slider (Slider, the default) or the phone's pitch (Tilt) */
+	/** Where the power comes from with touch controls: the board stick's up and down (Stick, the default) or the phone's pitch (Tilt) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	EKiteTouchPowerMode TouchPowerMode;
 

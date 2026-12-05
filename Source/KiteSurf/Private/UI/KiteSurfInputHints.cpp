@@ -4,7 +4,7 @@
 
 namespace KiteInputHintsPrivate
 {
-	/** One action's words per device. Touch has the tilt bar's and the drag stick's (they differ for the kite only), and the power slider's. */
+	/** One action's words per device. Touch has the tilt bar's and the drag stick's (they differ for the kite only), and the board stick's as the bar. */
 	struct FActionWords
 	{
 		const TCHAR* Action;
@@ -16,18 +16,18 @@ namespace KiteInputHintsPrivate
 		const TCHAR* TouchGlyphTilt;
 		const TCHAR* TouchGlyphDrag;
 		/**
-		 * With the power slider (EKiteTouchPowerMode::Slider, the default): the control's words in either kite
-		 * mode (the bar is the slider's, whatever flies the kite). Null: as above.
+		 * With the power on the board stick (EKiteTouchPowerMode::Stick, the default): the control's words in
+		 * either kite mode (the bar is that stick's, whatever flies the kite). Null: as above.
 		 */
-		const TCHAR* TouchSlider;
+		const TCHAR* TouchPowerStick;
 	};
 
 	// Keys and pad from Config/Input (IMC_KiteRider) and the controls legend; touch from UKiteSurfTouchControls.
 	const FActionWords Words[] = {
 		{ TEXT("IA_Steer"), TEXT("Left/Right"), TEXT("R stick left/right"), TEXT("tilt the phone"), TEXT("drag right side"), nullptr, nullptr, nullptr },
-		{ TEXT("IA_Sheet"), TEXT("Up/Down"), TEXT("R stick up/down"), TEXT("tip the phone towards you or away"), TEXT("drag right side down/up"), nullptr, nullptr, TEXT("slide POWER down or up") },
+		{ TEXT("IA_Sheet"), TEXT("Up/Down"), TEXT("R stick up/down"), TEXT("tip the phone towards you or away"), TEXT("drag right side down/up"), nullptr, nullptr, TEXT("BOARD stick down/up") },
 		{ TEXT("IA_Edge"), TEXT("A/D"), TEXT("L stick left/right"), TEXT("BOARD stick left/right"), TEXT("BOARD stick left/right"), nullptr, nullptr, nullptr },
-		{ TEXT("IA_WeightShift"), TEXT("W/S"), TEXT("L stick up/down"), TEXT("BOARD stick up/down"), TEXT("BOARD stick up/down"), nullptr, nullptr, nullptr },
+		{ TEXT("IA_WeightShift"), TEXT("W/S"), TEXT("L stick up/down"), TEXT("BOARD stick up/down"), TEXT("BOARD stick up/down"), nullptr, nullptr, TEXT("hold JUMP to lean back") },
 		{ TEXT("IA_Jump"), TEXT("Space"), TEXT("A"), TEXT("JUMP"), TEXT("JUMP"), TEXT("hold JUMP"), TEXT("hold JUMP"), nullptr },
 		// No reset on the touch controls.
 		{ TEXT("IA_Reset"), TEXT("R"), TEXT("B"), nullptr, nullptr, nullptr, nullptr, nullptr },
@@ -82,9 +82,9 @@ namespace KiteInputHintsPrivate
 			return W->Pad;
 		case EKiteInputDevice::Touch:
 		{
-			if (Context.TouchPowerMode == EKiteTouchPowerMode::Slider && W->TouchSlider)
+			if (Context.TouchPowerMode == EKiteTouchPowerMode::Stick && W->TouchPowerStick)
 			{
-				return W->TouchSlider;
+				return W->TouchPowerStick;
 			}
 			const TCHAR* HoldWords = bDrag ? W->TouchGlyphDrag : W->TouchGlyphTilt;
 			const TCHAR* Name = bDrag ? W->TouchDrag : W->TouchTilt;

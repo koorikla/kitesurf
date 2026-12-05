@@ -292,16 +292,16 @@ bool FKiteSurfSchoolHintsFollowDevice::RunTest(const FString& Parameters)
 	const FKiteInputHintContext Pad(EKiteInputDevice::Gamepad);
 	const FKiteInputHintContext Tilt(EKiteInputDevice::Touch, EKiteTouchKiteMode::Tilt);
 	const FKiteInputHintContext Drag(EKiteInputDevice::Touch, EKiteTouchKiteMode::Drag);
-	// Settings > TOUCH POWER: TILT, the power on the phone's pitch (the drag stick's, in Drag mode) and no slider.
+	// Settings > TOUCH POWER: TILT, the power on the phone's pitch (the drag stick's, in Drag mode) and the board stick is the rider's weight.
 	const FKiteInputHintContext TiltPower(EKiteInputDevice::Touch, EKiteTouchKiteMode::Tilt, EKiteTouchPowerMode::Tilt);
 	const FKiteInputHintContext DragTiltPower(EKiteInputDevice::Touch, EKiteTouchKiteMode::Drag, EKiteTouchPowerMode::Tilt);
-	TestEqual(TEXT("The hints take the power slider unless told otherwise"), Tilt.TouchPowerMode, EKiteTouchPowerMode::Slider);
+	TestEqual(TEXT("The hints take the power on the board stick unless told otherwise"), Tilt.TouchPowerMode, EKiteTouchPowerMode::Stick);
 
 	// The step glyphs (A2 step 1 steers, A2 step 2 rides on the edge, A3 step 2 is the bar, B1 step 2 the jump).
 	struct FGlyph { const TCHAR* Action; const TCHAR* None; const TCHAR* Keys; const TCHAR* Pad; const TCHAR* Tilt; const TCHAR* Drag; };
 	const FGlyph Glyphs[] = {
 		{ TEXT("IA_Steer"), TEXT("[Left/Right | R stick]"), TEXT("[Left/Right]"), TEXT("[R stick left/right]"), TEXT("[tilt the phone]"), TEXT("[drag right side]") },
-		{ TEXT("IA_Sheet"), TEXT("[Up/Down | R stick]"), TEXT("[Up/Down]"), TEXT("[R stick up/down]"), TEXT("[slide POWER down or up]"), TEXT("[slide POWER down or up]") },
+		{ TEXT("IA_Sheet"), TEXT("[Up/Down | R stick]"), TEXT("[Up/Down]"), TEXT("[R stick up/down]"), TEXT("[BOARD stick down/up]"), TEXT("[BOARD stick down/up]") },
 		{ TEXT("IA_Edge"), TEXT("[A/D | L stick]"), TEXT("[A/D]"), TEXT("[L stick left/right]"), TEXT("[BOARD stick left/right]"), TEXT("[BOARD stick left/right]") },
 		{ TEXT("IA_Jump"), TEXT("[Space | A]"), TEXT("[Space]"), TEXT("[A]"), TEXT("[hold JUMP]"), TEXT("[hold JUMP]") },
 		{ TEXT("IA_Pause"), TEXT("[Esc | Start]"), TEXT("[Esc]"), TEXT("[Start]"), TEXT("[tap II]"), TEXT("[tap II]") },

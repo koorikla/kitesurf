@@ -115,11 +115,11 @@ void AKiteSurfGameMode::InitializePlayerRide(AKiteRiderPawn* RiderPawn, float In
 			bBarReturnsToMiddle = GI->bBarReturnsToMiddle;
 		}
 	}
-	// The touch controls' power slider holds the bar wherever it is put and BAR TO MIDDLE does not apply
-	// to it: the ride starts at the riding power, as with the spring off.
+	// With the power on the touch controls' board stick the bar rests at the riding power (the stick's
+	// centre, and a thumb off it) and BAR TO MIDDLE does not apply: the ride starts there.
 	if (const UKiteSurfTouchControls* Touch = UKiteSurfTouchControls::Find(RiderPawn->GetWorld()))
 	{
-		bBarReturnsToMiddle = bBarReturnsToMiddle && !Touch->UsesPowerSlider();
+		bBarReturnsToMiddle = bBarReturnsToMiddle && !Touch->UsesPowerStick();
 	}
 	// Held there as a scripted position: the player's spring takes the bar from the first touch of
 	// the sheet input, and with the bar already at the middle that touch does not move it.

@@ -137,9 +137,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleTouchKiteMode();
 
-	/** Where the power comes from with touch controls: the power slider (Slider) or the phone's pitch (Tilt). */
+	/** Where the power comes from with touch controls: the board stick's up and down (Stick) or the phone's pitch (Tilt). */
 	UPROPERTY(BlueprintReadOnly, Category = "Settings")
-	EKiteTouchPowerMode TouchPowerMode = EKiteTouchPowerMode::Slider;
+	EKiteTouchPowerMode TouchPowerMode = EKiteTouchPowerMode::Stick;
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleTouchPowerMode();

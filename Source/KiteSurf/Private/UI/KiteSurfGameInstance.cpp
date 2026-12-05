@@ -106,6 +106,7 @@ void UKiteSurfGameInstance::ApplySaveGame(const UKiteSurfSaveGame& SaveGame)
 	SetTouchPowerMode(SaveGame.TouchPowerModeIndex == static_cast<int32>(EKiteTouchPowerMode::Tilt) ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick);
 	SetTiltSensitivity(SaveGame.TiltSensitivity);
 	bHaptics = SaveGame.bHaptics;
+	bJumpGuide = SaveGame.bJumpGuide;
 	SetSpotFeatures(SaveGame.bSpotIslands, SaveGame.bSpotSandbars, SaveGame.bSpotSharks);
 	BoardSize = KiteGear::BoardSizeFromIndex(SaveGame.BoardSizeIndex);
 	TrickBook.SetEntries(SaveGame.TrickBook.GetEntries());
@@ -147,6 +148,7 @@ void UKiteSurfGameInstance::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
 	SaveGame.TouchPowerModeIndex = static_cast<int32>(TouchPowerMode);
 	SaveGame.TiltSensitivity = TiltSensitivity;
 	SaveGame.bHaptics = bHaptics;
+	SaveGame.bJumpGuide = bJumpGuide;
 	SaveGame.bSpotIslands = bSpotIslands;
 	SaveGame.bSpotSandbars = bSpotSandbars;
 	SaveGame.bSpotSharks = bSpotSharks;
@@ -290,6 +292,11 @@ void UKiteSurfGameInstance::SetTiltSensitivity(float InSensitivity)
 {
 	// A save from before the setting, or a bad value, reads as the default.
 	TiltSensitivity = InSensitivity > 0.0f ? FMath::Clamp(InSensitivity, 0.25f, 4.0f) : 1.0f;
+}
+
+void UKiteSurfGameInstance::SetJumpGuide(bool bEnabled)
+{
+	bJumpGuide = bEnabled;
 }
 
 void UKiteSurfGameInstance::SetHaptics(bool bEnabled)

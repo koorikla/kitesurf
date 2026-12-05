@@ -482,6 +482,58 @@ void AKiteSurfHUD::UpdateRotateHUD(const AKiteRiderPawn* RiderPawn)
 
 
 
+void AKiteSurfHUD::UpdateJumpGuide(const AKiteRiderPawn* RiderPawn, bool bLesson)
+{
+	FJumpGuideInput Input = KiteJumpGuide::ReadRide(RiderPawn);
+	const UKiteSurfGameInstance* GI = GetWorld() ? Cast<UKiteSurfGameInstance>(GetWorld()->GetGameInstance()) : nullptr;
+	Input.bEnabled = KiteJumpGuide::IsEnabled(GI ? GI->bJumpGuide : true);
+	Input.bLesson = bLesson;
+	JumpGuideView = KiteJumpGuide::Evaluate(Input);
+}
+
+float AKiteSurfHUD::DrawJumpGuide(float Bottom)
+{
+	using namespace KiteHUDPalette;
+	if (!JumpGuideView.IsVisible() || !Canvas)
+	{
+		return Bottom;
+	}
+	const FKiteHUDLayout& L = Layout;
+	const EJumpGuideStage Stage = JumpGuideView.Stage;
+	const bool bPop = Stage == EJumpGuideStage::Pop;
+	// Quiet until it matters: a dim caption while building, the kite's colour for the send, gold and a
+	// pulse for the pop.
+	const float Seconds = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0f;
+	const float Pulse = bPop ? 0.5f + 0.5f * FMath::Sin(Seconds * 2.0f * PI * 4.0f) : 0.0f;
+	const float Alpha = Stage == EJumpGuideStage::Build ? 0.6f : (Stage == EJumpGuideStage::Late ? 0.75f : 1.0f);
+	const FLinearColor Ink2 = Stage == EJumpGuideStage::Build ? InkDim : (Stage == EJumpGuideStage::Send ? Ink : (bPop ? Gold : Warn));
+	const FLinearColor Fill = Stage == EJumpGuideStage::Build ? Accent : (Stage == EJumpGuideStage::Send ? Kite : (bPop ? Gold : Warn));
+	float TextPx = L.Px(bPop ? KiteHUDType::Body : KiteHUDType::Caption);
+	FVector2D TextSize = KiteHUDDraw::TextSize(JumpGuideView.Hint, TextPx, EKiteHUDFont::Bold);
+	FBox2D Box = KiteJumpGuide::Place(L, KiteJumpGuide::ContentSize(L, TextSize));
+	// Narrower than the line (a phone with a thumb on the stick): the line shrinks to the pill.
+	const float Room = static_cast<float>(Box.GetSize().X) - L.Px(32.0f);
+	if (TextSize.X > Room && Room > 0.0f)
+	{
+		TextPx = FMath::Max(FMath::FloorToFloat(TextPx * Room / static_cast<float>(TextSize.X)), 8.0f);
+		TextSize = KiteHUDDraw::TextSize(JumpGuideView.Hint, TextPx, EKiteHUDFont::Bold);
+	}
+	const float H = static_cast<float>(Box.GetSize().Y);
+	KiteHUDDraw::RoundedRect(Canvas, Box, FMath::Min(H * 0.5f, L.Px(14.0f)), Fade(bPop ? GlassStrong : Glass, Alpha), 1.5f);
+	const float CX = static_cast<float>(Box.GetCenter().X);
+	KiteHUDDraw::Text(Canvas, JumpGuideView.Hint, FVector2D(CX, Box.Min.Y + L.Px(6.0f)), TextPx, EKiteHUDFont::Bold, Fade(Ink2, Alpha * (1.0f - 0.25f * Pulse)), EKiteHUDAlign::Centre);
+	// The meter under the line.
+	const float T = L.Px(4.0f);
+	const float HalfW = 0.5f * static_cast<float>(Box.GetSize().X) - L.Px(16.0f);
+	const float Y = static_cast<float>(Box.Max.Y) - L.Px(8.0f) - T * 0.5f;
+	KiteHUDDraw::Line(Canvas, FVector2D(CX - HalfW, Y), FVector2D(CX + HalfW, Y), T, Fade(Track, Alpha), true);
+	if (JumpGuideView.Meter > 0.01f)
+	{
+		KiteHUDDraw::Line(Canvas, FVector2D(CX - HalfW, Y), FVector2D(CX - HalfW + 2.0f * HalfW * FMath::Clamp(JumpGuideView.Meter, 0.0f, 1.0f), Y), T, Fade(Fill, Alpha), true);
+	}
+	return static_cast<float>(Box.Min.Y) - L.Px(8.0f);
+}
+
 void AKiteSurfHUD::DrawRotateCue()
 {
 	using namespace KiteHUDPalette;
@@ -554,6 +606,7 @@ void AKiteSurfHUD::DrawHUD()
 		DrawRotateCue();
 		UpdateLandingCard(RiderPawn->GetBoardMovement(), DeltaTime);
 	}
+	UpdateJumpGuide(RiderPawn, bLesson);
 
 	// The top centre: the session or heat row first, then the lesson panel, then the jump readout and the trick card under them.
 	const UWorld* World = GetWorld();
@@ -718,7 +771,8 @@ void AKiteSurfHUD::DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime)
 	const FKiteHUDLayout& L = Layout;
 	const float CX = L.Screen.X * 0.5f;
 	const float Size = L.Px(KiteHUDType::Body);
-	float Bottom = L.AlertBottomY;
+	// The jump guide is the lowest thing in the stack; the pills go above it.
+	float Bottom = DrawJumpGuide(L.AlertBottomY);
 	// One pill per message, stacked upwards; each fades out over its last moments instead of blinking off.
 	auto Push = [&](const FString& Label, const FLinearColor& Color, float Alpha)
 	{

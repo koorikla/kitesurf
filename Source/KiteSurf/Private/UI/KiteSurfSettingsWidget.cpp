@@ -98,6 +98,7 @@ void UKiteSurfSettingsWidget::InitializeSettings()
 			TouchPowerMode = GI->TouchPowerMode;
 			TiltSensitivity = GI->TiltSensitivity;
 			bHaptics = GI->bHaptics;
+			bJumpGuide = GI->bJumpGuide;
 		}
 		else
 		{
@@ -627,6 +628,43 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						]
 					]
 				]
+				// The riding HUD's jump guide: BUILD, SEND, POP
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(20.0f, 6.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(170.0f)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("JUMP GUIDE:")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(10.0f, 0.0f)
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SlateJumpGuideButton, SButton)
+						.IsFocusable(false)
+						.HAlign(HAlign_Center)
+						.OnClicked_Lambda([this]()
+						{
+							ToggleJumpGuide();
+							return FReply::Handled();
+						})
+						[
+							SAssignNew(SlateJumpGuideText, STextBlock)
+							.Text(FText::FromString(bJumpGuide ? TEXT("ON") : TEXT("OFF")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+						]
+					]
+				]
 				// How much a tilt of the phone does
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -924,7 +962,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 		];
 
 	// Pill toggles, a rounded drop-down and round slider thumbs (KiteSurfMenuStyle).
-	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 	{
 		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
 	}
@@ -940,7 +978,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	{
 		// Thumb-sized: the toggles and drop-downs padded to the touch target, the sliders given a
 		// thumb a finger can find.
-		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 		{
 			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
 		}
@@ -1086,6 +1124,20 @@ void UKiteSurfSettingsWidget::SetResolutionByIndex(int32 Index)
 	{
 		SetResolution(SupportedResolutions[Index]);
 	}
+}
+
+void UKiteSurfSettingsWidget::ToggleJumpGuide()
+{
+	bJumpGuide = !bJumpGuide;
+	// The riding HUD reads the game instance every frame, so the cue comes and goes behind the menu at once.
+	if (const UWorld* World = GetWorld())
+	{
+		if (UKiteSurfGameInstance* GI = Cast<UKiteSurfGameInstance>(World->GetGameInstance()))
+		{
+			GI->SetJumpGuide(bJumpGuide);
+		}
+	}
+	UpdateTextDisplays();
 }
 
 void UKiteSurfSettingsWidget::ToggleHaptics()
@@ -1372,6 +1424,10 @@ void UKiteSurfSettingsWidget::UpdateTextDisplays()
 	{
 		SlateHapticsText->SetText(FText::FromString(bHaptics ? TEXT("ON") : TEXT("OFF")));
 	}
+	if (SlateJumpGuideText.IsValid())
+	{
+		SlateJumpGuideText->SetText(FText::FromString(bJumpGuide ? TEXT("ON") : TEXT("OFF")));
+	}
 	if (SlateMotionBarText.IsValid())
 	{
 		SlateMotionBarText->SetText(FText::FromString(bMotionBar ? TEXT("ON") : TEXT("OFF")));
@@ -1440,6 +1496,7 @@ void UKiteSurfSettingsWidget::OnBackClicked()
 			GI->SetTouchPowerMode(TouchPowerMode);
 			GI->SetTiltSensitivity(TiltSensitivity);
 			GI->SetHaptics(bHaptics);
+			GI->SetJumpGuide(bJumpGuide);
 			GI->SaveSettingsToDisk();
 
 			// A ride that is already under way gets the new wind and kite straight away.
@@ -1533,6 +1590,7 @@ void UKiteSurfSettingsWidget::BuildNavigation()
 	Navigator.AddButton(SlateMotionSheetModeButton, [this]() { ToggleMotionSheetMode(); }, true);
 	Navigator.AddButton(SlateTouchKiteButton, [this]() { ToggleTouchKiteMode(); }, true);
 	Navigator.AddButton(SlateTouchPowerButton, [this]() { ToggleTouchPowerMode(); }, true);
+	Navigator.AddButton(SlateJumpGuideButton, [this]() { ToggleJumpGuide(); }, true);
 	Navigator.AddButton(SlateTiltSensitivityButton, [this]() { CycleTiltSensitivity(1); }, true);
 	Navigator.AddButton(SlateBarReturnsButton, [this]() { ToggleBarReturnsToMiddle(); }, true);
 	Navigator.AddButton(SlateHapticsButton, [this]() { ToggleHaptics(); }, true);

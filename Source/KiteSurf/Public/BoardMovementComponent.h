@@ -898,6 +898,9 @@ public:
 	/** What the lines have loaded the edge with, remembered for EdgeLoadMemorySeconds (kg*cm/s^2): their upward pull plus EdgeReleaseTensionShare of their horizontal pull. */
 	float GetHeldEdgeLoad() const { return HeldEdgeLoad; }
 
+	/** How long the jump button's load has been held without a break (s): what LoadTearOffSeconds is measured against. */
+	float GetLoadHeldSeconds() const { return LoadHeldSeconds; }
+
 	/** True while a pop is still on offer after the kite lifted the rider off (LatePopSeconds): Jump() is then accepted in the air. */
 	UFUNCTION(BlueprintPure, Category = "Board|Jump")
 	bool CanLatePop() const;

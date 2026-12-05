@@ -371,6 +371,36 @@ So 1.0 is not enough on this pop: the plan's pendulum check (docs/tricks/T3.md 1
 
 **One hand off.** Unhooked in the air a grab button takes that hand off the bar first (the bar machine's `bReleaseFront` / `bReleaseBack`): the other hand holds the bar alone, the lines pull at its shoulder (which rolls the body, `KiteSurf.Trick.OneHandAttachRolls`), and the hand is back on the bar when the grab's hand is (`KiteSurf.Trick.UnhookedGrabTakesHandOff`). Hooked, both hands stay on the bar as before. The board-off's two buttons unhooked keep the front hand on the bar (an open question: an unhooked board-off needs both hands off it).
 
+## Jump guide
+A small cue at the bottom centre of the riding HUD, under the rider, that walks a player through a big jump (`UI/KiteSurfJumpGuide.h`: `KiteJumpGuide::Evaluate` is the state machine, `ReadRide` what it reads off the pawn; `AKiteSurfHUD::UpdateJumpGuide` / `DrawJumpGuide`). One short line with a thin fill meter under it:
+
+| Stage | Shown while | Line | Meter |
+| :--- | :--- | :--- | :--- |
+| BUILD | Riding on the water | `BUILD SPEED` under 80% of the full speed, else `KITE LOWER` with the kite above 35 deg on the clock, else `RIDE UPWIND · HOLD JUMP` (`HOLD JUMP` once the board points 5 deg above the beam); with JUMP held `EDGE HARDER` / `HOLD THE EDGE` | 25% board speed (full at 0.6 of the wind, 20 kn at most), 15% the kite low on the riding side (25 to 45 deg), 10% the heading upwind of the beam (full at 10 deg), 50% how long JUMP has been held, against the board's `LoadTearOffSeconds` (2 s) |
+| SEND | JUMP held for those 2 s, or held with the kite already above 40 deg | `SEND KITE TO 12` | The edge load (`GetHeldEdgeLoad`) against 1.9 body weights |
+| POP | JUMP held, the edge loaded with 1.9 body weights or more, the kite between 36 and 10 deg short of 12 on the riding side | `POP!` in gold, pulsing | Full |
+| Late | The kite past 10 deg with a body weight or more still on the edge | `POP NOW` | Full |
+
+It is hidden in the air, during a landing, a crash or while floating, with the kite down, during a kite school lesson (the lesson layer has its own prompts) and when switched off: Settings > JUMP GUIDE: ON/OFF, next to TOUCH POWER, saved as `UKiteSurfSaveGame::bJumpGuide` (default on; a save from before the setting loads with it on). The console variable `kitesurf.HUD.JumpGuide` overrides the setting: 1 on, 0 off, -1 (default) follows it. It is the lowest thing in the bottom-centre stack (`FKiteHUDLayout::AlertBottomY`), placed in the band the touch controls leave free (`CentreBand`), so notices and kite alerts stack above it and it never sits under the BOARD stick, JUMP or the trick buttons (`KiteSurf.HUD.JumpGuide.ClearOfTouchControls`: iPhone 2622x1206 with its safe area, iPad Pro 13 2752x2064, desktop).
+
+**Where the window comes from.** `KiteSurf.Jump.GuideWindowFindsMaxPop` (`Tests/JumpGuideSweep.h`) flies the feel benchmark's ride on the 9 m^2, holds JUMP for the 2 s the meter asks, sends the kite with a full bar and lets go every 1/30 s of the send (`GUIDESWEEP` lines in the log, `GUIDEWINDOW` the summary). Measured under `-nullrhi`:
+
+| | 20 kn | 30 kn |
+| :--- | :--- | :--- |
+| Best pop | 8.0 m, 1.32 s after the send: kite 25 deg short of 12, 50 deg up, 2.6 body weights on the edge | 22.9 m, 0.85 s: kite 28 deg short of 12, 49 deg up, 5.9 body weights |
+| The guide's POP window | 1.18 to 1.45 s (0.30 s): kite 34 to 13 deg short of 12, 47 to 49 deg up, 2.1 to 2.7 body weights | 0.78 to 0.95 s (0.20 s): kite 35 to 14 deg, 47 to 50 deg up, 4.8 to 6.0 body weights |
+| Lowest jump popped inside it | 7.1 m (88% of the best) | 20.8 m (91%) |
+| Let go 0.15 s after POP comes up | 8.0 m, landed at 5.5 g | 21.1 m, landed at 7.7 g |
+| JUMP held only from the send, never let go | 2.3 m | 13.3 m (torn off the edge at 2.5 body weights, 0.70 s) |
+
+What the sweep showed about the build, which is why the meter is what it is:
+- **Hold JUMP before the send.** In 30 kn a load held under about 1.5 s is torn free by the lines at 2.5 body weights with the kite still 44 deg out (13.3 m whatever the timing); held 2 s (`LoadTearOffSeconds`) the edge holds until the pop and the same send gives 22.9 m. In 20 kn the lines never reach the tear-off and the hold changes nothing (7.8 m either way), so the guide moves to SEND as soon as the kite is on its way up.
+- **Ride upwind, but not pinched.** The stick held to keep the board 10 to 20 deg upwind of the beam before the send adds 8% in 20 kn (8.4 against 7.8 m) and 16% in 30 kn (15.8 against 13.7 m, short hold); 30 deg costs speed and gives it back (7.6 m in 20 kn).
+- **Kite low, bar hard over.** Sent from 25 to 40 deg instead of 45 to 60 the kite has no room to load the lines before the window (3.0 against 7.8 m popped at 30 deg); half a bar of send gives 3.2 m.
+- **After the window the height goes fast:** at 12 o'clock 5.7 m (20 kn) and 18.2 m (30 kn), 15 deg past it 3.9 and 12.9 m. The board has slowed by then and the kite has nothing left to climb.
+
+The window is in the kite's clock position and the edge load, not in seconds, so it follows a slower send or a different kite; it is only checked for the 9 m^2 in 20 and 30 kn.
+
 ## Default Tunable Properties
 
 Exposed in `UBoardMovementComponent` under `UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump")`:

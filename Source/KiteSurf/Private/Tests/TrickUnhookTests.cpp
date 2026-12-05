@@ -383,7 +383,10 @@ bool FKiteSurfTrickHookedPopFloatsMore::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Both pops left with the kite at the same height (within 3 deg)"), FMath::Abs(Unhooked.ElevationAtPopDeg - Hooked.ElevationAtPopDeg) <= 3.0f);
 	TestTrue(FString::Printf(TEXT("Hooked 8h/t^2 %.2f is strictly smaller than unhooked %.2f m/s^2"), Hooked.EffectiveGravity, Unhooked.EffectiveGravity),
 		Hooked.EffectiveGravity < Unhooked.EffectiveGravity);
-	TestTrue(TEXT("The hooked kite drifted higher in the air"), Hooked.MeanElevationDeg > Unhooked.MeanElevationDeg);
+	// The hooked kite used to drift up towards 12 through the pop, and the test asked for that. A hop
+	// this short is now inside the landing approach from the take-off (LandingApproachSeconds): the
+	// kite stays down in front where it pulls the rider out of the landing, so its height says nothing.
+	// The float is in the effective gravity above.
 	return true;
 }
 

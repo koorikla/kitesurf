@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacyAirKite.h"
 #include "LegacySteering.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -60,6 +61,7 @@ namespace SchoolRideTest
 				Pawn->bInterpolateRendering = false;
 				// The lesson scripts were written for the take-off before the feel epic (LegacyPop.h); the lessons are re-tuned to the new pop by its workstream E.
 				KiteTestPop::UsePreEpicTakeoff(Pawn->GetBoardMovement());
+				KiteTestAir::UsePreEpicAirKite(Pawn->GetKite()); // and the kite in the air from before it (LegacyAirKite.h)
 				if (UWindComponent* Wind = Pawn->GetWind())
 				{
 					Wind->BaseWind = FVector(KiteUnits::KnotsToCmS(15.0f), 0.0f, 0.0f);

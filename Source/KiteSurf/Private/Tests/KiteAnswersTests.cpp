@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "FeelBench.h"
+#include "LegacyAirKite.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -311,6 +312,10 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 			return false;
 		}
 		UKiteComponent* Kite = Standing.Kite;
+		// The landing this is about finds the kite still at 12: the hold as it was before the landing
+		// approach (LegacyAirKite.h), which now has it most of the way down before the board touches
+		// (KiteSurf.Jump.SentJumpRidesAway). It is what a rider gets who centres the bar at the last moment.
+		KiteTestAir::UsePreEpicAirKite(Kite);
 		if (Case.LandingClockDeg >= 0.0f)
 		{
 			Kite->LandingParkClockDeg = Case.LandingClockDeg;

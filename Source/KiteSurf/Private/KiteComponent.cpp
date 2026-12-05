@@ -101,6 +101,18 @@ UKiteComponent::UKiteComponent()
 	LandingRedirectHeadingDeg = 80.0f;
 	AirborneZenithGain = 2.0f;
 	AirborneZenithMaxHeadingDeg = 45.0f;
+	LandingApproachSeconds = 1.4f;
+	LandingApproachDepthDeg = 50.0f;
+	AirHangGravityFactor = 0.5f;
+	AirHoldForwardDeg = 25.0f;
+	AirHoldCaptureDeg = 30.0f;
+	AirGlideUpwindDeg = 30.0f;
+	AirDriftBrakeDegPerMS = 6.0f;
+	AirDriftBrakeMaxDeg = 40.0f;
+	AirStallGuardMarginDeg = 3.0f;
+	StallGuardAfterLandingSeconds = 3.0f;
+	AirLoopDriftWindShare = 0.5f;
+	AirLoopMinSteeringFlowMS = 18.0f;
 	bLowParkAssist = false;
 	LowParkElevationDeg = 45.0f;
 	LowParkSide = 1.0f;
@@ -743,6 +755,10 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	}
 
 	const bool bSteering = FMath::Abs(Bar) >= CentredBarThreshold;
+	if (!bRiderAirborne || bSteering)
+	{
+		bLandingApproach = false; // it is the centred bar's, in the air
+	}
 
 	// The bar held towards the side the kite is already on goes straight to the kite, which
 	// turns it down and round: a loop. It stays that way until the bar is let go or reversed,
@@ -761,6 +777,12 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		if (!bSteeredAirborne)
 		{
 			AirHeldFullBarSide = bFullBar ? SteerSide : 0.0f;
+			// The side the rider took off travelling to, across the true wind: where the hold flies the
+			// kite forward to. In the air their speed across decays and the felt wind swings round, so
+			// it is taken once, here.
+			const float AcrossCmS = FVector::DotProduct(RiderVelocity, FVector::CrossProduct(FVector::UpVector, GetDownwindDir()));
+			const float MinAcrossCmS = 100.0f; // slower than this there is no side to ride away to
+			AirTravelSide = FMath::Abs(AcrossCmS) >= MinAcrossCmS ? FMath::Sign(AcrossCmS) : 0.0f;
 		}
 		else if (!bFullBar || SteerSide != AirHeldFullBarSide)
 		{
@@ -832,6 +854,8 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	const FVector Outward = TangentTowards(KiteDir, -CrossLineWind);
 
 	float OffsetDeg = 0.0f;
+	bool bAirHoldHeading = false;
+	FVector AirHoldHeading = FVector::ZeroVector;
 	if (bSteering)
 	{
 		// Bar over: travel round the window that way.
@@ -885,9 +909,49 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		bHeldOverheadAirborne = true;
 		bHasParkClock = false;
 		bLandingRedirect = false;
-		const float ZenithClockDeg = 0.0f;
-		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
-		OffsetDeg = FMath::Clamp(AirborneZenithGain * DriftDeg, -AirborneZenithMaxHeadingDeg, AirborneZenithMaxHeadingDeg);
+		// The landing approach: close to the water, the hold flies the kite on forward and down to the
+		// riding clock. The time is a fall from here under AirHangGravityFactor of gravity, the rest
+		// being what the kite carries.
+		if (!bLandingApproach && LandingApproachSeconds > 0.0f && LandingParkClockDeg > 0.0f && RiderHeightAboveWaterCm >= 0.0f && AirTravelSide != 0.0f)
+		{
+			const float FallCmS2 = FMath::Max(AirHangGravityFactor, 0.05f) * GravityMS2 * CmPerM;
+			const float UpCmS = RiderVelocity.Z;
+			const float SecondsToWater = (UpCmS + FMath::Sqrt(FMath::Square(UpCmS) + 2.0f * FallCmS2 * RiderHeightAboveWaterCm)) / FallCmS2;
+			bLandingApproach = SecondsToWater <= LandingApproachSeconds;
+		}
+		if (AirTravelSide != 0.0f && (bLandingApproach || AirHoldForwardDeg > 0.0f))
+		{
+			// A point of the sky in the true wind's frame: this far from straight up towards the side
+			// of travel. The nose is flown at it, and into the wind once the kite is nearly there.
+			const float FromZenithRad = FMath::DegreesToRadians(bLandingApproach ? LandingParkClockDeg : AirHoldForwardDeg);
+			const FVector Travel = AirTravelSide * FVector::CrossProduct(FVector::UpVector, GetDownwindDir());
+			// Drifting downwind, the point leans upwind: the kite goes over the rider's head and holds
+			// them back, where a kite left downwind of them tows them up to the wind's own speed.
+			const float DriftMS = FMath::Max(FVector::DotProduct(RiderVelocity, GetDownwindDir()), 0.0f) / CmPerM;
+			const float UpwindRad = FMath::DegreesToRadians(bLandingApproach ? 0.0f : FMath::Min(AirDriftBrakeDegPerMS * DriftMS, AirDriftBrakeMaxDeg));
+			// The approach's point is inside the window, downwind of the line across it: a kite brought
+			// down at the very edge is left upwind of it when the fall stops feeding it, and its lines
+			// go slack as the board touches.
+			const float InRad = FMath::DegreesToRadians(bLandingApproach ? LandingApproachDepthDeg : 0.0f);
+			const FVector Ahead = Travel * FMath::Cos(InRad) + GetDownwindDir() * FMath::Sin(InRad);
+			const FVector Target = (FVector::UpVector * FMath::Cos(FromZenithRad) + Ahead * FMath::Sin(FromZenithRad) - GetDownwindDir() * FMath::Tan(UpwindRad)).GetSafeNormal();
+			const float AwayDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Target, KiteDir), -1.0f, 1.0f)));
+			const float Weight = FMath::Clamp(AwayDeg / FMath::Max(AirHoldCaptureDeg, 1.0f), 0.0f, 1.0f);
+			// "Into the wind" here is the true wind's, turned towards the side of travel: under a
+			// falling rider the kite glides the way its nose points and tows them along, so the nose is
+			// kept forward and upwind. Into the felt wind, a rider drifting downwind as fast as the wind
+			// has the kite glide downwind and tow them faster still.
+			const float GlideRad = FMath::DegreesToRadians(AirGlideUpwindDeg);
+			const FVector Glide = TangentTowards(KiteDir, Travel * FMath::Cos(GlideRad) - GetDownwindDir() * FMath::Sin(GlideRad));
+			AirHoldHeading = (Glide * (1.0f - Weight) + TangentTowards(KiteDir, Target) * Weight).GetSafeNormal();
+			bAirHoldHeading = !AirHoldHeading.IsNearlyZero();
+		}
+		if (!bAirHoldHeading)
+		{
+			const float ZenithClockDeg = 0.0f;
+			const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
+			OffsetDeg = FMath::Clamp(AirborneZenithGain * DriftDeg, -AirborneZenithMaxHeadingDeg, AirborneZenithMaxHeadingDeg);
+		}
 	}
 	else if (bParkHoldAssist)
 	{
@@ -903,9 +967,12 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 			const FVector AxisRight = FVector::CrossProduct(FVector::UpVector, GetWindowAxis());
 			const float AcrossCmS = FVector::DotProduct(RiderVelocity, AxisRight);
 			const float MinAcrossCmS = 100.0f; // slower than this there is no side to ride away to
-			if (bHeldOverheadAirborne && LandingParkClockDeg > 0.0f && FMath::Abs(AcrossCmS) >= MinAcrossCmS)
+			// The side the rider took off towards, if they had one and the approach flew to it: a long
+			// flight under the kite leaves little speed across to tell it by.
+			const float LandedTravelSide = LandingApproachSeconds > 0.0f ? AirTravelSide : 0.0f;
+			if (bHeldOverheadAirborne && LandingParkClockDeg > 0.0f && (LandedTravelSide != 0.0f || FMath::Abs(AcrossCmS) >= MinAcrossCmS))
 			{
-				const float Side = AcrossCmS > 0.0f ? 1.0f : -1.0f;
+				const float Side = LandedTravelSide != 0.0f ? LandedTravelSide : (AcrossCmS > 0.0f ? 1.0f : -1.0f);
 				if (ParkClockDeg * Side < LandingParkClockDeg)
 				{
 					ParkClockDeg = Side * LandingParkClockDeg;
@@ -937,6 +1004,10 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 
 	const float OffsetRad = FMath::DegreesToRadians(OffsetDeg);
 	FVector TargetHeading = Outward * FMath::Cos(OffsetRad) + FVector::CrossProduct(Outward, KiteDir) * FMath::Sin(OffsetRad);
+	if (bAirHoldHeading)
+	{
+		TargetHeading = AirHoldHeading;
+	}
 
 	// The assist keeps the kite off the water. It looks a moment ahead, because a kite coming
 	// down the window at speed needs room to pull out: below the minimum elevation, or about to
@@ -982,8 +1053,20 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 	const float PlaneFlowSpeed = FMath::Sqrt(FMath::Square(ChordFlow) + FMath::Square(NormalFlow));
 
 	// The bar sets the trim; the leash or a flick offsets it (GetTrimOffsetDeg).
-	const float TrimDeg = FMath::Lerp(TrimSheetedOutDeg, TrimSheetedInDeg, FMath::Clamp(Sheet, 0.0f, 1.0f)) + TrimOffsetDeg;
-	const float AlphaDeg = PlaneFlowSpeed > 0.05f ? FMath::RadiansToDegrees(FMath::Atan2(NormalFlow, ChordFlow)) + TrimDeg : 0.0f;
+	const float BarTrimDeg = FMath::Lerp(TrimSheetedOutDeg, TrimSheetedInDeg, FMath::Clamp(Sheet, 0.0f, 1.0f)) + TrimOffsetDeg;
+	const float FlowAngleDeg = PlaneFlowSpeed > 0.05f ? FMath::RadiansToDegrees(FMath::Atan2(NormalFlow, ChordFlow)) : 0.0f;
+	// The stall guard in the air, and for StallGuardAfterLandingSeconds after it
+	// (AirStallGuardMarginDeg): hooked in, the hands ease the bar as the canopy nears the stall
+	// (unhooked, with the low park on, the trim is the stopper's). They cannot ease it further than
+	// right out.
+	float TrimDeg = BarTrimDeg;
+	if ((bRiderAirborne || SecondsSinceRiderAirborne < StallGuardAfterLandingSeconds) && !bLowParkAssist && !bLeashed && AirStallGuardMarginDeg >= 0.0f)
+	{
+		const float MostAlphaDeg = StallAngleDeg - AirStallGuardMarginDeg;
+		const float MostTrimDeg = MostAlphaDeg - FlowAngleDeg;
+		TrimDeg = FMath::Min(BarTrimDeg, FMath::Max(MostTrimDeg, FMath::Min(TrimSheetedOutDeg + TrimOffsetDeg, BarTrimDeg)));
+	}
+	const float AlphaDeg = PlaneFlowSpeed > 0.05f ? FlowAngleDeg + TrimDeg : 0.0f;
 
 	float LiftCoefficient = 0.0f;
 	float DragCoefficient = 0.0f;
@@ -1072,7 +1155,10 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 		// airspeed the kite has, as before: a stalled kite turned up the window sinks into the water.
 		const FVector DownTangent = -FVector::UpVector + FVector::DotProduct(FVector::UpVector, Dir) * Dir;
 		const bool bTurnsNoseDown = SteerInput * FVector::DotProduct(DownTangent, Right) > 0.0f;
-		const float SteeringFlow = FMath::Max(ChordFlow, bTurnsNoseDown ? FMath::Max(MinSteeringFlowMS, 0.0f) : 0.0f);
+		// A loop with the rider in the air turns at least as fast as in AirLoopMinSteeringFlowMS of
+		// air, nose up or down: the rider is drifting with the wind and there is little left over the
+		// canopy, and a loop that takes longer than the jump has left ends in the water.
+		const float SteeringFlow = FMath::Max(FMath::Max(ChordFlow, bTurnsNoseDown ? FMath::Max(MinSteeringFlowMS, 0.0f) : 0.0f), bRiderAirborne && bLooping ? AirLoopMinSteeringFlowMS : 0.0f);
 		const float SteerRate = SteerInput * PowerTurnScale * SteeringFlow * CmPerM / FMath::Max(MinTurnRadiusCm, 1.0f);
 		const float WeathercockRate = WeathercockGain * SpanFlow;
 		const float MinSpeedForGravityTurn = 3.0f;
@@ -1299,7 +1385,15 @@ void UKiteComponent::StepKite(float StepSeconds)
 	RecordSteer(SimTimeSeconds, Steer);
 	BarReadSeconds = FMath::Max(SimTimeSeconds - GetSteeringDeadTimeSeconds(), BarReadSeconds);
 	const float BarAtKite = GetRecordedSteer(BarReadSeconds);
-	const FVector Wind = GetWindAt(KiteWorldPosition);
+	FVector Wind = GetWindAt(KiteWorldPosition);
+	if (bRiderAirborne && bLooping && AirLoopDriftWindShare > 0.0f)
+	{
+		// A loop in the air flies in (this share of) the wind the rider left the water in: their drift
+		// downwind since does not take the wind out of it (AirLoopDriftWindShare).
+		const FVector Downwind = GetDownwindDir();
+		Wind += AirLoopDriftWindShare * FMath::Max(FVector::DotProduct(RiderVelocity, Downwind), 0.0f) * Downwind;
+	}
+	SecondsSinceRiderAirborne = bRiderAirborne ? 0.0f : SecondsSinceRiderAirborne + FMath::Max(StepSeconds, 0.0f);
 	AppliedSteer = ComputeSteering(StepSeconds, BarAtKite, RiderVelocity, Wind);
 
 	const float Tension = StepFlight(StepSeconds, AppliedSteer, RiderPos, RiderVelocity, Wind);

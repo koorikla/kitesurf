@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -485,6 +486,7 @@ bool FKiteSurfTrickTakeoffEventsCountAndPop::RunTest(const FString& Parameters)
 			return false;
 		}
 		KiteTestPop::UsePreEpicTakeoff(Ride.Board);
+		KiteTestAir::UsePreEpicAirKite(Ride.Kite); // and the kite in the air from before it (LegacyAirKite.h)
 		Ride.Simulate(8.0f);
 		const int32 Takeoffs = Ride.Board->GetTakeoffCount();
 		const int32 Apexes = Ride.Board->GetApexCount();

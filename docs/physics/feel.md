@@ -17,7 +17,9 @@ grep -o "FEEL .*" <the log>                       # the table
 ```
 
 Every measurement is a log line starting `FEEL `. `KiteSurf.Feel.Trace` logs a jump's time series
-as `FEELTRACE` lines (clock, elevation, pull, angle of attack, airspeed, rider height).
+as `FEELTRACE` lines (clock, elevation, pull, angle of attack, airspeed, the rider's speed downwind
+and across, height, and whether the landing approach is on), then the same jump with one kite loop
+as `FEELTRACE loop` lines.
 
 ## What is flown
 
@@ -237,6 +239,80 @@ fly the take-off from before this change (`Tests/LegacyPop.h`): the kite school'
 the raley, the loop timings and landing grades in a jump, the kite's own lift-off. The lessons and
 tricks themselves have not been re-tuned to the new pop: workstream E.
 
+## Progress: big air and air loops (workstream C)
+
+What changed in the kite with the rider in the air (`UKiteComponent`; the pawn tells it the rider's
+height, `SetRiderHeightAboveWaterCm`):
+
+- **It flies all the way through the jump.** Hooked in and off the water, the rider's hands ease
+  the bar as the canopy nears the stall (`AirStallGuardMarginDeg` 3, kept on for 3 s after the
+  landing). Before, the bar pulled in at the pop stalled the kite the send had slowed, at 40 to 50
+  deg and 0.2 body weights, from the pop to the water.
+- **A centred bar holds it a little in front, over the rider's head.** With speed across the wind
+  at take-off the hold's point is 25 deg forward of straight up in the true wind's frame
+  (`AirHoldForwardDeg`), leaning upwind as the rider drifts downwind (`AirDriftBrakeDegPerMS`), and
+  the nose is kept forward and upwind there (`AirGlideUpwindDeg`). Under a falling rider the kite
+  glides the way its nose points and tows them; held at 12 in the felt wind it towed them downwind
+  to the wind's own speed and past it.
+- **It is brought forward and down before the water** (the landing approach,
+  `LandingApproachSeconds` 1.4): to the riding clock on the side of travel, 50 deg inside the
+  window (`LandingApproachDepthDeg`). The dive carries the rider in and the kite is pulling as the
+  board touches. A hop shorter than that never sends the kite up at all.
+- **A loop in the air turns in time and has wind to fly in.** It turns at least as fast as in
+  18 m/s of air (`AirLoopMinSteeringFlowMS`), and flies in the true wind plus half the rider's
+  drift downwind (`AirLoopDriftWindShare` 0.5). The second is an arcade assist and not physics: see
+  below.
+
+All numbers under `-nullrhi`, same harness; "before" is main with workstreams A and B (`3c04446`),
+"with workstream C" is on main with workstream D as well (`c30e5ff`), which moved these rows by
+0.1 or 0.2 at most.
+
+| Measure | Before | With workstream C | Floor in the test | Target |
+| --- | --- | --- | --- | --- |
+| Jump popped at the peak, 20 kn: apex, m / airtime, s | 5.9 / 2.4 | 5.9 / 3.2 | 4.7 / 2.6 | 6 / 3.5 |
+| The same popped early / late, m / s | 7.9 / 4.2, 4.3 / 2.0 | 7.6 / 4.2, 4.0 / 2.5 | 2.0 m each | |
+| Landing of the 20 kn jump, early / peak / late, g | 4.9 / 8.4 / 7.0 | 5.2 / 3.9 / 2.6 | 6.0 each | 6 or less |
+| Rides away 3 s after it, hands off, early / peak / late, kn | no: 0.9 / 4.9 / 6.2 | yes: 8.9 / 8.2 / 8.5, planing | planing, 6.5 | yes, at the cruise (13) |
+| Mean air over the canopy in the peak jump, m/s | 9 | 13 | 10.4 | 15 |
+| Jump in 30 kn on the 9 m^2, any timing | 13.9 m, 6.0 s, a crash at 10.6 g | 13.3 m, 6.4 s, landed at 4.4 g, rides away at 15.4 kn | 8.0 m, landed, 6.0 g, planing at 6.5 kn | landed under 6 g |
+| Loop jump, 20 kn: loops / hardest pull in the loop, BW | 0 / 0.62 | 1 / 1.61 | 1 / 1.3 | 1 / 3 |
+| Its landing, g / rides away, kn | 9.9 / yes, 13.3 | 6.0 / yes, 9.4 | 7.2 / planing, 7.5 | 6 or less / yes |
+| Loop jump, 30 kn on the 9 m^2: loops / pull, BW | 0 / 1.23 | 1 / 2.78 | 1 / 2.0 | 1 / 3 |
+| Its landing, g / rides away, kn | a crash at 13.3 | 3.6 / yes, 10.9 | 6.0 / planing, 8.5 | 6 or less / yes |
+| Jump popped at the peak, 18 / 25 / 35 kn on the size for the wind: m, landing g, rides away | 5.1 m 7.6 g no / 9.1 m 6.6 g no / 13.5 m, a crash at 11.4 g | 5.0 m 3.1 g yes / 8.8 m 6.2 g yes / 12.8 m 7.9 g yes | none | |
+| Loop jump, 18 / 25 / 35 kn: loops, pull BW, landing g | 0, 0.61, 8.5 / 0, 0.82, a crash at 11.8 / 1, 0.72, a crash at 12.2 | 0, 1.00, 6.9 / 1, 1.26, 6.5 / 1, 3.03, 5.9 | none | |
+| One-button pop, 20 kn: apex, m / airtime, s / rides away, kn | 1.6 / 1.2 / 12.9 | 1.6 / 1.2 / 12.2 | as before | |
+
+What it does not reach, and why:
+
+- **The loop's pull is 1.6 body weights in 20 kn, not 3, and the kite is not at 15 m/s through
+  it.** A rider in the air has nothing to hold against, so by the top of a jump the kite's pull has
+  them drifting downwind at half the wind's speed or more (5.7 m/s of the 10.3 at the apex of the
+  20 kn jump, 8 m/s by the landing). A loop then flies in what wind is left:
+  with none of the drift given back it pulls 0.7 body weights, with all of it the pull is not
+  bounded (7.2 body weights, the kite's limit, and thrown riders and a kite in the water in 30 kn).
+  Half is where both winds complete the loop and land it. A real yank at 20 kn needs the rider not
+  to be dragged downwind through the first half of the jump, which is the send flying the kite 45
+  deg deep in the window before the pop: the steering's and the pop's, not the airborne kite's.
+- **Airtime is 3.2 s against 3.5.** The approach that makes the ride-away costs 0.2 to 0.3 s of
+  hang: with it begun later (1.0 s) the jump is 3.6 s long and the rider stops after it.
+- **The ride-away is 8 kn, not the 13 kn cruise.** The rider lands drifting downwind at 6 to 8 m/s
+  with little speed across; the kite is in front and pulling but the board takes more than 3 s to
+  come back up to the cruise with nobody steering it.
+- **18 kn and the 17 m^2 in 12 kn do not complete the loop** (the jumps there are 2.4 and 2.2 s
+  long), and the 35 kn jump on a 5 m^2 lands at 7.9 g.
+- **Storm winds.** In 60 and 90 kn (`KiteSurf.Wind.StormIsRideable`) the jump ends in a crash
+  landing at 50 kn over the water either way; with the approach's kite low in front of that crash
+  the kite goes into the water too. That test flies the kite of before this change
+  (`Tests/LegacyAirKite.h`).
+
+Tests that fly the kite in the air as it was before this change (`Tests/LegacyAirKite.h`, beside
+`Tests/LegacyPop.h` wherever that is used): the kite school's scripted lessons, the landing grades
+and loop timings of the trick tests, the raley, the tracker's loop naming, the storm jump, and
+`KiteSurf.Kite.ComesDownToRideAfterALanding` (the landing that finds the kite still at 12).
+`KiteSurf.Trick.HookedPopFloatsMore` no longer asks the hooked kite to drift up through a hop, and
+`KiteSurf.Physics.AirborneLoopYanks` holds the 30 kn loop's 1.6 body weights (0.9 before). The
+lessons and tricks themselves are workstream E's.
 ## Progress: constant pull, upwind as a skill (workstream D)
 
 What changed (`UBoardMovementComponent`, `docs/movement.md`):
@@ -325,6 +401,6 @@ Known roughness in the harness:
   the top) and the 35 kn peak nose turn rate shows a flip as it does.
 - In 25 and 35 kn the send lifts the rider before any pop timing is reached, so the four jump
   rows are the same jump there.
-- The loop jump has never completed a loop at any commit measured: either the airtime is too
-  short for it or the script's entry is wrong. Treat that row as unproven until a jump is long
-  enough to tell.
+- The loop jump's script starts the loop as the climb runs out, with the kite behind 12 where the
+  send left it, and loops it on the way it was sent. A loop begun earlier, or brought forward first,
+  is not measured.

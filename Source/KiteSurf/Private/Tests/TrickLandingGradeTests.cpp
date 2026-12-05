@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -70,6 +71,7 @@ namespace TrickLandingGradeTest
 		// The grades were measured on the 10.7 m timed jump of the take-off before the feel epic
 		// (LegacyPop.h): the 17 m jump of the new pop lands at 8.2 g. Re-tuned with the landings (workstream C).
 		KiteTestPop::UsePreEpicTakeoff(Board);
+		KiteTestAir::UsePreEpicAirKite(Pawn->GetKite()); // and the kite in the air from before it (LegacyAirKite.h)
 		// As FRideFixture (RideLoopTests.cpp): hold the kite where the start put it, as a rider's
 		// hands would, rather than letting it drift to 12 with the bar centred during the warm-up.
 		Kite->bParkHoldAssist = true;

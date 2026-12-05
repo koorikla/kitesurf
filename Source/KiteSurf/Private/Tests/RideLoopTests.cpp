@@ -828,9 +828,7 @@ bool FKiteSurfWakeTrailsWhilePlaning::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Foam has faded once the board stopped laying it"), Wake->GetNumFoamPatches(), 0);
 	TestEqual(TEXT("Spray has fallen back"), Wake->GetNumSprayDrops(), 0);
-
-	Wake->EmitSplash(1.0f);
-	TestTrue(TEXT("A landing throws a splash"), Wake->GetNumSprayDrops() >= 10);
+	// The landing's splash is UWaterSplashComponent's: KiteSurf.Splash.*.
 	return true;
 }
 

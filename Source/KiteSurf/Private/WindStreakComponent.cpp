@@ -1,4 +1,6 @@
 #include "WindStreakComponent.h"
+#include "WaterFxBudget.h"
+#include "WaterFxCommon.h"
 #include "BoardMovementComponent.h"
 #include "WindComponent.h"
 #include "KiteSurfUnits.h"
@@ -10,12 +12,12 @@ UWindStreakComponent::UWindStreakComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 
-	StreakCount = 170;
-	FieldRadiusCm = 16000.0f; // 160 m
-	StreakLengthCm = 2000.0f;
-	StreakWidthCm = 45.0f;
+	StreakCount = WaterFxBudget::WindStreaks;
+	FieldRadiusCm = 11000.0f; // 110 m
+	StreakLengthCm = 450.0f;
+	StreakWidthCm = 130.0f;
 	DriftFraction = 0.35f;
-	MaxOpacity = 0.65f;
+	MaxOpacity = 0.12f;
 	MinWindKnots = 4.0f;
 	FullStrengthWindKnots = 18.0f;
 	HeightAboveWaterCm = 8.0f;
@@ -45,6 +47,14 @@ void UWindStreakComponent::BeginPlay()
 	}
 	if (Material)
 	{
+		// As bright as foam is under this level's sun, and no brighter.
+		const float Brightness = WaterFx::FoamBrightness(Owner->GetWorld());
+		if (Brightness > 0.0f)
+		{
+			UMaterialInstanceDynamic* Lit = UMaterialInstanceDynamic::Create(Material, Instances);
+			Lit->SetScalarParameterValue(TEXT("Brightness"), Brightness);
+			Material = Lit;
+		}
 		Instances->SetMaterial(0, Material);
 	}
 	Instances->SetMobility(EComponentMobility::Movable);
@@ -66,6 +76,12 @@ float UWindStreakComponent::GetStrengthForWind(float WindKnots) const
 void UWindStreakComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	const bool bShow = WaterFx::IsEnabled();
+	WaterFx::SetPoolVisible(Instances, bShow);
+	if (!bShow)
+	{
+		return;
+	}
 	Simulate(DeltaTime);
 	UpdateInstances();
 }
@@ -149,22 +165,13 @@ void UWindStreakComponent::UpdateInstances()
 		return;
 	}
 
-	const AActor* Owner = GetOwner();
-	const float FallbackHeight = Owner ? Owner->GetActorLocation().Z : 0.0f;
 	const int32 Count = FMath::Min(Streaks.Num(), Instances->GetInstanceCount());
-	const FQuat Rotation = FRotator(0.0f, StreakYawDeg, 0.0f).Quaternion();
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const FWindStreak& Streak = Streaks[Index];
-		float WaterHeight = FallbackHeight;
-		if (BoardMovement)
-		{
-			FVector Normal = FVector::UpVector;
-			BoardMovement->SampleWaterSurface(FVector(Streak.Position.X, Streak.Position.Y, 0.0f), WaterHeight, Normal);
-		}
-		// The engine's plane is 100 cm square.
-		const FVector Scale(StreakLengthCm * Streak.LengthScale / 100.0f, StreakWidthCm / 100.0f, 1.0f);
-		const FTransform Transform(Rotation, FVector(Streak.Position.X, Streak.Position.Y, WaterHeight + HeightAboveWaterCm), Scale);
+		// On the water and tilted to it, like the foam: a ripple lies on the swell, it does not cut through it.
+		FTransform Transform = WaterFx::FoamTransform(BoardMovement, Streak.Position, StreakYawDeg, StreakLengthCm * Streak.LengthScale, StreakWidthCm);
+		Transform.AddToTranslation(FVector(0.0f, 0.0f, HeightAboveWaterCm - WaterFx::FoamLiftCm));
 		Instances->UpdateInstanceTransform(Index, Transform, true, false, true);
 		Instances->SetCustomDataValue(Index, 0, Streak.Opacity * MaxOpacity, false);
 	}

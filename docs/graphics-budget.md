@@ -111,6 +111,28 @@ triangles. This desktop renderer batches and culls on the GPU; the phone's does 
 that, so expect the phone to break far earlier on draw calls. That is the number the device run
 has to find.
 
+After stream C's first part (the V wake, soft rail spray, splashes, whitecaps, gust ripples), same
+capture, `main` at `c9df812` before and the branch after, run back to back on 2026-12-05 (two
+"after" runs, to show the noise):
+
+| Spot | GPU before | GPU after | Effects on against off (`kitesurf.WaterFx 0`) | Triangles in view | Mesh draw calls in view |
+| --- | --- | --- | --- | --- | --- |
+| `L_OpenWater` | 3.23 | 3.25, 3.24 | GPU +0.08 to +0.09, game thread +0.35 to +0.65 | 74,594 to 49,374 | 66.7 to 67.7 |
+| `L_StormWater` | 3.57 | 3.59, 3.58 | GPU +0.06, game thread +0.35 | 69,312 to 44,092 | 49.6 to 50.6 |
+
+The water effects' whole cost on this GPU is under 0.1 ms, against 1.5 ms allowed for translucent
+effects and 0.5 ms for a stream's addition; the change itself is inside the noise. Triangles fell
+because the spray pool went from 320 puffs to 130 (the pools now add up to
+`WaterFxBudget::MaxLiveInstances`, 400, checked by `KiteSurf.WaterFx.EffectCaps`). The game-thread
+cost is mostly the water-height query each foam patch makes to ride the swell (about 270 a frame at
+most, much as before: the old wake asked for 200); if the phone's game thread is short, that is the
+place to save, by asking every other frame. Overdraw was not measured directly: the foam lies flat
+on the water and the puffs are 10 to 50 cm, so it stays far below two screens except with the
+camera inside a splash.
+
+`kitesurf.WaterFx 0` hides the effects and stops simulating them; `KITESURF_EXTRA_CMDS="kitesurf.WaterFx 0"
+scripts/capture-world-shots.sh --perf <label>` measures a run without them.
+
 ### What the columns mean
 
 `Saved/WorldShots/<label>_perf.csv` has a row per spot; `<label>_<map>_perf_frames.csv` a row per

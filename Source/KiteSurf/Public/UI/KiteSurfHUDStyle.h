@@ -41,7 +41,17 @@ namespace KiteHUDPalette
 	KITESURF_API FLinearColor PowerColor(float Fraction);
 }
 
-/** Type sizes in design pixels (multiply by FKiteHUDLayout::Scale). */
+/** The layout's spacing grid, in design pixels (multiply by FKiteHUDLayout::Scale). */
+namespace KiteHUDGrid
+{
+	/** Between neighbouring gauges and cards. */
+	constexpr float Gap = 12.0f;
+	/** The top row's height: the speed card and the wind dial's glass. */
+	constexpr float RowHeight = 128.0f;
+}
+
+/** Type sizes in design pixels
+ (multiply by FKiteHUDLayout::Scale). */
 namespace KiteHUDType
 {
 	constexpr float Caption = 15.0f;
@@ -70,10 +80,17 @@ enum class EKiteHUDAlign : uint8
  * 16:9 screen and multiplied by Scale. Placement is anchored to the corners of the safe rectangle, never
  * to absolute pixels.
  *
- * Desktop: speed top left, wind dial top right, wind window bottom left, power and bar bottom right.
- * Touch (iPhone, iPad, or kitesurf.HUD.TouchLayout 1): the bottom corners are left free for touch
- * controls; the wind window and the power gauge stack in the side columns above them, shrinking if they
- * would not fit, and everything is drawn larger for a small screen held at arm's length.
+ * Zones, the same on every screen: the rider's numbers top left (the speed card and the wind dial in one
+ * row, sharing its top and bottom edges), the kite's power and bar on the right, the centred cards (lesson
+ * panel, session row, jump readout, trick card) top centre, the alert pills bottom centre. Every gauge's
+ * top edge is the safe area's top edge, and neighbours are KiteHUDGrid::Gap apart.
+ *
+ * Desktop: the wind window bottom left and the power ring bottom right, standing on the safe area's
+ * bottom edge. Touch (iPhone, iPad, or kitesurf.HUD.TouchLayout 1): the bottom corners are the thumbs'
+ * (the board stick, JUMP and its trick buttons), so the wind window goes under the top row and the power
+ * ring into the top right corner, each as big as fits above the thumbs' controls; II and LEVEL sit in the
+ * top left corner and the left cluster starts right of them. Everything is drawn larger for a small
+ * screen held at arm's length.
  */
 struct KITESURF_API FKiteHUDLayout
 {
@@ -87,13 +104,16 @@ struct KITESURF_API FKiteHUDLayout
 	FBox2D TouchLeft = FBox2D(ForceInit);
 	FBox2D TouchRight = FBox2D(ForceInit);
 
+	/** Where the left cluster starts: the safe area's left edge, or right of the touch controls' II and LEVEL. */
+	float ClusterLeft = 0.0f;
+
 	/** The speed readout, top left. */
 	FBox2D SpeedBox = FBox2D(ForceInit);
 	/** Where the kite school's speed band goes. */
 	FVector2D SpeedBandOrigin = FVector2D::ZeroVector;
 	float SpeedBandWidth = 0.0f;
 
-	/** The wind dial, top right. */
+	/** The wind dial, beside the speed card. */
 	FVector2D CompassCentre = FVector2D::ZeroVector;
 	float CompassRadius = 0.0f;
 	FBox2D CompassBox = FBox2D(ForceInit);
@@ -150,8 +170,13 @@ struct KITESURF_API FKiteHUDLayout
 	 * (kitesurf.HUD.Scale, 0.5..2). PlatformSafePadding is the safe-zone inset the engine has already taken
 	 * off the Canvas (UCanvas::ApplySafeZoneTransform: the Canvas is drawn inside it), in Canvas pixels; the
 	 * HUD's own edge margins are measured from the screen's edge, so that much of them is not added again.
+	 *
+	 * KeepOut (Canvas pixels) is what the touch controls draw over the HUD and the gauges must stay clear of
+	 * (UKiteSurfTouchControls::GetHUDKeepOutBoxes: II and LEVEL, the idle board stick, JUMP and every trick
+	 * button round it): the left cluster starts right of what is in the top left corner, and the touch
+	 * layout's columns end above what is below them. Reserved is left empty.
 	 */
-	static FKiteHUDLayout Compute(const FVector2D& ScreenSize, const FMargin& PlatformSafePadding, bool bTouchLayout, float UserScale = 1.0f);
+	static FKiteHUDLayout Compute(const FVector2D& ScreenSize, const FMargin& PlatformSafePadding, bool bTouchLayout, float UserScale = 1.0f, TConstArrayView<FBox2D> KeepOut = TConstArrayView<FBox2D>());
 
 	/** The boxes of the always-on gauges, for overlap checks. */
 	TArray<FBox2D> GetGaugeBoxes() const { return { SpeedBox, CompassBox, WindowBox, PowerBox }; }

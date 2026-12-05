@@ -21,6 +21,30 @@ namespace
 		const float Radians = FMath::DegreesToRadians(AngleDeg);
 		return FVector2D(FMath::Cos(Radians), -FMath::Sin(Radians));
 	}
+
+	/** The trick buttons placed round JUMP (KiteTouch::PlaceTrickButtons). */
+	const EKiteTouchButton TrickButtons[] = { EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook };
+}
+
+FBox2D FKiteTouchLayout::ButtonRect(EKiteTouchButton Button) const
+{
+	const float R = Radius(Button);
+	return FBox2D(Centre(Button) - FVector2D(R, R), Centre(Button) + FVector2D(R, R));
+}
+
+FBox2D FKiteTouchLayout::SystemRect() const
+{
+	return ButtonRect(EKiteTouchButton::Pause) + ButtonRect(EKiteTouchButton::Recentre);
+}
+
+FBox2D FKiteTouchLayout::RightThumbRect() const
+{
+	FBox2D Box = JumpRect();
+	for (const EKiteTouchButton Button : TrickButtons)
+	{
+		Box += ButtonRect(Button);
+	}
+	return Box;
 }
 
 float KiteTouch::UnshapeStickSteer(float Steer, float DeadZone, float FullBarAt)
@@ -66,34 +90,49 @@ FVector2D KiteTouch::ViewToHUDCanvas(const FVector2D& ViewPoint, const FVector2D
 	return (ViewPoint - Origin) * P;
 }
 
-TArray<FBox2D> KiteTouch::ReservedBoxes(const FKiteTouchModel& Model)
+namespace
 {
-	TArray<FBox2D> Boxes;
-	const FKiteTouchLayout& Layout = Model.GetLayout();
-	if (!Layout.IsValid())
+	/** The boxes round the buttons that pass the filter and round the idle sticks, with a millimetre of air. */
+	template <typename FilterType>
+	TArray<FBox2D> ControlBoxes(const FKiteTouchModel& Model, FilterType&& Filter)
 	{
+		TArray<FBox2D> Boxes;
+		const FKiteTouchLayout& Layout = Model.GetLayout();
+		if (!Layout.IsValid())
+		{
+			return Boxes;
+		}
+		const float Air = Layout.UnitsPerMm;
+		auto Add = [&Boxes, Air](const FVector2D& Centre, float Radius)
+		{
+			const FVector2D Half(Radius + Air, Radius + Air);
+			Boxes.Add(FBox2D(Centre - Half, Centre + Half));
+		};
+		for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
+		{
+			const EKiteTouchButton Button = static_cast<EKiteTouchButton>(Index);
+			if (Filter(Button))
+			{
+				Add(Layout.Centre(Button), Layout.Radius(Button));
+			}
+		}
+		Add(Layout.BoardStickHome, Layout.StickIdleRadius);
+		if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
+		{
+			Add(Layout.KiteStickHome, Layout.StickIdleRadius);
+		}
 		return Boxes;
 	}
-	const float Air = Layout.UnitsPerMm;
-	auto Add = [&Boxes, Air](const FVector2D& Centre, float Radius)
-	{
-		const FVector2D Half(Radius + Air, Radius + Air);
-		Boxes.Add(FBox2D(Centre - Half, Centre + Half));
-	};
-	for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
-	{
-		const EKiteTouchButton Button = static_cast<EKiteTouchButton>(Index);
-		if (Model.IsButtonShown(Button))
-		{
-			Add(Layout.Centre(Button), Layout.Radius(Button));
-		}
-	}
-	Add(Layout.BoardStickHome, Layout.StickRadius);
-	if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
-	{
-		Add(Layout.KiteStickHome, Layout.StickRadius);
-	}
-	return Boxes;
+}
+
+TArray<FBox2D> KiteTouch::ReservedBoxes(const FKiteTouchModel& Model)
+{
+	return ControlBoxes(Model, [&Model](EKiteTouchButton Button) { return Model.IsButtonShown(Button); });
+}
+
+TArray<FBox2D> KiteTouch::GaugeKeepOutBoxes(const FKiteTouchModel& Model)
+{
+	return ControlBoxes(Model, [&Model](EKiteTouchButton Button) { return Model.MayShowButton(Button); });
 }
 
 void KiteTouch::PlaceTrickButtons(FKiteTouchLayout& Layout, float ButtonRadius, float Gap)
@@ -129,7 +168,7 @@ void KiteTouch::PlaceTrickButtons(FKiteTouchLayout& Layout, float ButtonRadius, 
 	Layout.GrabChordRadius = 0.5f * GrabGap + GrabChordReach * R;
 }
 
-FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMmIn, const TOptional<FVector2D>& TopBand)
+FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMmIn, const TOptional<FVector2D>& SystemCorner)
 {
 	using namespace KiteTouchSizes;
 	FKiteTouchLayout Layout;
@@ -144,21 +183,23 @@ FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVect
 	Layout.Safe = FBox2D(FVector2D(Left, Top), FVector2D(ViewSize.X - Right, ViewSize.Y - Bottom));
 	const FVector2D SafeSize = Layout.Safe.GetSize();
 
-	// The right thumb's column, top to bottom: the top buttons, then the grab above the rotate and
-	// jump. If the safe height cannot take it at full size, everything shrinks together, but no
+	// The right thumb's column, bottom to top: JUMP where the thumb rests, the trick buttons' two arcs
+	// above it. If the safe height cannot take it at full size, everything shrinks together, but no
 	// button below Apple's minimum target.
-	const float NeededHeightMm = 2.0f * EdgeMarginMm + 2.0f * TopRadiusMm + 2.0f * GapMm + 2.0f * JumpRadiusMm + 2.0f * SmallRadiusMm + GapMm;
+	const float NeededHeightMm = ThumbFromBottomMm + JumpRadiusMm + 2.0f * GapMm + 4.0f * SmallRadiusMm + EdgeMarginMm;
 	const float NeededWidthMm = 2.0f * (2.0f * EdgeMarginMm + 2.6f * StickRadiusMm) + 2.0f * JumpRadiusMm + 4.0f * SmallRadiusMm;
 	const float Fit = FMath::Min3(1.0f, static_cast<float>(SafeSize.Y) / (NeededHeightMm * U), static_cast<float>(SafeSize.X) / (NeededWidthMm * U));
 	const float MinRadius = 0.5f * MinTargetMm * U;
 	auto Size = [U, Fit](float Mm) { return Mm * U * FMath::Max(Fit, 0.0f); };
 
 	const float Margin = Size(EdgeMarginMm);
+	const float Corner = Size(CornerMarginMm);
 	const float Gap = Size(GapMm);
 	const float JumpR = FMath::Max(Size(JumpRadiusMm), MinRadius);
 	const float SmallR = FMath::Max(Size(SmallRadiusMm), MinRadius);
 	const float TopR = FMath::Max(Size(TopRadiusMm), MinRadius);
 	Layout.StickRadius = FMath::Max(Size(StickRadiusMm), 2.0f * MinRadius);
+	Layout.StickIdleRadius = FMath::Min(FMath::Max(Size(StickIdleRadiusMm), MinRadius), Layout.StickRadius);
 	Layout.HitSlop = HitSlopMm * U;
 
 	auto Set = [&Layout](EKiteTouchButton Button, const FVector2D& Centre, float Radius)
@@ -167,44 +208,53 @@ FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVect
 		Layout.ButtonRadius[static_cast<int32>(Button)] = Radius;
 	};
 
-	const FVector2D Jump(Layout.Safe.Max.X - Margin - JumpR, Layout.Safe.Max.Y - Margin - JumpR);
+	// Where a thumb rests in a bottom corner: so far from the screen's side and bottom edges, or further in
+	// when the safe area (the Dynamic Island's side, the home indicator) needs it for a control this big.
+	const float ThumbSide = Size(ThumbFromSideMm);
+	const float ThumbBottom = Size(ThumbFromBottomMm);
+	auto ThumbY = [&](float Radius) { return static_cast<float>(ViewSize.Y) - FMath::Max(ThumbBottom, Bottom + Corner + Radius); };
+
+	// JUMP under the right thumb, the trick buttons on arcs round it. Then the whole cluster is moved in
+	// as far as it needs to sit inside the safe area (the one-footer's slot dips below JUMP's centre).
+	FVector2D Jump(static_cast<float>(ViewSize.X) - FMath::Max(ThumbSide, Right + Corner + JumpR), ThumbY(JumpR));
 	Set(EKiteTouchButton::Jump, Jump, JumpR);
-	// The trick buttons round JUMP, wherever JUMP is.
 	KiteTouch::PlaceTrickButtons(Layout, SmallR, Gap);
-	// Pause and recentre on the top edge, between the riding HUD's corner gauges (speed and wind dial
-	// top left, power ring top right): at the two ends of the free band when the HUD gives one, so its
-	// centred cards stay clear; side by side in the middle otherwise.
-	const float TopY = Layout.Safe.Min.Y + Margin + TopR;
-	const float SafeMiddle = static_cast<float>(Layout.Safe.GetCenter().X);
-	const float TopSpread = TopR + 0.5f * Gap;
-	float PauseX = SafeMiddle - TopSpread;
-	float RecentreX = SafeMiddle + TopSpread;
-	if (TopBand.IsSet())
 	{
-		const float BandLeft = FMath::Max(static_cast<float>(TopBand->X), static_cast<float>(Layout.Safe.Min.X) + Margin);
-		const float BandRight = FMath::Min(static_cast<float>(TopBand->Y), static_cast<float>(Layout.Safe.Max.X) - Margin);
-		if (BandRight - BandLeft >= 4.0f * TopR + Gap)
+		const FBox2D Cluster = Layout.RightThumbRect();
+		const FBox2D Inner(Layout.Safe.Min + FVector2D(Corner, Corner), Layout.Safe.Max - FVector2D(Corner, Corner));
+		FVector2D Shift = FVector2D::ZeroVector;
+		Shift.X = FMath::Min(0.0, Inner.Max.X - Cluster.Max.X);
+		Shift.Y = FMath::Min(0.0, Inner.Max.Y - Cluster.Max.Y);
+		if (!Shift.IsZero())
 		{
-			PauseX = BandLeft + TopR;
-			RecentreX = BandRight - TopR;
+			Jump += Shift;
+			Set(EKiteTouchButton::Jump, Jump, JumpR);
+			KiteTouch::PlaceTrickButtons(Layout, SmallR, Gap);
 		}
 	}
-	Set(EKiteTouchButton::Pause, FVector2D(PauseX, TopY), TopR);
-	Set(EKiteTouchButton::Recentre, FVector2D(RecentreX, TopY), TopR);
 
-	// The thumbs' zones: each half of the screen below the top buttons. They reach the screen's
+	// II and LEVEL stacked in the top left corner, small: lined up with the riding HUD's top left corner
+	// when it gives one (its gauges then start right of them), never outside the safe area.
+	FVector2D SystemTopLeft = SystemCorner.IsSet() ? SystemCorner.GetValue() : Layout.Safe.Min + FVector2D(Margin, Margin);
+	SystemTopLeft.X = FMath::Max(SystemTopLeft.X, Layout.Safe.Min.X);
+	SystemTopLeft.Y = FMath::Max(SystemTopLeft.Y, Layout.Safe.Min.Y);
+	const FVector2D Pause = SystemTopLeft + FVector2D(TopR, TopR);
+	Set(EKiteTouchButton::Pause, Pause, TopR);
+	Set(EKiteTouchButton::Recentre, Pause + FVector2D(0.0f, 2.0f * TopR + Size(SystemGapMm)), TopR);
+
+	// The thumbs' zones: each half of the screen below the system buttons. They reach the screen's
 	// edges: a thumb that lands under the rounded corner still counts.
-	const float ZoneTop = FMath::Min(Layout.Safe.Min.Y + 2.0f * Margin + 2.0f * TopR, static_cast<float>(ViewSize.Y) * 0.5f);
+	const float ZoneTop = FMath::Min(static_cast<float>(Layout.ButtonRect(EKiteTouchButton::Recentre).Max.Y) + Margin, static_cast<float>(ViewSize.Y) * 0.5f);
 	const float Middle = static_cast<float>(ViewSize.X) * 0.5f;
 	Layout.LeftZone = FBox2D(FVector2D(0.0f, ZoneTop), FVector2D(Middle, ViewSize.Y));
 	Layout.RightZone = FBox2D(FVector2D(Middle, ZoneTop), FVector2D(ViewSize.X, ViewSize.Y));
 
-	const float StickInset = Margin + 1.3f * Layout.StickRadius;
-	Layout.BoardStickHome = FVector2D(Layout.Safe.Min.X + StickInset, Layout.Safe.Max.Y - StickInset);
-	// Left of the small buttons' arc round JUMP (where the rotate button was; unchanged by the
-	// contextual trick buttons, which mostly hide while riding).
-	const float ClusterLeft = static_cast<float>((Jump + LocalDirection(165.0f) * (JumpR + Gap + SmallR)).X) - SmallR;
-	Layout.KiteStickHome = FVector2D(FMath::Max(ClusterLeft - Gap - 1.3f * Layout.StickRadius, Middle + 1.3f * Layout.StickRadius), Layout.Safe.Max.Y - StickInset);
+	// The idle board stick where the left thumb rests, level with JUMP; the kite stick (Drag mode) left of
+	// the right thumb's cluster.
+	const float IdleR = Layout.StickIdleRadius;
+	Layout.BoardStickHome = FVector2D(FMath::Max(ThumbSide, Left + Corner + IdleR), Jump.Y);
+	const float ClusterLeft = static_cast<float>(Layout.RightThumbRect().Min.X);
+	Layout.KiteStickHome = FVector2D(FMath::Max(ClusterLeft - Gap - IdleR, Middle + IdleR), Jump.Y);
 	return Layout;
 }
 
@@ -319,6 +369,23 @@ bool FKiteTouchModel::IsButtonShown(EKiteTouchButton Button) const
 		return bTrickButtons && Context.bPassAvailable && !Context.bBarLost;
 	case EKiteTouchButton::Hook:
 		return bTrickButtons && !Context.bAirborne && !Context.bBarLost;
+	default:
+		return Button != EKiteTouchButton::Count;
+	}
+}
+
+bool FKiteTouchModel::MayShowButton(EKiteTouchButton Button) const
+{
+	switch (Button)
+	{
+	case EKiteTouchButton::Recentre:
+		return KiteMode == EKiteTouchKiteMode::Tilt;
+	case EKiteTouchButton::GrabFront:
+	case EKiteTouchButton::GrabBack:
+	case EKiteTouchButton::OneFoot:
+	case EKiteTouchButton::Pass:
+	case EKiteTouchButton::Hook:
+		return bTrickButtons;
 	default:
 		return Button != EKiteTouchButton::Count;
 	}

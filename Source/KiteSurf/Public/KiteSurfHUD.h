@@ -95,8 +95,11 @@ public:
 	/** What the debug overlay shows now: BuildDebugLines for the owning rider while it is on, else nothing. */
 	TArray<FString> GetDebugOverlayLines() const;
 
-	/** The touch layout (bottom corners free for touch controls): kitesurf.HUD.TouchLayout 1 or 0, or on iOS and Android when it is -1 (the default). */
-	static bool UseTouchLayout();
+	/**
+	 * The touch layout (bottom corners free for touch controls): kitesurf.HUD.TouchLayout 1 or 0; when it is -1
+	 * (the default), on iOS and Android, and on a desktop while the touch controls show (mouse as touch).
+	 */
+	static bool UseTouchLayout(bool bTouchControlsShown = false);
 
 	/** The layout for a Canvas this size, with the platform's safe zone when there is a Canvas. */
 	FKiteHUDLayout ComputeLayout(float ScreenW, float ScreenH) const;

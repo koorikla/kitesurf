@@ -1,6 +1,7 @@
 #include "School/LessonSubsystem.h"
 #include "School/LessonCatalog.h"
 #include "School/LessonDirector.h"
+#include "School/SchoolOnboarding.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -255,6 +256,17 @@ namespace LessonSubsystemPrivate
 		}
 		return nullptr;
 	}
+
+	FAutoConsoleCommandWithWorld TutorialCommand(
+		TEXT("kitesurf.Tutorial"),
+		TEXT("Starts the first-run tutorial as PLAY does on a first run (USchoolOnboardingSubsystem::StartFirstRunTutorial): the first of A1 to A3 without a pass, with the tutorial's banner. Usage: kitesurf.Tutorial"),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			UKiteSurfGameInstance* GI = FindPlayedGameInstance(World);
+			USchoolOnboardingSubsystem* Onboarding = GI ? GI->GetSubsystem<USchoolOnboardingSubsystem>() : nullptr;
+			const bool bStarted = Onboarding && Onboarding->StartFirstRunTutorial();
+			UE_LOG(LogKiteSchool, Display, TEXT("kitesurf.Tutorial: %s"), bStarted ? TEXT("started") : TEXT("not started (no game, or A1 to A3 all passed)"));
+		}));
 
 	FAutoConsoleCommandWithWorldAndArgs LessonCommand(
 		TEXT("kitesurf.Lesson"),

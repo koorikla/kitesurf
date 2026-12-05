@@ -144,6 +144,85 @@ FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargi
 	return L;
 }
 
+namespace KiteHUDLayoutPrivate
+{
+	/** Strict overlap: boxes that only share an edge do not overlap. */
+	bool Overlaps(const FBox2D& A, const FBox2D& B)
+	{
+		return A.Min.X < B.Max.X && B.Min.X < A.Max.X && A.Min.Y < B.Max.Y && B.Min.Y < A.Max.Y;
+	}
+}
+
+FVector2D FKiteHUDLayout::CentreBand(float Top, float Bottom) const
+{
+	const float Gap = Px(10.0f);
+	const float Middle = static_cast<float>(Screen.X) * 0.5f;
+	float Left = CentreLeft;
+	float Right = CentreRight;
+	for (const FBox2D& Box : Reserved)
+	{
+		if (!Box.bIsValid || Box.Max.Y <= Top || Box.Min.Y >= Bottom || Box.Max.X <= Left || Box.Min.X >= Right)
+		{
+			continue;
+		}
+		if (Box.GetCenter().X < Middle)
+		{
+			Left = FMath::Max(Left, static_cast<float>(Box.Max.X) + Gap);
+		}
+		else
+		{
+			Right = FMath::Min(Right, static_cast<float>(Box.Min.X) - Gap);
+		}
+	}
+	return FVector2D(Left, FMath::Max(Left, Right));
+}
+
+FBox2D FKiteHUDLayout::PlaceCentred(float Top, float Width, float Height, float MinWidth) const
+{
+	const float Middle = static_cast<float>(Screen.X) * 0.5f;
+	auto At = [&](float Y)
+	{
+		const FVector2D Band = CentreBand(Y, Y + Height);
+		const float W = FMath::Min(Width, static_cast<float>(Band.Y - Band.X));
+		const float X = FMath::Clamp(Middle - W * 0.5f, static_cast<float>(Band.X), static_cast<float>(Band.Y) - W);
+		return FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + Height));
+	};
+	float Y = Top;
+	FBox2D Box = At(Y);
+	// Too narrow beside the reserved areas: step down below the lowest one in the way, a few times at most.
+	for (int32 Step = 0; Step < 4 && Box.GetSize().X + 0.5f < FMath::Min(MinWidth, Width); ++Step)
+	{
+		const FBox2D Span(FVector2D(CentreLeft, Y), FVector2D(CentreRight, Y + Height));
+		float Below = Y;
+		for (const FBox2D& R : Reserved)
+		{
+			if (R.bIsValid && KiteHUDLayoutPrivate::Overlaps(R, Span))
+			{
+				Below = FMath::Max(Below, static_cast<float>(R.Max.Y) + Px(8.0f));
+			}
+		}
+		if (Below <= Y)
+		{
+			break;
+		}
+		Y = Below;
+		Box = At(Y);
+	}
+	return Box;
+}
+
+bool FKiteHUDLayout::OverlapsReserved(const FBox2D& Box) const
+{
+	for (const FBox2D& R : Reserved)
+	{
+		if (R.bIsValid && KiteHUDLayoutPrivate::Overlaps(R, Box))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // --- Easing ---
 
 float KiteHUDEase::Towards(float Current, float Target, float DeltaSeconds, float HalfLifeSeconds)

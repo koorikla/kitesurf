@@ -116,8 +116,34 @@ struct KITESURF_API FKiteHUDLayout
 	/** The bottom of the bottom-centre stack (notices, the landing card, kite alerts), growing upwards. */
 	float AlertBottomY = 0.0f;
 
+	/**
+	 * Areas drawn over the HUD by something else, in Canvas pixels: the touch controls' buttons and idle sticks
+	 * (UKiteSurfTouchControls::GetHUDReservedBoxes), set by AKiteSurfHUD every frame; empty when no touch
+	 * controls show. Compute leaves it empty. The centred cards (the lesson panel, the tutorial banner, the
+	 * jump card, the alert pills) are placed with CentreBand / PlaceCentred so they keep out of these.
+	 */
+	TArray<FBox2D> Reserved;
+
 	/** A design size in Canvas pixels. */
 	float Px(float Design) const { return Design * Scale; }
+
+	/**
+	 * The free horizontal stretch (X left, Y right) for something centred on the screen that spans Top..Bottom:
+	 * CentreLeft..CentreRight, narrowed past every Reserved box it would overlap: a box left of the screen's
+	 * middle moves the left end to its right edge, one right of it the right end to its left edge, with a gap.
+	 */
+	FVector2D CentreBand(float Top, float Bottom) const;
+
+	/**
+	 * A box for a card Width x Height centred on the screen with its top at Top, kept inside CentreBand: as
+	 * near the middle as it fits, narrowed to the band when wider. When the band beside the reserved areas is
+	 * narrower than MinWidth, the card moves down below them instead (a phone's top buttons). Never overlaps
+	 * a Reserved box unless no place is free at all.
+	 */
+	FBox2D PlaceCentred(float Top, float Width, float Height, float MinWidth) const;
+
+	/** True when Box overlaps any Reserved area (edges touching do not count). */
+	bool OverlapsReserved(const FBox2D& Box) const;
 
 	/**
 	 * The layout for a Canvas of ScreenSize, the touch layout on or off, and the player's HUD scale

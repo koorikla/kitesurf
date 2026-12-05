@@ -58,6 +58,44 @@ FVector2D KiteTouch::HUDCanvasToView(const FVector2D& CanvasPoint, const FVector
 	return CanvasPoint / P + FVector2D(Offset(Missing.X, SafeInsets.X, SafeInsets.Z), Offset(Missing.Y, SafeInsets.Y, SafeInsets.W));
 }
 
+FVector2D KiteTouch::ViewToHUDCanvas(const FVector2D& ViewPoint, const FVector2D& CanvasSize, const FVector2D& ViewSize, const FVector4f& SafeInsets, float PixelsPerUnit)
+{
+	// HUDCanvasToView is a scale and an offset: the offset is where the Canvas origin lands.
+	const float P = FMath::Max(PixelsPerUnit, 0.01f);
+	const FVector2D Origin = HUDCanvasToView(FVector2D::ZeroVector, CanvasSize, ViewSize, SafeInsets, P);
+	return (ViewPoint - Origin) * P;
+}
+
+TArray<FBox2D> KiteTouch::ReservedBoxes(const FKiteTouchModel& Model)
+{
+	TArray<FBox2D> Boxes;
+	const FKiteTouchLayout& Layout = Model.GetLayout();
+	if (!Layout.IsValid())
+	{
+		return Boxes;
+	}
+	const float Air = Layout.UnitsPerMm;
+	auto Add = [&Boxes, Air](const FVector2D& Centre, float Radius)
+	{
+		const FVector2D Half(Radius + Air, Radius + Air);
+		Boxes.Add(FBox2D(Centre - Half, Centre + Half));
+	};
+	for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
+	{
+		const EKiteTouchButton Button = static_cast<EKiteTouchButton>(Index);
+		if (Model.IsButtonShown(Button))
+		{
+			Add(Layout.Centre(Button), Layout.Radius(Button));
+		}
+	}
+	Add(Layout.BoardStickHome, Layout.StickRadius);
+	if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
+	{
+		Add(Layout.KiteStickHome, Layout.StickRadius);
+	}
+	return Boxes;
+}
+
 FKiteTouchLayout KiteTouch::ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMmIn, const TOptional<FVector2D>& TopBand)
 {
 	using namespace KiteTouchSizes;
@@ -407,6 +445,15 @@ bool KiteTouch::ShouldShowControls(bool bTouchCapable, EKiteInputDevice LastDevi
 		return false;
 	}
 	return bTouchCapable && LastDevice != EKiteInputDevice::Gamepad;
+}
+
+EKiteInputDevice KiteTouch::ActiveInputDevice(bool bTouchCapable, EKiteInputDevice LastDevice, int32 ForceMode)
+{
+	if (LastDevice != EKiteInputDevice::Unknown)
+	{
+		return LastDevice;
+	}
+	return ShouldShowControls(bTouchCapable, LastDevice, ForceMode) ? EKiteInputDevice::Touch : EKiteInputDevice::Unknown;
 }
 
 EKiteInputDevice KiteTouch::DeviceForKey(const FKey& Key)

@@ -27,7 +27,10 @@ the nearest desktop stand-in for the `IOS_Epic` profile. Nothing here was seen o
 
 The images are in `/home/koorik/work/kitesurf-agents/shots/audit-1bc6ab7/` on the Linux box,
 named `audit_<map>_<desktop|phone>_<shot>.png`. They are the "before" set for every acceptance
-check below. They are not in the repository; workstream A makes the set reproducible.
+check below. They are not in the repository. `scripts/capture-world-shots.sh --audit <label>`
+retakes the set (and the gear screen over the pause menu, `pausegear`), and
+`scripts/capture-world-shots.sh --compare /home/koorik/work/kitesurf-agents/shots/audit-1bc6ab7/audit <label>`
+writes the side-by-side sheets.
 
 Not captured: a kite loop, a crash, a big (10 m+) jump from the chase camera, a session
 results card, and anything with Lumen on.
@@ -83,7 +86,8 @@ results card, and anything with Lumen on.
    run, so check before treating the grid as a bug.
 9. **No LODs, no measured budget.** Props have none (the scripted LOD call failed in #132),
    and the cost of the clouds, water and effects on the phone has not been measured since
-   #139.
+   #139. *Closed by A1 on the desktop: the island, sandbar, boat and board have LODs and
+   `docs/graphics-budget.md` has the measured baseline. The device measurement is still open.*
 
 ## 2. Art direction
 
@@ -134,25 +138,33 @@ The target is an iPhone 17 Pro at 60 fps (16.6 ms) on `METAL_SM5_IOS` with the `
 profile in `Config/DefaultDeviceProfiles.ini`: no Nanite, no Lumen, CSM, SSR, TAA, content
 scale 1.5 (1311x603).
 
-Only the triangle limits marked *tested* are enforced today
-(`KiteSurf.Assets.NoNaniteOnMobileMeshes`, `KiteSurf.Assets.RiderMeshes`). Everything else in
-this table is an **estimate** to start from; workstream A measures the baseline and replaces
-these numbers with measured ones.
+The budget is a **frame budget**, kept in `docs/graphics-budget.md` with the measured baseline:
+milliseconds per category, draw calls and triangles in view. A phone of this class draws several
+hundred thousand to over a million triangles a frame; what breaks the frame is draw calls,
+overdraw, shadow passes and bandwidth, so those are what the streams are held to. The first
+version of this section had per-mesh triangle limits of 12,000 / 6,000 / 4,000; they were guesses,
+not measurements, and the owner replaced them with the ceilings below.
+
+All numbers here are **provisional until measured on device** (`scripts/ios-perf-capture.sh`,
+described in `docs/graphics-budget.md`). The limits marked *tested* are enforced by
+`KiteSurf.Assets.NoNaniteOnMobileMeshes` and `KiteSurf.Assets.RiderMeshes`; they are ceilings so
+that one asset cannot eat the frame, not targets to fill.
 
 | Item | Limit |
 | --- | --- |
-| Rider, LOD 0 | 12,000 triangles (*tested*), 2 materials, one 1024 px texture set |
-| Kite, LOD 0 | 6,000 triangles, 3 material slots, one 1024 px canopy texture |
-| Board / bar and loop | 4,000 / 2,500 triangles (*tested*) |
-| Any prop, LOD 0 | 12,000 (*tested*); island 10,000; props beyond 100 m use an LOD at 25 % or less |
-| Triangles in view | 300,000 |
-| Mesh draw calls in view | 250 |
+| Rider, LOD 0 | 40,000 triangles (*tested*), 2 materials, one 1024 px texture set |
+| Kite, LOD 0 | 25,000 triangles (*tested*), 3 material slots, one 1024 px canopy texture |
+| Board, LOD 0 | 25,000 triangles (*tested*) |
+| Bar and chicken loop, LOD 0 | 6,000 triangles each (*tested*) |
+| Hero prop, LOD 0 | 30,000 (*tested*, the default for any mesh); the island, sandbar and shark keep their own lower limits; far props carry at least 3 LODs, the last at 25 % or less (*tested* for the island, sandbar, boat and board) |
+| Triangles in view | 1,000,000 |
+| Mesh draw calls in view | 300 |
 | Materials | one master per family (prop, rider, gear, water effect); instances only |
 | Live effect instances | 400 particles or instances in total; translucent overdraw of two full screens at most |
 | Shadow cascades | 2 on the phone |
 | Each workstream's cost | no more than 0.5 ms GPU on the phone preset, measured before and after |
 
-Until someone can run a device build, "the phone preset" means the desktop run at 1311x603
+Until someone runs the device capture, "the phone preset" means the desktop run at 1311x603
 with the Lumen-off settings and `scalability 1`. It shows relative cost, not the iPhone's
 frame time; say which one a number comes from.
 
@@ -160,9 +172,11 @@ frame time; say which one a number comes from.
 
 Until now every mesh was generated as raw vertices in Python (`rider_meshes.py`,
 `kite_meshes.py`, `world_props.py`), which is a large part of why models looked blocky. From
-this epic on, models are built with headless Blender 5.2 on the Linux box
-(`/usr/bin/blender -b -P <script>`; ImageMagick is at `/usr/bin/magick`). The Mac has no
-Blender, so asset work runs on the Linux box.
+this epic on, models are built with Blender 5.2 from Python: headless for the build that is
+committed (`/usr/bin/blender -b -P <script>`, wrapped by `scripts/build-assets.sh <family>`;
+ImageMagick is at `/usr/bin/magick`), and live in a shared GUI Blender for look-dev
+(`scripts/blender/live.py`). Committed asset builds run on the Linux box. The
+`kitesurf-blender-assets` skill has both modes; the board is the pilot (`scripts/blender/board/`).
 
 - **Source of truth:** a Blender Python script per asset family under `scripts/blender/`. It
   builds the model from code: subdivision surfaces, smooth normals, proper UVs, baked ambient
@@ -170,9 +184,10 @@ Blender, so asset work runs on the Linux box.
 - **Outputs:** `.blend` and `.fbx` (and baked textures) under `art/<family>/`, committed
   through Git LFS and regenerable from the script. `*.fbx` and `*.png` are already LFS
   patterns; `*.blend` has to be added to `.gitattributes`.
-- **Import:** the existing `scripts/editor/import_*.py` scripts import the FBX and textures
-  and build the materials, with Nanite off, as now. One wrapper,
-  `scripts/build-assets.sh <family>`, runs Blender and then the import.
+- **Import:** `scripts/editor/import_<family>.py` imports the FBX files and textures and builds
+  the materials, with Nanite off and the LODs made in Blender
+  (`scripts/editor/blender_import.py`). One wrapper, `scripts/build-assets.sh <family>`, runs
+  Blender and then the import.
 - **Contracts that must survive a remodel**, because C++ mirrors them: rider bone names, bind
   pose and lengths (`RiderRig.h`), hand positions on the bar (`RIDING_BAR`), the kites' line
   sockets, span and area (`KiteGear`), the board's outline, strap spacing and grab sockets
@@ -264,8 +279,10 @@ the close-up and the gear screen.
 
 **Acceptance.** Harness shots `close`, `chase`, `kiteview`, `side` and the gear screen, three
 spots, both presets, against the audit set: no visible facets or tube limbs in `close`; the
-rider's stance readable in the phone `chase`. Triangles: rider at most 12,000, kite 6,000,
-board 4,000, bar and loop 2,500; rider 2 materials, kite 3 slots; 1024 px texture sets.
+rider's stance readable in the phone `chase`. Triangles at LOD 0 (ceilings, section 3): rider at
+most 40,000, kite 25,000, board 25,000, bar and loop 6,000 each, with LODs for the chase camera's
+distance; rider 2 materials, kite 3 slots; 1024 px texture sets. The board is already rebuilt
+(A1's pilot, `scripts/blender/board/`); B restyles or keeps it.
 `KiteSurf.Rider.*`, `KiteSurf.Assets.*`, `KiteSurf.Gear.*` and the trick rig tests pass
 unchanged. No more than 0.3 ms GPU on the phone preset.
 
@@ -397,7 +414,7 @@ the air and water.
 
 **Acceptance.** Harness `chase`, `wide`, `low`, `kiteview` on all spots, both presets: at
 least one landmark above 40 px in every `chase` heading on the phone; nothing more saturated
-than the kite. At most 300,000 triangles and 250 draw calls in view; far props on LODs; each
+than the kite. At most 1,000,000 triangles and 300 mesh draw calls in view; far props on LODs; each
 new prop within the prop limit and under the prop master material. `KiteSurf.Assets.WorldProps`,
 `KiteSurf.Spot.*` and `KiteSurf.Level.*` pass, extended for the new level and props.
 

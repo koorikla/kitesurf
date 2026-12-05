@@ -24,6 +24,7 @@
 #include "InputActionValue.h"
 #include "School/LessonTiming.h"
 #include "Capture/KiteSurfCinematicCamera.h"
+#include "Capture/KiteSurfPerf.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -38,6 +39,9 @@ public:
 	virtual void StartupModule() override
 	{
 		FDefaultGameModuleImpl::StartupModule();
+
+		// kitesurf.PerfCapture and kitesurf.Stress, and their command-line forms for a device.
+		KiteSurfPerf::Startup();
 
 		IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("kitesurf.SmokeFrames"),
@@ -604,6 +608,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		KiteSurfPerf::Shutdown();
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.After"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.Screenshot"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.TogglePause"));

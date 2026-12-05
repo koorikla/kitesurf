@@ -166,7 +166,7 @@ namespace RiderRig
 	/**
 	 * The straps: either side of the middle of the board along its length, and how high the ankle
 	 * sits above the deck. This is the one strap spacing: Tricks/BoardGrabPoints.h takes it from
-	 * here, and generate_mesh_objs.py (STRAP_HALF_SPACING_CM) puts the board mesh's strap loops there.
+	 * here, and scripts/blender/board/build_board.py (STRAP_HALF_SPACING_CM) puts the board mesh's strap loops there.
 	 */
 	constexpr float StrapHalfSpacingCm = 30.0f;
 	constexpr float AnkleHeightCm = 7.0f;

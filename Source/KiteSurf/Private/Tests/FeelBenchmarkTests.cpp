@@ -131,7 +131,7 @@ bool FKiteSurfFeelTrace::RunTest(const FString& Parameters)
 		return false;
 	}
 	const float Side = Ride.RidingSide();
-	for (float T = 0.0f; T < 5.0f; T += FrameSeconds)
+	for (float T = 0.0f; T < 5.0f; T += KiteFeel::FrameSeconds)
 	{
 		Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
 		Ride.Frame();
@@ -140,7 +140,7 @@ bool FKiteSurfFeelTrace::RunTest(const FString& Parameters)
 	Ride.Pawn->SteerKite(-Side);
 	bool bPopped = false;
 	int32 Frame = 0;
-	for (float T = 0.0f; T < 8.0f; T += FrameSeconds, ++Frame)
+	for (float T = 0.0f; T < 8.0f; T += KiteFeel::FrameSeconds, ++Frame)
 	{
 		Ride.Frame();
 		if (!bPopped && (Ride.IsAirborne() || Ride.Kite->GetClockDeg() * Side <= 10.0f))

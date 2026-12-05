@@ -68,6 +68,20 @@ namespace TouchTest
 		return Context;
 	}
 
+	/** The thumb at this much of the JUMP stick's throw below (above, negative) JUMP's centre. */
+	FVector2D JumpAt(const FKiteTouchLayout& L, float Travel)
+	{
+		return L.Centre(EKiteTouchButton::Jump) + FVector2D(0.0f, Travel * L.PowerStickRadius);
+	}
+
+	/** A thumb put down on JUMP's centre and slid this much of the stick's throw down (up, negative). */
+	void PullJump(FKiteTouchModel& Model, int32 Pointer, float Travel)
+	{
+		const FKiteTouchLayout& L = Model.GetLayout();
+		Model.PointerDown(Pointer, L.Centre(EKiteTouchButton::Jump));
+		Model.PointerMove(Pointer, JumpAt(L, Travel));
+	}
+
 	FKiteTouchRiderContext InTheAir(bool bHooked = true)
 	{
 		FKiteTouchRiderContext Context;
@@ -250,6 +264,9 @@ bool FKiteSurfTouchModelControls::RunTest(const FString& Parameters)
 	TestFalse(TEXT("With no layout yet, a touch is not taken"), Model.PointerDown(0, FVector2D(10.0f, 10.0f)));
 	Model.SetLayout(PhoneLayout());
 	const FKiteTouchLayout& L = Model.GetLayout();
+	// JUMP as the plain button it is with the power on the phone's pitch (the power stick has its own
+	// tests, KiteSurf.Touch.JumpStick*).
+	Model.SetPowerMode(EKiteTouchPowerMode::Tilt);
 
 	// The left thumb on the board and the right on JUMP, at once.
 	TestTrue(TEXT("A thumb in the left zone takes the board stick"), Model.PointerDown(0, L.BoardStickHome));
@@ -607,14 +624,25 @@ bool FKiteSurfTouchSettingsSaved::RunTest(const FString& Parameters)
 	UKiteSurfGameInstance* GI = NewObject<UKiteSurfGameInstance>();
 	TestEqual(TEXT("The tilt bar flies the kite by default"), GI->TouchKiteMode, EKiteTouchKiteMode::Tilt);
 	TestEqual(TEXT("at sensitivity 1"), GI->TiltSensitivity, 1.0f);
+	TestEqual(TEXT("The power is JUMP's stick by default, not the phone's pitch"), GI->TouchPowerMode, EKiteTouchPowerMode::Stick);
+	TestEqual(TEXT("and so it is in the controls before any setting is applied"), FKiteTouchModel().GetPowerMode(), EKiteTouchPowerMode::Stick);
+	GI->SetTouchPowerMode(EKiteTouchPowerMode::Tilt);
 	GI->SetTouchKiteMode(EKiteTouchKiteMode::Drag);
 	GI->SetTiltSensitivity(1.6f);
 	UKiteSurfSaveGame* Save = NewObject<UKiteSurfSaveGame>();
 	TestEqual(TEXT("A save from before the setting loads at sensitivity 1"), Save->TiltSensitivity, 1.0f);
+	{
+		// A save from when the phone's pitch was the power: it loads with the stick, the new default.
+		UKiteSurfGameInstance* FromOldSave = NewObject<UKiteSurfGameInstance>();
+		FromOldSave->SetTouchPowerMode(EKiteTouchPowerMode::Tilt);
+		FromOldSave->ApplySaveGame(*Save);
+		TestEqual(TEXT("A save from before TOUCH POWER loads with the power on JUMP's stick"), FromOldSave->TouchPowerMode, EKiteTouchPowerMode::Stick);
+	}
 	GI->WriteToSaveGame(*Save);
 	UKiteSurfGameInstance* Loaded = NewObject<UKiteSurfGameInstance>();
 	Loaded->ApplySaveGame(*Save);
 	TestEqual(TEXT("The kite mode comes back"), Loaded->TouchKiteMode, EKiteTouchKiteMode::Drag);
+	TestEqual(TEXT("and TOUCH POWER: TILT"), Loaded->TouchPowerMode, EKiteTouchPowerMode::Tilt);
 	TestEqual(TEXT("and the sensitivity"), Loaded->TiltSensitivity, 1.6f);
 	Save->TiltSensitivity = 0.0f;
 	Loaded->ApplySaveGame(*Save);
@@ -950,8 +978,15 @@ bool FKiteSurfTouchTrickStick::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Landed with the thumb down: the stick is the board again"), !Frame.bRotate && Frame.BoardStick.X > 0.5f);
 	Model.PointerUp(0, Push);
 
-	// The pre-wind: JUMP held, then the stick touched down.
+	// A thumb at rest on JUMP is not loading: the stick touched down then is the board's.
 	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Model.PointerDown(0, Stick);
+	TestFalse(TEXT("JUMP touched but not pulled down: the board stick is not a trick touch"), Model.ConsumeFrame().bRotate);
+	Model.PointerUp(0, Stick);
+	Model.PointerUp(1, FVector2D::ZeroVector);
+
+	// The pre-wind: JUMP pulled down (loading), then the stick touched down.
+	PullJump(Model, 1, 1.0f);
 	Model.PointerDown(0, Stick);
 	Model.PointerMove(0, Push);
 	Frame = Model.ConsumeFrame();
@@ -967,7 +1002,7 @@ bool FKiteSurfTouchTrickStick::RunTest(const FString& Parameters)
 
 	// The stick touched down first, JUMP after: the tail weight a plain load is taught with.
 	Model.PointerDown(0, Stick);
-	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	PullJump(Model, 1, 1.0f);
 	TestFalse(TEXT("Stick first, then JUMP: a plain load with the board's carve and weight"), Model.ConsumeFrame().bRotate);
 	Model.ReleaseAll();
 	TestFalse(TEXT("Released: no rotation"), Model.ConsumeFrame().bRotate);
@@ -1130,6 +1165,563 @@ bool FKiteSurfTouchTrickInjection::RunTest(const FString& Parameters)
 	Model.PointerUp(2, FVector2D::ZeroVector);
 	Step(Model.ConsumeFrame());
 	Expect(TEXT("HOOK from the model"), { 0, 0, 0, 0, 1, 0 }, { 0, 0, 0, 0, 1, 0 });
+
+	World->DestroyWorld(false);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// JUMP as the power stick (EKiteTouchPowerMode::Stick, the default): the bar under the right thumb.
+// Down is power and loads the pop, letting go there pops, the middle and the depower side never jump.
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickSheet, "KiteSurf.Touch.JumpStickDragUpDownChangesSheet", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickSheet::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	using namespace KiteTouchSizes;
+	// The mapping alone: a deadzone, a monotonic ramp to the throw, up the mirror of down.
+	const float R = 90.0f;
+	TestEqual(TEXT("No travel is no power"), KiteTouch::PowerStickValue(0.0f, R, PowerStickDeadzone, PowerStickCurve), 0.0f);
+	TestEqual(TEXT("Inside the deadzone, down, is no power"), KiteTouch::PowerStickValue(0.9f * PowerStickDeadzone * R, R, PowerStickDeadzone, PowerStickCurve), 0.0f);
+	TestEqual(TEXT("and up"), KiteTouch::PowerStickValue(-0.9f * PowerStickDeadzone * R, R, PowerStickDeadzone, PowerStickCurve), 0.0f);
+	float Last = 0.0f;
+	for (float Travel = PowerStickDeadzone + 0.05f; Travel <= 1.0f; Travel += 0.05f)
+	{
+		const float Down = KiteTouch::PowerStickValue(Travel * R, R, PowerStickDeadzone, PowerStickCurve);
+		const float Up = KiteTouch::PowerStickValue(-Travel * R, R, PowerStickDeadzone, PowerStickCurve);
+		TestTrue(FString::Printf(TEXT("Further down is more power (%.2f of the throw: %.3f after %.3f)"), Travel, Down, Last), Down > Last);
+		TestNearlyEqual(FString::Printf(TEXT("Up is the mirror of down at %.2f"), Travel), Up, -Down, 1e-5f);
+		Last = Down;
+	}
+	TestNearlyEqual(TEXT("The full throw is the bar fully in"), KiteTouch::PowerStickValue(R, R, PowerStickDeadzone, PowerStickCurve), 1.0f, 1e-5f);
+	TestNearlyEqual(TEXT("and past it stays full"), KiteTouch::PowerStickValue(3.0f * R, R, PowerStickDeadzone, PowerStickCurve), 1.0f, 1e-5f);
+	TestNearlyEqual(TEXT("The full throw up is the bar fully out"), KiteTouch::PowerStickValue(-R, R, PowerStickDeadzone, PowerStickCurve), -1.0f, 1e-5f);
+	const float Half = KiteTouch::PowerStickValue(0.5f * R, R, PowerStickDeadzone, PowerStickCurve);
+	TestTrue(FString::Printf(TEXT("Half the throw is under half the power: finer round the middle (%.3f)"), Half), Half > 0.2f && Half < 0.5f);
+
+	// On the controls: the stick centres where the thumb lands on JUMP, and reads up and down from there.
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	TestEqual(TEXT("The power is the stick's by default"), Model.GetPowerMode(), EKiteTouchPowerMode::Stick);
+	TestNearlyEqual(TEXT("The throw is 9 mm on the phone"), L.PowerStickRadius / L.UnitsPerMm, PowerStickRadiusMm, 0.01f);
+	TestTrue(TEXT("and stays inside JUMP's disc from its centre"), L.PowerStickRadius < L.Radius(EKiteTouchButton::Jump));
+	Model.SetRiderContext(OnTheWater());
+
+	// Landing off centre is still the middle: touching JUMP changes nothing.
+	const FVector2D Landed = L.Centre(EKiteTouchButton::Jump) + FVector2D(-0.4f, 0.5f) * L.Radius(EKiteTouchButton::Jump);
+	TestTrue(TEXT("A thumb on JUMP is taken"), Model.PointerDown(1, Landed));
+	TestTrue(TEXT("and is on the control"), Model.IsHeld(EKiteTouchButton::Jump) && Model.GetJumpStick().IsActive());
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestEqual(TEXT("Touching JUMP off its centre moves the bar nowhere"), Frame.Sheet, 0.0f);
+	TestFalse(TEXT("and does not load"), Frame.bJump);
+
+	Model.PointerMove(1, Landed + FVector2D(0.0f, 0.5f * PowerStickDeadzone * L.PowerStickRadius));
+	TestEqual(TEXT("A wobble inside the deadzone moves the bar nowhere"), Model.ConsumeFrame().Sheet, 0.0f);
+	Model.PointerMove(1, Landed + FVector2D(0.0f, 0.3f * L.PowerStickRadius));
+	const float Little = Model.ConsumeFrame().Sheet;
+	Model.PointerMove(1, Landed + FVector2D(0.0f, 0.7f * L.PowerStickRadius));
+	const float More = Model.ConsumeFrame().Sheet;
+	Model.PointerMove(1, Landed + FVector2D(0.0f, L.PowerStickRadius));
+	const float Full = Model.ConsumeFrame().Sheet;
+	TestTrue(FString::Printf(TEXT("Down pulls the bar in, further is more (%.2f, %.2f, %.2f)"), Little, More, Full), Little > 0.0f && More > Little && Full > More);
+	TestNearlyEqual(TEXT("The full throw down is the bar fully in"), Full, 1.0f, 1e-4f);
+
+	Model.PointerMove(1, Landed + FVector2D(0.0f, -0.5f * L.PowerStickRadius));
+	const float Out = Model.ConsumeFrame().Sheet;
+	TestTrue(FString::Printf(TEXT("Up lets the bar out (%.2f)"), Out), Out < -0.2f);
+	Model.PointerMove(1, Landed + FVector2D(0.0f, -L.PowerStickRadius));
+	TestNearlyEqual(TEXT("The full throw up is the bar fully out"), Model.ConsumeFrame().Sheet, -1.0f, 1e-4f);
+
+	// Sideways is nothing: the thumb's arc across the disc does not move the bar.
+	Model.PointerMove(1, Landed + FVector2D(0.8f * L.PowerStickRadius, 0.0f));
+	TestEqual(TEXT("Sideways travel alone is no power"), Model.ConsumeFrame().Sheet, 0.0f);
+	Model.PointerMove(1, Landed + FVector2D(-0.8f * L.PowerStickRadius, 0.6f * L.PowerStickRadius));
+	TestNearlyEqual(TEXT("and does not change what the travel down gives"), Model.ConsumeFrame().Sheet, KiteTouch::PowerStickValue(0.6f, 1.0f, PowerStickDeadzone, PowerStickCurve), 1e-3f);
+
+	// Dragged past the throw the stick comes along, so easing back starts at once.
+	Model.PointerMove(1, Landed + FVector2D(0.0f, 3.0f * L.PowerStickRadius));
+	TestNearlyEqual(TEXT("Past the throw is still the bar fully in"), Model.ConsumeFrame().Sheet, 1.0f, 1e-4f);
+	Model.PointerMove(1, Landed + FVector2D(0.0f, 2.5f * L.PowerStickRadius));
+	const float Eased = Model.ConsumeFrame().Sheet;
+	TestTrue(FString::Printf(TEXT("and easing back half a throw from there eases the bar at once (%.2f)"), Eased), Eased < 0.6f && Eased > 0.0f);
+
+	Model.PointerUp(1, FVector2D::ZeroVector);
+	Frame = Model.ConsumeFrame();
+	TestEqual(TEXT("The thumb lifted: no sheet input (the rider's bar returns to the middle, or stays, by BAR TO MIDDLE)"), Frame.Sheet, 0.0f);
+	TestFalse(TEXT("and the stick is idle"), Model.GetJumpStick().IsActive());
+
+	// Drag kite mode: the JUMP stick's power applies there too, with the kite stick's.
+	Model.SetKiteMode(EKiteTouchKiteMode::Drag);
+	PullJump(Model, 1, -1.0f);
+	TestNearlyEqual(TEXT("Drag kite mode: JUMP pushed up still lets the bar out"), Model.ConsumeFrame().Sheet, -1.0f, 1e-4f);
+	const FVector2D RightFree(L.ViewSize.X * 0.6, L.ViewSize.Y * 0.6);
+	Model.PointerDown(2, RightFree);
+	Model.PointerMove(2, RightFree + FVector2D(0.0f, L.StickRadius));
+	TestNearlyEqual(TEXT("and adds to the kite stick's (full in and full out cancel)"), Model.ConsumeFrame().Sheet, 0.0f, 1e-3f);
+	Model.ReleaseAll();
+
+	// With the power on the phone's pitch, JUMP is not a stick.
+	Model.SetKiteMode(EKiteTouchKiteMode::Tilt);
+	Model.SetPowerMode(EKiteTouchPowerMode::Tilt);
+	PullJump(Model, 1, 1.0f);
+	Frame = Model.ConsumeFrame();
+	TestEqual(TEXT("TOUCH POWER: TILT: sliding on JUMP is no power"), Frame.Sheet, 0.0f);
+	TestTrue(TEXT("and JUMP is the plain button: touched, it loads"), Frame.bJump);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickPop, "KiteSurf.Touch.JumpStickPullDownThenReleasePops", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickPop::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	using namespace KiteTouchSizes;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	Model.SetRiderContext(OnTheWater());
+
+	// Pulled down past the load threshold, IA_Jump is held with the bar coming in: the load.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	TestFalse(TEXT("Touched: not loading yet"), Model.ConsumeFrame().bJump);
+	Model.PointerMove(1, JumpAt(L, 0.3f));
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("A little down is a little power (%.2f), under the load threshold"), Frame.Sheet), Frame.Sheet > 0.0f && Frame.Sheet < JumpLoadPower);
+	TestFalse(TEXT("and does not load"), Frame.bJump || Model.IsJumpDown());
+	Model.PointerMove(1, JumpAt(L, 0.8f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Pulled down, the bar comes in (%.2f)"), Frame.Sheet), Frame.Sheet > JumpLoadPower);
+	TestTrue(TEXT("and the pop loads: IA_Jump held"), Frame.bJump && Model.IsJumpDown());
+	TestFalse(TEXT("with nothing cancelled"), Frame.bJumpCancel);
+	for (int32 Index = 0; Index < 30; ++Index)
+	{
+		Model.AdvanceTime(1.0f / 60.0f);
+		Frame = Model.ConsumeFrame();
+	}
+	TestTrue(TEXT("Held there, the load stays held"), Frame.bJump && !Frame.bJumpCancel);
+
+	// The thumb lifted while pulled down: IA_Jump is let go as a button is, which is the rider's pop.
+	TestTrue(TEXT("Lifting the thumb is taken"), Model.PointerUp(1, JumpAt(L, 0.8f)));
+	Frame = Model.ConsumeFrame();
+	TestFalse(TEXT("Let go pulled down: IA_Jump is released"), Frame.bJump);
+	TestFalse(TEXT("as a release, not a cancel: the pop"), Frame.bJumpCancel);
+	TestEqual(TEXT("and the bar input goes with the thumb"), Frame.Sheet, 0.0f);
+
+	// The lift's own position is not what decides (some platforms report none): the stick is let go where it was.
+	PullJump(Model, 1, 1.0f);
+	TestTrue(TEXT("Pulled down again: loading"), Model.ConsumeFrame().bJump);
+	Model.PointerUp(1, FVector2D::ZeroVector);
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("A lift reported at the screen's corner is still the pop"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// A pull and a let go inside one frame still press and release IA_Jump: a flick down pops.
+	PullJump(Model, 1, 1.0f);
+	Model.PointerUp(1, JumpAt(L, 1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("A flick down inside one frame presses IA_Jump for that frame"), Frame.bJump && !Frame.bJumpCancel);
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("and releases it the next: the pop"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// Just inside the hysteresis: still loading, so letting go there still pops.
+	PullJump(Model, 1, 1.0f);
+	Model.ConsumeFrame();
+	const float BetweenTravel = PowerStickDeadzone + (1.0f - PowerStickDeadzone) * FMath::Pow(0.5f * (JumpLoadPower + JumpUnloadPower), 1.0f / PowerStickCurve);
+	Model.PointerMove(1, JumpAt(L, BetweenTravel));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Eased to between the two thresholds (%.2f): the load holds"), Frame.Sheet), Frame.Sheet < JumpLoadPower && Frame.Sheet > JumpUnloadPower && Frame.bJump);
+	Model.PointerUp(1, JumpAt(L, BetweenTravel));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("and letting go there pops"), !Frame.bJump && !Frame.bJumpCancel);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickNeutral, "KiteSurf.Touch.JumpStickReleaseAtNeutralDoesNotPop", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickNeutral::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	Model.SetRiderContext(OnTheWater());
+	auto NeverJumps = [&](const TCHAR* What, int32 Frames)
+	{
+		bool bJumped = false;
+		for (int32 Index = 0; Index < Frames; ++Index)
+		{
+			Model.AdvanceTime(1.0f / 60.0f);
+			bJumped |= Model.ConsumeFrame().bJump;
+		}
+		TestFalse(What, bJumped);
+	};
+
+	// A tap, and a thumb at rest: IA_Jump is never pressed, so there is nothing to release.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Model.PointerUp(1, L.Centre(EKiteTouchButton::Jump));
+	NeverJumps(TEXT("A tap on JUMP presses nothing"), 5);
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	NeverJumps(TEXT("A thumb resting on JUMP for two seconds presses nothing"), 120);
+	Model.PointerMove(1, JumpAt(L, 0.1f));
+	NeverJumps(TEXT("nor does its wobble"), 5);
+	Model.PointerUp(1, JumpAt(L, 0.1f));
+	NeverJumps(TEXT("and lifting it presses nothing"), 5);
+
+	// Loaded, then eased back to the middle: the load is cancelled, and the lift that follows is not a pop.
+	PullJump(Model, 1, 1.0f);
+	TestTrue(TEXT("Pulled down: loading"), Model.ConsumeFrame().bJump);
+	Model.PointerMove(1, JumpAt(L, 0.0f));
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestFalse(TEXT("Eased back to the middle: IA_Jump is no longer held"), Frame.bJump || Model.IsJumpDown());
+	TestTrue(TEXT("and the frame says it was cancelled, not released"), Frame.bJumpCancel);
+	TestEqual(TEXT("with the bar input back at nothing"), Frame.Sheet, 0.0f);
+	Frame = Model.ConsumeFrame();
+	TestFalse(TEXT("The cancel is said once"), Frame.bJumpCancel);
+	Model.PointerUp(1, JumpAt(L, 0.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("The thumb lifted at the middle: nothing pressed, nothing to pop"), !Frame.bJump && !Frame.bJumpCancel);
+	NeverJumps(TEXT("nor afterwards"), 5);
+
+	// Cancelled and pulled down again without lifting: it loads again, and that one pops.
+	PullJump(Model, 1, 1.0f);
+	Model.ConsumeFrame();
+	Model.PointerMove(1, JumpAt(L, 0.0f));
+	TestTrue(TEXT("Cancelled"), Model.ConsumeFrame().bJumpCancel);
+	Model.PointerMove(1, JumpAt(L, 1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Pulled down again under the same thumb: loading again"), Frame.bJump && !Frame.bJumpCancel);
+	Model.PointerUp(1, JumpAt(L, 1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("and let go there: the pop"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// The controls hiding (the pause menu) let go of everything without a press left over.
+	PullJump(Model, 1, 1.0f);
+	Model.ReleaseAll();
+	NeverJumps(TEXT("Released by the controls hiding: no press is left to report"), 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickDepowered, "KiteSurf.Touch.JumpStickReleaseDepoweredDoesNotPop", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickDepowered::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	Model.SetRiderContext(OnTheWater());
+
+	// Pushed up from the start: depower, and never a press.
+	PullJump(Model, 1, -1.0f);
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestNearlyEqual(TEXT("Pushed up: the bar fully out"), Frame.Sheet, -1.0f, 1e-4f);
+	TestFalse(TEXT("and IA_Jump not pressed"), Frame.bJump || Frame.bJumpCancel);
+	Model.PointerUp(1, JumpAt(L, -1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Let go on the depower side: nothing"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// The owner's cancel: loaded, then pushed all the way up and let go. No pop.
+	PullJump(Model, 1, 1.0f);
+	for (int32 Index = 0; Index < 20; ++Index)
+	{
+		Frame = Model.ConsumeFrame();
+	}
+	TestTrue(TEXT("Loaded"), Frame.bJump);
+	Model.PointerMove(1, JumpAt(L, -1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Pushed up from a load: the load is cancelled"), !Frame.bJump && Frame.bJumpCancel);
+	TestTrue(FString::Printf(TEXT("and the bar goes out (%.2f)"), Frame.Sheet), Frame.Sheet < -0.5f);
+	Model.PointerUp(1, JumpAt(L, -1.0f));
+	bool bAnything = false;
+	for (int32 Index = 0; Index < 5; ++Index)
+	{
+		Frame = Model.ConsumeFrame();
+		bAnything |= Frame.bJump || Frame.bJumpCancel;
+	}
+	TestFalse(TEXT("The thumb lifted fully depowered: no press, no release, no pop"), bAnything);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickTuck, "KiteSurf.Touch.JumpStickHoldInAirTucks", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickTuck::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+
+	// In the air a thumb on JUMP is the tuck, wherever the stick is; the stick is still the bar.
+	Model.SetRiderContext(InTheAir());
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("In the air, touching JUMP holds IA_Jump: the tuck"), Frame.bJump && Model.IsJumpDown());
+	TestEqual(TEXT("with the bar where it was"), Frame.Sheet, 0.0f);
+	Model.PointerMove(1, JumpAt(L, -0.8f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Pushed up in the air: still tucked, the bar out (%.2f)"), Frame.Sheet), Frame.bJump && !Frame.bJumpCancel && Frame.Sheet < -0.5f);
+	Model.PointerMove(1, JumpAt(L, 0.8f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Pulled down in the air: still tucked, the bar in (%.2f)"), Frame.Sheet), Frame.bJump && Frame.Sheet > 0.5f);
+	Model.PointerUp(1, JumpAt(L, 0.8f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Lifted in the air: the tuck is let go (a release: in the air it pops nothing)"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// Held at the middle into the landing: on the water that is not a load, so it is cancelled, not popped.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	TestTrue(TEXT("Tucked again"), Model.ConsumeFrame().bJump);
+	Model.SetRiderContext(OnTheWater());
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Landed with the thumb at rest on JUMP: IA_Jump is cancelled, no pop off the landing"), !Frame.bJump && Frame.bJumpCancel);
+	Model.PointerUp(1, L.Centre(EKiteTouchButton::Jump));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("and lifting it then is nothing"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// Held pulled down into the landing: the crouch carries on as the load, and letting go pops.
+	Model.SetRiderContext(InTheAir());
+	PullJump(Model, 1, 1.0f);
+	TestTrue(TEXT("Tucked with the bar in"), Model.ConsumeFrame().bJump);
+	Model.SetRiderContext(OnTheWater());
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Landed pulled down: still held (the crouch through the landing, then the load)"), Frame.bJump && !Frame.bJumpCancel);
+	Model.PointerUp(1, JumpAt(L, 1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Let go there: the pop"), !Frame.bJump && !Frame.bJumpCancel);
+
+	// Lifted off the water by the kite with the thumb at rest on JUMP: from then it is the tuck.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	TestFalse(TEXT("At rest on the water: not held"), Model.ConsumeFrame().bJump);
+	Model.SetRiderContext(InTheAir());
+	TestTrue(TEXT("In the air under the same thumb: the tuck"), Model.ConsumeFrame().bJump);
+	Model.ReleaseAll();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickKeepsTheTouch, "KiteSurf.Touch.JumpStickDragDoesNotPressTrickButtons", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickKeepsTheTouch::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+
+	// In the air the grabs, the spot between them and 1 FOOT are round JUMP; unhooked, PASS too.
+	Model.SetRiderContext(InTheAir(false));
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	const EKiteTouchButton AirButtons[] = { EKiteTouchButton::GrabBack, EKiteTouchButton::GrabFront, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass };
+	for (const EKiteTouchButton Button : AirButtons)
+	{
+		TestEqual(TEXT("The button is there to press"), Model.HitButton(L.Centre(Button)), Button);
+		Model.PointerMove(1, L.Centre(Button));
+		const FKiteTouchFrame Frame = Model.ConsumeFrame();
+		TestFalse(FString::Printf(TEXT("The JUMP thumb dragged on to trick button %d presses no trick button"), static_cast<int32>(Button)),
+			Frame.bGrabFront || Frame.bGrabBack || Frame.bOneFoot || Frame.bPassPressed || Frame.bHookPressed);
+		TestTrue(TEXT("and is still the stick's"), Model.GetJumpStick().IsActive() && Frame.bJump);
+	}
+	Model.PointerMove(1, L.GrabChordCentre);
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestFalse(TEXT("nor the spot between the grabs (the board-off)"), Frame.bGrabFront || Frame.bGrabBack);
+	// The trick buttons stay reachable for another finger while the stick is held.
+	TestTrue(TEXT("Another finger on GRAB B is taken while the thumb holds the stick"), Model.PointerDown(2, L.Centre(EKiteTouchButton::GrabBack)));
+	TestTrue(TEXT("and grabs"), Model.ConsumeFrame().bGrabBack);
+	Model.PointerUp(2, L.Centre(EKiteTouchButton::GrabBack));
+	TestTrue(TEXT("Lifting the stick's thumb over a trick button is taken by the stick"), Model.PointerUp(1, L.GrabChordCentre));
+	Frame = Model.ConsumeFrame();
+	TestFalse(TEXT("and presses nothing"), Frame.bGrabFront || Frame.bGrabBack || Frame.bOneFoot || Frame.bPassPressed);
+
+	// On the water HOOK sits beside JUMP and fires when held: a stick thumb resting over it never unhooks.
+	Model.SetRiderContext(OnTheWater());
+	TestTrue(TEXT("HOOK shows on the water"), Model.IsButtonShown(EKiteTouchButton::Hook));
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Model.PointerMove(1, L.Centre(EKiteTouchButton::Hook));
+	bool bHooked = false;
+	for (int32 Index = 0; Index < 60; ++Index)
+	{
+		Model.AdvanceTime(1.0f / 60.0f);
+		bHooked |= Model.ConsumeFrame().bHookPressed;
+	}
+	TestFalse(TEXT("The JUMP thumb held over HOOK for a second does not unhook"), bHooked || Model.IsHeld(EKiteTouchButton::Hook));
+	Model.PointerUp(1, L.Centre(EKiteTouchButton::Hook));
+
+	// And the other way: a thumb that began on a trick button does not become the stick.
+	Model.SetRiderContext(InTheAir());
+	Model.PointerDown(3, L.Centre(EKiteTouchButton::GrabBack));
+	Model.PointerMove(3, JumpAt(L, 1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("A grab's thumb slid on to JUMP keeps the grab and is no power"), Frame.bGrabBack && Frame.Sheet == 0.0f && !Model.GetJumpStick().IsActive());
+	Model.ReleaseAll();
+
+	// The stick changes no sizes or places: JUMP's box and the gauges' keep-out are what they were.
+	const FKiteTouchLayout Fresh = PhoneLayout();
+	TestTrue(TEXT("JUMP is where the layout put it"), Fresh.Centre(EKiteTouchButton::Jump).Equals(L.Centre(EKiteTouchButton::Jump)));
+	Model.SetRiderContext(OnTheWater());
+	const int32 IdleBoxes = KiteTouch::ReservedBoxes(Model).Num();
+	PullJump(Model, 1, 1.0f);
+	TestEqual(TEXT("Working the stick reserves no more of the HUD than JUMP idle"), KiteTouch::ReservedBoxes(Model).Num(), IdleBoxes);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchPitchNoPower, "KiteSurf.Touch.PitchNoLongerPowersByDefault", TouchTest::Flags)
+
+bool FKiteSurfTouchPitchNoPower::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	const float Hold = KiteTilt::DefaultHoldPitchDeg;
+	FKiteTiltBar Bar;
+	Bar.Calibrate(KiteTilt::ScreenUpFor(0.0f, Hold));
+	const FVector Tipped = KiteTilt::ScreenUpFor(10.0f, Hold + 15.0f);
+	TestTrue(FString::Printf(TEXT("The hold used here would be power on the tilt bar (%.2f)"), Bar.GetSheet(Tipped)), Bar.GetSheet(Tipped) > 0.5f);
+
+	// The default: the roll steers, the pitch does nothing, and the stick's power in the frame stays.
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	FVector2D Out = KiteTouch::ApplyTiltToFrame(Bar, Tipped, Model.GetPowerMode(), Frame);
+	TestTrue(FString::Printf(TEXT("Rolled, the phone still steers (%.2f)"), Frame.Steer), Frame.Steer > 0.3f);
+	TestEqual(TEXT("Tipped towards the player, the bar input stays at nothing"), Frame.Sheet, 0.0f);
+	TestEqual(TEXT("and the tilt reports no power of its own"), static_cast<float>(Out.Y), 0.0f);
+	const FVector Away = KiteTilt::ScreenUpFor(0.0f, Hold - 18.0f);
+	Frame = Model.ConsumeFrame();
+	KiteTouch::ApplyTiltToFrame(Bar, Away, Model.GetPowerMode(), Frame);
+	TestEqual(TEXT("Tipped away, the same"), Frame.Sheet, 0.0f);
+
+	PullJump(Model, 1, -0.7f);
+	Frame = Model.ConsumeFrame();
+	const float StickPower = Frame.Sheet;
+	KiteTouch::ApplyTiltToFrame(Bar, Tipped, Model.GetPowerMode(), Frame);
+	TestTrue(FString::Printf(TEXT("The JUMP stick pushed up with the phone tipped towards you: the stick's depower stands (%.2f)"), Frame.Sheet), StickPower < -0.3f && Frame.Sheet == StickPower);
+	Model.ReleaseAll();
+
+	// TOUCH POWER: TILT brings the pitch back.
+	Model.SetPowerMode(EKiteTouchPowerMode::Tilt);
+	Frame = Model.ConsumeFrame();
+	Out = KiteTouch::ApplyTiltToFrame(Bar, Tipped, Model.GetPowerMode(), Frame);
+	TestNearlyEqual(TEXT("With TOUCH POWER: TILT the pitch is the power again"), Frame.Sheet, Bar.GetSheet(Tipped), 1e-5f);
+	TestNearlyEqual(TEXT("and is what the tilt reports"), static_cast<float>(Out.Y), Frame.Sheet, 1e-5f);
+	TestTrue(TEXT("with the steering unchanged"), Frame.Steer > 0.3f);
+	return true;
+}
+
+// The stick through the rider's own input: pulled down loads and brings the bar in, let go pops; eased
+// back or pushed up, the load goes and the release that follows pops nothing.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchJumpStickInjection, "KiteSurf.Touch.JumpStickPopsAndCancelsThroughEnhancedInput", TouchTest::Flags)
+
+bool FKiteSurfTouchJumpStickInjection::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	UClass* RiderClass = StaticLoadClass(AKiteRiderPawn::StaticClass(), nullptr, TEXT("/Game/Blueprints/BP_KiteRider.BP_KiteRider_C"));
+	if (!TestNotNull(TEXT("BP_KiteRider loads (it carries the input actions)"), RiderClass))
+	{
+		return false;
+	}
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	AKiteRiderPawn* Pawn = World ? World->SpawnActor<AKiteRiderPawn>(RiderClass) : nullptr;
+	APlayerController* PC = World ? World->SpawnActor<APlayerController>() : nullptr;
+	if (!TestTrue(TEXT("Pawn and controller spawned"), Pawn && PC))
+	{
+		if (World)
+		{
+			World->DestroyWorld(false);
+		}
+		return false;
+	}
+	Pawn->bStepSimulation = false;
+	AKiteSurfGameMode::InitializeRide(Pawn, 600.0f);
+	PC->SetPlayerState(World->SpawnActor<APlayerState>());
+	PC->InitInputSystem();
+	PC->Possess(Pawn);
+	if (!Pawn->InputComponent)
+	{
+		UEnhancedInputComponent* Input = NewObject<UEnhancedInputComponent>(Pawn, TEXT("TouchTestInput"));
+		Input->RegisterComponent();
+		Pawn->InputComponent = Input;
+		Pawn->SetupPlayerInputComponent(Input);
+	}
+	UEnhancedPlayerInput* PlayerInput = Cast<UEnhancedPlayerInput>(PC->PlayerInput);
+	UBoardMovementComponent* Board = Pawn->GetBoardMovement();
+	if (!TestNotNull(TEXT("The controller's input is Enhanced Input"), PlayerInput) || !TestNotNull(TEXT("Board"), Board) || !TestNotNull(TEXT("The rider has its input component"), Pawn->InputComponent.Get()))
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	constexpr float Dt = 1.0f / 60.0f;
+	// A frame of the game as UKiteSurfTouchControls::Tick runs it: the rider's state into the controls,
+	// their frame into the rider's actions, then the input tick.
+	auto Step = [&](int32 Frames = 1)
+	{
+		for (int32 Index = 0; Index < Frames; ++Index)
+		{
+			Model.SetRiderContext(KiteTouch::RiderContextFor(*Pawn));
+			Model.AdvanceTime(Dt);
+			KiteTouch::InjectFrame(*PlayerInput, *Pawn, Model.ConsumeFrame());
+			PC->PlayerTick(Dt);
+		}
+	};
+	auto OnTheWaterNow = [&]() { return Board->GetBoardState() != EBoardState::Airborne; };
+	TestTrue(TEXT("The rider starts on the water"), OnTheWaterNow());
+
+	// A thumb at rest, then a tap.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Step(30);
+	TestFalse(TEXT("A thumb at rest on JUMP does not load the edge"), Board->IsLoadHeld());
+	TestNearlyEqual(TEXT("or move the bar"), Pawn->GetSheetRateInput(), 0.0f, 1e-4f);
+	Model.PointerUp(1, L.Centre(EKiteTouchButton::Jump));
+	Step(3);
+	TestTrue(TEXT("Lifting it: still on the water"), OnTheWaterNow());
+
+	// Pulled down: the load and the bar. Eased back to the middle: the load goes, nothing pops.
+	PullJump(Model, 1, 1.0f);
+	Step(20);
+	TestTrue(TEXT("JUMP pulled down: the rider loads the edge"), Board->IsLoadHeld());
+	TestNearlyEqual(TEXT("and the bar input is fully in"), Pawn->GetSheetRateInput(), 1.0f, 1e-3f);
+	Model.PointerMove(1, JumpAt(L, 0.0f));
+	Step(3);
+	TestFalse(TEXT("Eased back to the middle: the load is let go"), Board->IsLoadHeld());
+	TestTrue(TEXT("without a pop: the rider is still on the water"), OnTheWaterNow());
+	TestNearlyEqual(TEXT("and the bar input is let go"), Pawn->GetSheetRateInput(), 0.0f, 1e-4f);
+	Model.PointerUp(1, JumpAt(L, 0.0f));
+	Step(3);
+	TestTrue(TEXT("The thumb lifted at the middle: no pop"), OnTheWaterNow());
+
+	// Loaded, pushed all the way up, let go: fully depowered, no pop.
+	PullJump(Model, 1, 1.0f);
+	Step(20);
+	TestTrue(TEXT("Loaded again"), Board->IsLoadHeld());
+	Model.PointerMove(1, JumpAt(L, -1.0f));
+	Step(3);
+	TestFalse(TEXT("Pushed up: the load is let go"), Board->IsLoadHeld());
+	TestNearlyEqual(TEXT("and the bar input is fully out"), Pawn->GetSheetRateInput(), -1.0f, 1e-3f);
+	Model.PointerUp(1, JumpAt(L, -1.0f));
+	Step(3);
+	TestTrue(TEXT("The thumb lifted fully depowered: no pop"), OnTheWaterNow());
+	TestFalse(TEXT("and no load left held"), Board->IsLoadHeld());
+
+	// Pulled down and let go: the pop.
+	PullJump(Model, 1, 1.0f);
+	Step(20);
+	TestTrue(TEXT("Loaded once more"), Board->IsLoadHeld());
+	Model.PointerUp(1, JumpAt(L, 1.0f));
+	Step(2);
+	TestFalse(TEXT("JUMP let go pulled down: the rider pops off the water"), OnTheWaterNow());
+	TestFalse(TEXT("and the load is spent"), Board->IsLoadHeld());
+
+	// In the air (the pop put the board there): a touch on JUMP is the tuck, the stick still the bar.
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Step(3);
+	TestTrue(FString::Printf(TEXT("In the air a thumb on JUMP tucks (%.2f)"), Pawn->GetTuck()), Pawn->GetTuck() > 0.5f);
+	Model.PointerMove(1, JumpAt(L, -1.0f));
+	Step(2);
+	TestTrue(TEXT("and pushed up it stays tucked"), Pawn->GetTuck() > 0.5f);
+	TestNearlyEqual(TEXT("with the bar input fully out"), Pawn->GetSheetRateInput(), -1.0f, 1e-3f);
+	Model.PointerUp(1, JumpAt(L, -1.0f));
+	Step(3);
+	TestNearlyEqual(TEXT("Lifted: the tuck is let go"), Pawn->GetTuck(), 0.0f, 1e-4f);
 
 	World->DestroyWorld(false);
 	return true;

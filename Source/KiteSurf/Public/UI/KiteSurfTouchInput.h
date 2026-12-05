@@ -5,7 +5,7 @@
 #include "KiteSurfTouchInput.generated.h"
 
 /**
- * The phone's on-screen controls and its tilt bar, as pure logic: no engine state, so every rule
+ * The phone's on-screen controls (the JUMP power stick among them) and its tilt bar, as pure logic: no engine state, so every rule
  * here is covered by KiteSurf.Touch.* tests. UKiteSurfTouchControls (KiteSurfTouchControls.h) owns
  * one FKiteTouchModel and one FKiteTiltBar, draws them, and feeds what they produce into the same
  * Enhanced Input actions the gamepad drives (KiteTouch::InjectFrame).
@@ -15,10 +15,23 @@
 UENUM(BlueprintType)
 enum class EKiteTouchKiteMode : uint8
 {
-	/** Hold the phone like the bar: roll it to steer, tip its top edge towards you to pull the bar in. */
+	/** Hold the phone like the bar: roll it to steer. The power is the JUMP stick's, or the phone's pitch (EKiteTouchPowerMode). */
 	Tilt,
 	/** A floating stick under the right thumb: sideways steers, down pulls the bar in (the right stick's mapping). */
 	Drag,
+};
+
+/** Where the bar's power comes from on a touch screen. */
+UENUM(BlueprintType)
+enum class EKiteTouchPowerMode : uint8
+{
+	/**
+	 * JUMP is a thumb stick: pulled down it brings the bar in and loads the pop, pushed up it lets the bar
+	 * out; letting go while it is pulled down pops (FKiteTouchModel). The phone's pitch does nothing.
+	 */
+	Stick,
+	/** The phone's pitch: tip its top edge towards you to pull the bar in. JUMP is a plain button: hold to load, let go to pop. */
+	Tilt,
 };
 
 /** The device the player used last, which decides whether the on-screen controls show. */
@@ -38,7 +51,11 @@ enum class EKiteInputDevice : uint8
  */
 enum class EKiteTouchButton : uint8
 {
-	/** Hold to load the edge, let go to pop; held in the air, the tuck (IA_Jump). */
+	/**
+	 * The power stick (EKiteTouchPowerMode::Stick): pulled down, the bar comes in and the edge loads (IA_Jump
+	 * held); let go while pulled down, the pop; touched in the air, the tuck. With the power on the phone's
+	 * pitch, a plain button: hold to load, let go to pop.
+	 */
 	Jump,
 	/** Air: the front hand grab (IA_GrabFront); the board stick picks the zone while it is held. With GrabBack, the board-off. */
 	GrabFront,
@@ -81,6 +98,12 @@ struct FKiteTouchFrame
 	/** IA_Sheet, -1..1: positive pulls the bar in (power), as the right stick pulled back. */
 	float Sheet = 0.0f;
 	bool bJump = false;
+	/**
+	 * One-shot: IA_Jump stops being held without a pop (the JUMP stick eased back to the middle or pushed up,
+	 * or a thumb at rest on it through a landing). KiteTouch::InjectFrame lets the rider's load go first, so
+	 * the action's release finds nothing to pop from.
+	 */
+	bool bJumpCancel = false;
 	/** IA_Rotate: held while the board stick is a trick touch (touched down while loading or in the air). */
 	bool bRotate = false;
 	bool bGrabFront = false;
@@ -116,6 +139,8 @@ struct FKiteTouchLayout
 	float StickRadius = 0.0f;
 	/** The idle stick's drawn ring: smaller than the throw, a quiet hint (the stick floats to wherever the thumb lands). */
 	float StickIdleRadius = 0.0f;
+	/** The JUMP power stick's throw: the thumb this far below (above) where it landed is the bar fully in (out). */
+	float PowerStickRadius = 0.0f;
 	FVector2D ButtonCentre[static_cast<int32>(EKiteTouchButton::Count)];
 	/** The drawn radius of each button. */
 	float ButtonRadius[static_cast<int32>(EKiteTouchButton::Count)];
@@ -149,6 +174,22 @@ struct FKiteTouchLayout
 namespace KiteTouchSizes
 {
 	constexpr float StickRadiusMm = 11.0f;
+	/**
+	 * The JUMP power stick's throw: 9 mm either way from where the thumb landed, a thumb's comfortable
+	 * reach without shifting the grip, and inside JUMP's own disc from its centre. Estimate.
+	 */
+	constexpr float PowerStickRadiusMm = 9.0f;
+	/** The part of the power stick's throw that does nothing: a resting thumb's wobble (1.35 mm). */
+	constexpr float PowerStickDeadzone = 0.15f;
+	/** The power stick's response past the deadzone, as an exponent: a little finer round the middle. */
+	constexpr float PowerStickCurve = 1.3f;
+	/**
+	 * The power stick pulled down to this much power (0..1, after the deadzone and the curve: about 3.6 mm
+	 * of thumb travel) starts loading the pop, and let go there or further, pops. Estimate.
+	 */
+	constexpr float JumpLoadPower = 0.2f;
+	/** Loading, the stick eased back above this power lets the load go without a pop (hysteresis under JumpLoadPower). */
+	constexpr float JumpUnloadPower = 0.1f;
 	/** JUMP, the main action: 20 mm across, a solid disc under the right thumb. */
 	constexpr float JumpRadiusMm = 10.0f;
 	/** The trick buttons round JUMP: 11 mm across, well above the 44 pt target. */
@@ -203,6 +244,8 @@ struct KITESURF_API FKiteTouchStick
 	/** X right, Y up, length at most 1. Zero when not active. */
 	FVector2D GetValue() const;
 	const FVector2D& GetOrigin() const { return Origin; }
+	/** The thumb from the stick's centre (local units, y down). Zero when not active. */
+	FVector2D GetOffset() const { return IsActive() ? Finger - Origin : FVector2D::ZeroVector; }
 	/** Where the knob is drawn: the thumb, kept inside the rim. */
 	FVector2D GetKnob() const;
 
@@ -226,6 +269,10 @@ public:
 
 	void SetKiteMode(EKiteTouchKiteMode InMode);
 	EKiteTouchKiteMode GetKiteMode() const { return KiteMode; }
+
+	/** Where the power comes from: JUMP as a stick (the default) or the phone's pitch. Lets go of JUMP, without a pop. */
+	void SetPowerMode(EKiteTouchPowerMode InMode);
+	EKiteTouchPowerMode GetPowerMode() const { return PowerMode; }
 
 	/** The rider's state, which decides the contextual buttons. Lets go of a held button that hides. */
 	void SetRiderContext(const FKiteTouchRiderContext& InContext);
@@ -252,6 +299,25 @@ public:
 	bool IsHeld(EKiteTouchButton Button) const { return ButtonPointer[static_cast<int32>(Button)] != INDEX_NONE; }
 	const FKiteTouchStick& GetBoardStick() const { return BoardStick; }
 	const FKiteTouchStick& GetKiteStick() const { return KiteStick; }
+
+	/**
+	 * JUMP as the power stick (EKiteTouchPowerMode::Stick). It centres where the thumb lands on JUMP and
+	 * reads the thumb's travel up and down from there, whatever it does sideways and wherever it goes (over
+	 * a trick button too: the touch stays the stick's until it lifts):
+	 *  - down brings the bar in, up lets it out (GetJumpStickPower, into IA_Sheet); let go, the power is 0
+	 *    and the rider's bar does what BAR TO MIDDLE says, as with the keys and the pad's stick;
+	 *  - on the water, pulled down to KiteTouchSizes::JumpLoadPower it also holds IA_Jump: the edge loads
+	 *    (IsJumpDown). The thumb lifted while it does is the pop. Eased back above JumpUnloadPower, or
+	 *    pushed up, the load is let go without a pop (FKiteTouchFrame::bJumpCancel), so a thumb lifted at
+	 *    the middle or on the depower side never jumps;
+	 *  - in the air, any touch on it holds IA_Jump: the tuck. Held into the landing it pops only if it is
+	 *    pulled down when it lifts.
+	 */
+	const FKiteTouchStick& GetJumpStick() const { return JumpStick; }
+	/** The power stick's value, -1..1: positive (thumb down) pulls the bar in. 0 when not touched, or with the power on the phone's pitch. */
+	float GetJumpStickPower() const;
+	/** IA_Jump is held: the load on the water, the tuck in the air. IsHeld(Jump) is the thumb on the control. */
+	bool IsJumpDown() const { return bJumpDown; }
 	/**
 	 * The buttons drawn now: Recentre only with the tilt bar; with bTrickButtons, the grabs and the
 	 * one-footer in the air, the hook on the water (not once the bar is lost), the pass where the
@@ -267,7 +333,7 @@ public:
 	bool MayShowButton(EKiteTouchButton Button) const;
 
 	/**
-	 * The board stick is a trick touch: it touched down while JUMP was held (the pre-wind) or in the
+	 * The board stick is a trick touch: it touched down while JUMP was loading (the pre-wind) or in the
 	 * air (the rotation), so IA_Rotate is held with it, as LT / LeftShift with the gamepad's stick. A
 	 * touch that began while riding stays the board's carve for its whole life, so a plain jump
 	 * stays straight; lift the thumb and touch again in the air to rotate. Cleared on the landing.
@@ -286,8 +352,15 @@ public:
 private:
 	FKiteTouchLayout Layout;
 	EKiteTouchKiteMode KiteMode = EKiteTouchKiteMode::Tilt;
+	EKiteTouchPowerMode PowerMode = EKiteTouchPowerMode::Stick;
 	FKiteTouchStick BoardStick;
 	FKiteTouchStick KiteStick;
+	FKiteTouchStick JumpStick;
+	/** IA_Jump is held (IsJumpDown). */
+	bool bJumpDown = false;
+	/** IA_Jump went down since the last frame was read: reported once even if it is up again by then, so a quick pull and let go still pops. */
+	bool bJumpPressUnreported = false;
+	bool bJumpCancelPending = false;
 	int32 ButtonPointer[static_cast<int32>(EKiteTouchButton::Count)];
 	FKiteTouchRiderContext Context;
 	bool bBoardStickTrick = false;
@@ -298,6 +371,12 @@ private:
 	/** HOOK held this long (s); negative once it has fired for this hold. */
 	float HookHeldSeconds = 0.0f;
 
+	/**
+	 * Works out whether IA_Jump is held now. When it stops being held because the thumb lifted, that is the
+	 * release (the pop on the water); for any other reason it is cancelled (bJumpCancelPending).
+	 */
+	void UpdateJump(bool bThumbLifted);
+
 	/** Gives the button to this pointer if it is free, and notes a one-shot's press. */
 	void Press(EKiteTouchButton Button, int32 PointerIndex);
 	/** A thumb on a grab that rolls on to the other grab or the spot between them: holds what it is over now. */
@@ -307,7 +386,8 @@ private:
 /**
  * The phone held like a control bar, from the gravity the device reports. Roll (one end of the
  * phone down, as pulling one side of the bar) steers; pitch (the top edge tipped towards you, as
- * the bar pulled in) is power. Calibrate takes however the phone is held as level and the bar in
+ * the bar pulled in) is power when the player chooses it (EKiteTouchPowerMode::Tilt; by default the
+ * power is JUMP's stick and the pitch does nothing). Calibrate takes however the phone is held as level and the bar in
  * the middle, so any comfortable hold works. Steering uses FMotionBarMapping, the controller motion
  * bar's mapping (deadzone, full-lock angle); the power is a stick value around the middle so it
  * goes through IA_Sheet like the right stick.
@@ -374,6 +454,13 @@ namespace KiteTouch
 	/** A stick value from a thumb offset (local units, y down): X right, Y up, radial deadzone rescaled so it ramps from 0 at its edge. */
 	KITESURF_API FVector2D StickValue(const FVector2D& Offset, float Radius, float DeadzoneFraction);
 
+	/**
+	 * The JUMP power stick's value from the thumb's travel down from where it landed (local units; up is
+	 * negative): -1..1, 0 inside the deadzone, ramping from its edge to 1 at the throw along Curve (an
+	 * exponent: above 1 is finer round the middle). Odd: up is the mirror of down.
+	 */
+	KITESURF_API float PowerStickValue(float TravelDown, float Radius, float DeadzoneFraction, float Curve);
+
 	/** Inside a circle of this radius (edge included). */
 	KITESURF_API bool HitCircle(const FVector2D& Point, const FVector2D& Centre, float Radius);
 
@@ -432,6 +519,14 @@ namespace KiteTouch
 	 * dead zone), so the touch controls inject this and the rider's steering is exactly theirs.
 	 */
 	KITESURF_API float UnshapeStickSteer(float Steer, float DeadZone, float FullBarAt);
+
+	/**
+	 * Puts the tilt bar's reading of this hold into a frame. The roll always steers. The pitch sets the
+	 * frame's sheet only with the power on the phone's pitch (EKiteTouchPowerMode::Tilt); with JUMP as the
+	 * power stick the frame keeps the sheet it has (the stick's) and tipping the phone does nothing.
+	 * Returns what the tilt asked for: (steer, sheet), the sheet 0 when the pitch is not the power.
+	 */
+	KITESURF_API FVector2D ApplyTiltToFrame(const FKiteTiltBar& Bar, const FVector& ScreenUp, EKiteTouchPowerMode PowerMode, FKiteTouchFrame& Frame);
 
 	/** Local units per millimetre for a screen of this density (pixels per inch) and this many pixels per local unit. */
 	KITESURF_API float UnitsPerMm(float PixelsPerInch, float PixelsPerUnit);

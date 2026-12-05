@@ -77,6 +77,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	int32 TouchKiteModeIndex = 0;
 
+	/**
+	 * Where the power comes from with touch controls, as an EKiteTouchPowerMode index (default 0, Stick: JUMP
+	 * is the power stick). Saves made before the setting, when the phone's pitch was the power, load as Stick.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	int32 TouchPowerModeIndex = 0;
+
 	/** How much a tilt of the phone does (default 1). Saves made before the setting load with the default. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	float TiltSensitivity = 1.0f;

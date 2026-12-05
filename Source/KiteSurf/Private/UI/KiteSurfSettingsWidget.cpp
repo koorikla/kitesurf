@@ -40,6 +40,11 @@ namespace
 		return Mode == EKiteTouchKiteMode::Drag ? TEXT("DRAG") : TEXT("TILT");
 	}
 
+	const TCHAR* GetTouchPowerText(EKiteTouchPowerMode Mode)
+	{
+		return Mode == EKiteTouchPowerMode::Tilt ? TEXT("TILT") : TEXT("STICK");
+	}
+
 	FString GetTiltSensitivityText(float Sensitivity)
 	{
 		return FString::Printf(TEXT("%.2gx"), Sensitivity);
@@ -90,6 +95,7 @@ void UKiteSurfSettingsWidget::InitializeSettings()
 			MotionSheetMode = GI->MotionSheetMode;
 			bBarReturnsToMiddle = GI->bBarReturnsToMiddle;
 			TouchKiteMode = GI->TouchKiteMode;
+			TouchPowerMode = GI->TouchPowerMode;
 			TiltSensitivity = GI->TiltSensitivity;
 			bHaptics = GI->bHaptics;
 		}
@@ -584,6 +590,43 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						]
 					]
 				]
+				// Touch screens: the power on the JUMP stick under the right thumb, or on the phone's pitch
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(20.0f, 6.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(170.0f)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("TOUCH POWER:")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(10.0f, 0.0f)
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SlateTouchPowerButton, SButton)
+						.IsFocusable(false)
+						.HAlign(HAlign_Center)
+						.OnClicked_Lambda([this]()
+						{
+							ToggleTouchPowerMode();
+							return FReply::Handled();
+						})
+						[
+							SAssignNew(SlateTouchPowerText, STextBlock)
+							.Text(FText::FromString(GetTouchPowerText(TouchPowerMode)))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+						]
+					]
+				]
 				// How much a tilt of the phone does
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -825,7 +868,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 		];
 
 	// Pill toggles, a rounded drop-down and round slider thumbs (KiteSurfMenuStyle).
-	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 	{
 		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
 	}
@@ -841,7 +884,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	{
 		// Thumb-sized: the toggles and drop-downs padded to the touch target, the sliders given a
 		// thumb a finger can find.
-		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 		{
 			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
 		}
@@ -1054,6 +1097,16 @@ void UKiteSurfSettingsWidget::ToggleTouchKiteMode()
 	if (UKiteSurfTouchControls* Controls = UKiteSurfTouchControls::Find(GetWorld()))
 	{
 		Controls->SetKiteMode(TouchKiteMode);
+	}
+	UpdateTextDisplays();
+}
+
+void UKiteSurfSettingsWidget::ToggleTouchPowerMode()
+{
+	TouchPowerMode = TouchPowerMode == EKiteTouchPowerMode::Stick ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick;
+	if (UKiteSurfTouchControls* Controls = UKiteSurfTouchControls::Find(GetWorld()))
+	{
+		Controls->SetPowerMode(TouchPowerMode);
 	}
 	UpdateTextDisplays();
 }
@@ -1278,6 +1331,10 @@ void UKiteSurfSettingsWidget::UpdateTextDisplays()
 	{
 		SlateTouchKiteText->SetText(FText::FromString(GetTouchKiteText(TouchKiteMode)));
 	}
+	if (SlateTouchPowerText.IsValid())
+	{
+		SlateTouchPowerText->SetText(FText::FromString(GetTouchPowerText(TouchPowerMode)));
+	}
 	if (SlateTiltSensitivityText.IsValid())
 	{
 		SlateTiltSensitivityText->SetText(FText::FromString(GetTiltSensitivityText(TiltSensitivity)));
@@ -1323,6 +1380,7 @@ void UKiteSurfSettingsWidget::OnBackClicked()
 			GI->SetMotionSheetMode(MotionSheetMode);
 			GI->SetBarReturnsToMiddle(bBarReturnsToMiddle);
 			GI->SetTouchKiteMode(TouchKiteMode);
+			GI->SetTouchPowerMode(TouchPowerMode);
 			GI->SetTiltSensitivity(TiltSensitivity);
 			GI->SetHaptics(bHaptics);
 			GI->SaveSettingsToDisk();
@@ -1417,6 +1475,7 @@ void UKiteSurfSettingsWidget::BuildNavigation()
 	Navigator.AddButton(SlateMotionBarButton, [this]() { ToggleMotionBar(); }, true);
 	Navigator.AddButton(SlateMotionSheetModeButton, [this]() { ToggleMotionSheetMode(); }, true);
 	Navigator.AddButton(SlateTouchKiteButton, [this]() { ToggleTouchKiteMode(); }, true);
+	Navigator.AddButton(SlateTouchPowerButton, [this]() { ToggleTouchPowerMode(); }, true);
 	Navigator.AddButton(SlateTiltSensitivityButton, [this]() { CycleTiltSensitivity(1); }, true);
 	Navigator.AddButton(SlateBarReturnsButton, [this]() { ToggleBarReturnsToMiddle(); }, true);
 	Navigator.AddButton(SlateHapticsButton, [this]() { ToggleHaptics(); }, true);

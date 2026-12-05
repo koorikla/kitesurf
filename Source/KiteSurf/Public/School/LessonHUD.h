@@ -251,7 +251,7 @@ namespace LessonHUD
 	/**
 	 * The input's control in brackets for the device in Hints (KiteInputHints::Glyph): IA_Sheet
 	 * "[Up/Down | R stick]" with no device known, "[Up/Down]" on a keyboard, "[R stick up/down]" on a pad,
-	 * "[tip the phone towards you or away]" on touch with the tilt bar; empty for None or an unknown action.
+	 * "[pull JUMP down or push it up]" on touch with the JUMP power stick; empty for None or an unknown action.
 	 */
 	KITESURF_API FString GlyphText(FName InputAction, const FKiteInputHintContext& Hints = FKiteInputHintContext());
 

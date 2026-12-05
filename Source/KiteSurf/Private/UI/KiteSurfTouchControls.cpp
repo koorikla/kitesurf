@@ -133,6 +133,10 @@ public:
 		// II and LEVEL: small round icons on the HUD's dark glass.
 		IconBrush = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.04f, 0.08f, 0.5f), FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 1.5f);
 		GlyphBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.95f), 1.0f);
+		// The bar's mark on JUMP's power arc: a white dot with a dark rim, readable on the dark disc and on the lit one.
+		MarkBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.98f), FLinearColor(0.01f, 0.06f, 0.11f, 0.9f), 1.5f);
+		// The power stick's knob: light enough for its dark word.
+		JumpKnobBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), FLinearColor(1.0f, 1.0f, 1.0f, 0.95f), 2.0f);
 	}
 
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(100.0f, 100.0f); }
@@ -312,11 +316,14 @@ public:
 			const float Radius = Layout.Radius(Button);
 			if (Button == EKiteTouchButton::Jump)
 			{
-				// Pressed, the disc sinks a little and fills; the ring round it is the load building on
-				// the water, the tuck in the air.
-				const float DrawR = bHeld ? 0.94f * Radius : Radius;
+				// Loading (or tucked), the disc sinks a little and fills; the ring round it is the load
+				// building on the water, the tuck in the air.
+				const bool bStick = Model.GetPowerMode() == EKiteTouchPowerMode::Stick;
+				const bool bThumb = bHeld;
+				const bool bDown = Model.IsJumpDown();
+				const float DrawR = bDown ? 0.94f * Radius : Radius;
 				Circle(Centre, Radius + 0.6f * U, &ShadowBrush, ShapeLayer);
-				Circle(Centre, DrawR, bHeld ? &JumpHeldBrush : &JumpBrush, ShapeLayer + 1);
+				Circle(Centre, DrawR, bDown ? &JumpHeldBrush : &JumpBrush, ShapeLayer + 1);
 				const float Charge = Controls->GetJumpCharge();
 				if (Charge > 0.01f)
 				{
@@ -325,16 +332,71 @@ public:
 					Ring(Centre, RingR, 1.0f, Thick, FLinearColor(0.0f, 0.03f, 0.06f, 0.35f), ShapeLayer + 1);
 					Ring(Centre, RingR, Charge, Thick, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), ShapeLayer + 2);
 				}
-				// An up chevron over the word.
-				const FLinearColor Ink = bHeld ? FLinearColor(0.01f, 0.06f, 0.11f, 1.0f) : TextColor;
-				const float Apex = 0.5f * DrawR;
-				Polyline({ FVector2f(Centre + FVector2D(-0.2f * DrawR, -Apex + 0.16f * DrawR)), FVector2f(Centre + FVector2D(0.0f, -Apex)), FVector2f(Centre + FVector2D(0.2f * DrawR, -Apex + 0.16f * DrawR)) },
-					FMath::Max(2.0f, 0.45f * U), Ink, TextLayer + 1);
-				const FString Word = Controls->IsRiderAirborne() ? TEXT("TUCK") : (bHeld ? TEXT("LOAD") : TEXT("JUMP"));
+				const FLinearColor DarkInk(0.01f, 0.06f, 0.11f, 1.0f);
+				const FLinearColor Ink = bDown ? DarkInk : TextColor;
+				const float Stroke = FMath::Max(2.0f, 0.45f * U);
 				const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(6, FMath::RoundToInt(3.0f * U * 0.75f)));
-				const FVector2D Size = FontMeasure->Measure(Word, Font);
-				const FVector2D TopLeft = Centre + FVector2D(0.0f, 0.12f * DrawR) - Size * 0.5;
-				FSlateDrawElement::MakeText(OutDrawElements, TextLayer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(TopLeft))), Word, Font, ESlateDrawEffect::None, Ink);
+				auto Word = [&](const FString& Text, const FVector2D& At, const FLinearColor& Color, float HeightMm = 3.0f)
+				{
+					const FSlateFontInfo WordFont = HeightMm == 3.0f ? Font : FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(6, FMath::RoundToInt(HeightMm * U * 0.75f)));
+					const FVector2D Size = FontMeasure->Measure(Text, WordFont);
+					FSlateDrawElement::MakeText(OutDrawElements, TextLayer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(At - Size * 0.5))), Text, WordFont, ESlateDrawEffect::None, Color);
+				};
+				if (!bStick)
+				{
+					// The plain button (the power on the phone's pitch): an up chevron over the word.
+					const float Apex = 0.5f * DrawR;
+					Polyline({ FVector2f(Centre + FVector2D(-0.2f * DrawR, -Apex + 0.16f * DrawR)), FVector2f(Centre + FVector2D(0.0f, -Apex)), FVector2f(Centre + FVector2D(0.2f * DrawR, -Apex + 0.16f * DrawR)) }, Stroke, Ink, TextLayer + 1);
+					Word(Controls->IsRiderAirborne() ? TEXT("TUCK") : (bDown ? TEXT("LOAD") : TEXT("JUMP")), Centre + FVector2D(0.0f, 0.12f * DrawR), Ink);
+					continue;
+				}
+
+				// The power stick. The bar's place on an arc inside the rim's left side, clear of a right
+				// thumb: the top is the bar out, the bottom the bar in, a white mark where it is now and
+				// the stretch from the middle to it lit.
+				const float ArcR = DrawR - 1.5f * U;
+				const float ArcHalf = FMath::DegreesToRadians(52.0f);
+				auto ArcPoint = [&](float T)
+				{
+					const float A = FMath::Clamp(T, -1.0f, 1.0f) * ArcHalf;
+					return Centre + ArcR * FVector2D(-FMath::Cos(A), FMath::Sin(A));
+				};
+				auto Arc = [&](float From, float To, float Thickness, const FLinearColor& Color, int32 Layer)
+				{
+					const int32 Segments = FMath::Max(2, FMath::CeilToInt(14.0f * FMath::Abs(To - From)));
+					TArray<FVector2f> Points;
+					for (int32 Step = 0; Step <= Segments; ++Step)
+					{
+						Points.Add(FVector2f(ArcPoint(FMath::Lerp(From, To, static_cast<float>(Step) / Segments))));
+					}
+					Polyline(Points, Thickness, Color, Layer);
+				};
+				const float BarT = 2.0f * FMath::Clamp(Controls->GetBarPosition(), 0.0f, 1.0f) - 1.0f;
+				const float ArcThick = FMath::Max(2.0f, 0.55f * U);
+				Arc(-1.0f, 1.0f, ArcThick, bDown ? FLinearColor(0.0f, 0.03f, 0.06f, 0.35f) : FLinearColor(1.0f, 1.0f, 1.0f, 0.28f), ShapeLayer + 2);
+				if (FMath::Abs(BarT) > 0.02f)
+				{
+					Arc(0.0f, BarT, ArcThick, bDown ? DarkInk : KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), ShapeLayer + 2);
+				}
+				Circle(ArcPoint(BarT), 0.9f * U, &MarkBrush, TextLayer);
+
+				const bool bAir = Controls->IsRiderAirborne();
+				if (bThumb)
+				{
+					// The knob under the thumb, where the stick is: down is power. Its word rides on it.
+					const float Travel = Layout.PowerStickRadius > 0.0f ? FMath::Clamp(static_cast<float>(Model.GetJumpStick().GetOffset().Y) / Layout.PowerStickRadius, -1.0f, 1.0f) : 0.0f;
+					const FVector2D Knob = Centre + FVector2D(0.0f, Travel * 0.42f * DrawR);
+					Circle(Knob, 0.46f * DrawR, &JumpKnobBrush, ShapeLayer + 2);
+					// Small enough to sit on the knob.
+					Word(bAir ? TEXT("TUCK") : (bDown ? TEXT("LOAD") : TEXT("POWER")), Knob, DarkInk, 2.0f);
+				}
+				else
+				{
+					// Idle: the word, and a chevron under it for the way to pull.
+					Word(bAir ? TEXT("TUCK") : TEXT("JUMP"), Centre - FVector2D(0.0f, 0.1f * DrawR), Ink);
+					const float Apex = 0.58f * DrawR;
+					Polyline({ FVector2f(Centre + FVector2D(-0.2f * DrawR, Apex - 0.16f * DrawR)), FVector2f(Centre + FVector2D(0.0f, Apex)), FVector2f(Centre + FVector2D(0.2f * DrawR, Apex - 0.16f * DrawR)) }, Stroke, Ink, TextLayer + 1);
+				}
 				continue;
 			}
 			if (Button == EKiteTouchButton::Pause || Button == EKiteTouchButton::Recentre)
@@ -399,14 +461,22 @@ private:
 	FSlateRoundedBoxBrush ShadowBrush = IdleBrush;
 	mutable FSlateRoundedBoxBrush IconBrush = IdleBrush;
 	FSlateRoundedBoxBrush GlyphBrush = IdleBrush;
+	FSlateRoundedBoxBrush MarkBrush = IdleBrush;
+	FSlateRoundedBoxBrush JumpKnobBrush = IdleBrush;
 };
 
 
 // ---------------------------------------------------------------------------------------------
 // Injection
 
-void KiteTouch::InjectFrame(UEnhancedPlayerInput& PlayerInput, const AKiteRiderPawn& Rider, const FKiteTouchFrame& Frame)
+void KiteTouch::InjectFrame(UEnhancedPlayerInput& PlayerInput, AKiteRiderPawn& Rider, const FKiteTouchFrame& Frame)
 {
+	if (Frame.bJumpCancel)
+	{
+		// The JUMP stick eased off: the load goes before the action's release, which then has nothing to
+		// pop from (AKiteRiderPawn::ReleaseLoadAndPop pops only a held load).
+		Rider.SetLoadHeld(false);
+	}
 	// Only what is pushed or held is injected: an action that is not injected this frame is
 	// released by Enhanced Input (Completed with zero), as a key let go.
 	auto Axis = [&PlayerInput](const UInputAction* Action, double Value)
@@ -569,6 +639,19 @@ void UKiteSurfTouchControls::SetKiteMode(EKiteTouchKiteMode Mode)
 	RecentreTilt();
 }
 
+void UKiteSurfTouchControls::SetPowerMode(EKiteTouchPowerMode Mode)
+{
+	if (Model.GetPowerMode() != Mode && Model.IsJumpDown())
+	{
+		// JUMP is let go of by the switch: the load with it, so the action's release does not pop.
+		if (AKiteRiderPawn* Rider = LastRider.Get())
+		{
+			Rider->SetLoadHeld(false);
+		}
+	}
+	Model.SetPowerMode(Mode);
+}
+
 void UKiteSurfTouchControls::SetTiltSensitivity(float Sensitivity)
 {
 	TiltBar.Sensitivity = FMath::Clamp(Sensitivity, 0.25f, 4.0f);
@@ -590,6 +673,7 @@ void UKiteSurfTouchControls::ApplySettingsFromGameInstance()
 	if (const UKiteSurfGameInstance* GI = World ? Cast<UKiteSurfGameInstance>(World->GetGameInstance()) : nullptr)
 	{
 		Model.SetKiteMode(GI->TouchKiteMode);
+		Model.SetPowerMode(GI->TouchPowerMode);
 		SetTiltSensitivity(GI->TiltSensitivity);
 	}
 	bSettingsApplied = true;
@@ -737,10 +821,10 @@ bool UKiteSurfTouchControls::UpdateTilt(APlayerController& PC, FKiteTouchFrame& 
 		TiltBar.Calibrate(ScreenUp);
 		bTiltRecentrePending = false;
 	}
-	Frame.Steer = TiltBar.GetSteer(ScreenUp);
-	Frame.Sheet = TiltBar.GetSheet(ScreenUp);
+	// The pitch is the power only when the player has chosen it: by default the power is JUMP's stick,
+	// already in the frame, and tipping the phone does nothing.
+	LastTiltOutput = KiteTouch::ApplyTiltToFrame(TiltBar, ScreenUp, Model.GetPowerMode(), Frame);
 	LastTiltDeg = FVector2D(KiteTilt::RollDeg(ScreenUp), KiteTilt::PitchDeg(ScreenUp));
-	LastTiltOutput = FVector2D(Frame.Steer, Frame.Sheet);
 	return true;
 }
 
@@ -766,6 +850,12 @@ void UKiteSurfTouchControls::Tick(float DeltaTime)
 		RecentreTilt();
 	}
 	const bool bShow = Rider && !World->IsPaused() && KiteTouch::ShouldShowControls(IsTouchCapable(), LastDevice, CVarTouchShow.GetValueOnGameThread());
+	if (!bShow && bShown && Rider && Model.GetPowerMode() == EKiteTouchPowerMode::Stick && Model.IsJumpDown())
+	{
+		// The controls hide under a loading thumb (the pause menu): the load goes with them, so the
+		// rider does not pop when IA_Jump is released behind the menu.
+		Rider->SetLoadHeld(false);
+	}
 	SetShown(bShow);
 	if (!bShow)
 	{
@@ -776,6 +866,7 @@ void UKiteSurfTouchControls::Tick(float DeltaTime)
 	const UBoardMovementComponent* Board = Rider->GetBoardMovement();
 	bRiderAirborne = Board && Board->GetBoardState() == EBoardState::Airborne;
 	JumpCharge = bRiderAirborne ? Rider->GetTuck() : (Board ? Board->GetLoadAmount() : 0.0f);
+	BarPosition = Rider->GetCurrentSheetInput();
 
 	Model.SetRiderContext(KiteTouch::RiderContextFor(*Rider));
 
@@ -908,9 +999,10 @@ namespace
 			{
 				bHandled = Model.PointerUp(Finger, At);
 			}
-			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump held %d, board stick %s%s"),
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump touched %d, down %d, power %.2f, board stick %s%s"),
 				*FString::Join(Args, TEXT(" ")), At.X, At.Y, View.X, View.Y, *Route, bHandled ? 1 : 0,
-				Model.IsHeld(EKiteTouchButton::Jump) ? 1 : 0, Model.GetBoardStick().IsActive() ? TEXT("active") : TEXT("idle"), Model.IsBoardStickTrick() ? TEXT(" (trick)") : TEXT(""));
+				Model.IsHeld(EKiteTouchButton::Jump) ? 1 : 0, Model.IsJumpDown() ? 1 : 0, Model.GetJumpStickPower(),
+				Model.GetBoardStick().IsActive() ? TEXT("active") : TEXT("idle"), Model.IsBoardStickTrick() ? TEXT(" (trick)") : TEXT(""));
 		}));
 
 	FAutoConsoleCommand TouchDeviceCommand(
@@ -943,6 +1035,51 @@ namespace
 				Controls->SetKiteMode(bDrag ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt);
 				UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchKite %s"), bDrag ? TEXT("drag") : TEXT("tilt"));
 			}
+		}));
+
+	FAutoConsoleCommand TouchPowerCommand(
+		TEXT("kitesurf.TouchPower"),
+		TEXT("Where the bar's power comes from with touch controls: stick (JUMP is a thumb stick: down is power and loads the pop, the default) or tilt (the phone's pitch; JUMP a plain button). Usage: kitesurf.TouchPower <stick|tilt>"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			if (UKiteSurfTouchControls* Controls = FindGameTouchControls())
+			{
+				const bool bTilt = Args.IsValidIndex(0) && Args[0].Equals(TEXT("tilt"), ESearchCase::IgnoreCase);
+				Controls->SetPowerMode(bTilt ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick);
+				UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchPower %s"), bTilt ? TEXT("tilt") : TEXT("stick"));
+			}
+		}));
+
+	FAutoConsoleCommand TouchJumpCommand(
+		TEXT("kitesurf.TouchJump"),
+		TEXT("Works the JUMP power stick with a finger, through Slate as kitesurf.Touch does: a travel of -1..1 of the stick's throw (positive is down: the bar in, and past the load threshold the pop loads) puts the finger on JUMP's centre if it is not there and moves it that far; 'up' lifts it where it is (pulled down, the pop). Usage: kitesurf.TouchJump <travel -1..1 | up> [FingerId, default 8]"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			UKiteSurfTouchControls* Controls = FindGameTouchControls();
+			if (!Controls || Args.Num() < 1 || !Controls->GetModel().GetLayout().IsValid())
+			{
+				UE_LOG(LogKiteSurf, Warning, TEXT("kitesurf.TouchJump: needs touch controls with a layout and <travel | up>"));
+				return;
+			}
+			const FKiteTouchModel& Model = Controls->GetModel();
+			const FKiteTouchLayout& Layout = Model.GetLayout();
+			const FString Finger = Args.IsValidIndex(1) ? Args[1] : FString(TEXT("8"));
+			auto Send = [&Finger, &Layout](const TCHAR* What, const FVector2D& At)
+			{
+				const FVector2D Frac = At / Layout.ViewSize;
+				IConsoleManager::Get().ProcessUserConsoleInput(*FString::Printf(TEXT("kitesurf.Touch %s %s %.4f %.4f"), *Finger, What, Frac.X, Frac.Y), *GLog, nullptr);
+			};
+			const FVector2D Centre = Layout.Centre(EKiteTouchButton::Jump);
+			if (Args[0].Equals(TEXT("up"), ESearchCase::IgnoreCase))
+			{
+				Send(TEXT("up"), Centre + Model.GetJumpStick().GetOffset());
+				return;
+			}
+			if (!Model.IsHeld(EKiteTouchButton::Jump))
+			{
+				Send(TEXT("down"), Centre);
+			}
+			Send(TEXT("move"), Centre + FVector2D(0.0f, FMath::Clamp(FCString::Atof(*Args[0]), -1.0f, 1.0f) * Layout.PowerStickRadius));
 		}));
 
 	FAutoConsoleCommand TouchButtonCommand(
@@ -1018,7 +1155,7 @@ namespace
 			}
 			const FVector2D View = Model.GetLayout().ViewSize;
 			const FVector2D Both = View.X > 0.0 && View.Y > 0.0 ? Model.GetLayout().GrabChordCentre / View : FVector2D::ZeroVector;
-			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchState shown=%d device=%d kite=%s tilt=%d hold=(%.1f, %.1f) out=(%.2f, %.2f) jump=%d board=(%.2f, %.2f) layout=%.0fx%.0f %.2f u/mm pause@(%.3f, %.3f) level@(%.3f, %.3f) jump@(%.3f, %.3f) | tricks=%d trickstick=%d both@(%.3f, %.3f)%s | rider steer=%.2f sheet=%.2f load=%d edge=%.2f weight=%.2f rotate=%d hooked=%d"),
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchState shown=%d device=%d kite=%s tilt=%d hold=(%.1f, %.1f) out=(%.2f, %.2f) jump=%d board=(%.2f, %.2f) layout=%.0fx%.0f %.2f u/mm pause@(%.3f, %.3f) level@(%.3f, %.3f) jump@(%.3f, %.3f) | tricks=%d trickstick=%d both@(%.3f, %.3f)%s | rider steer=%.2f sheet=%.2f load=%d edge=%.2f weight=%.2f rotate=%d hooked=%d | power=%s jumpstick=%.2f jumpdown=%d bar=%.2f"),
 				Controls->AreControlsShown() ? 1 : 0, static_cast<int32>(Controls->GetLastInputDevice()),
 				Controls->GetKiteMode() == EKiteTouchKiteMode::Drag ? TEXT("drag") : TEXT("tilt"), Controls->IsTiltActive() ? 1 : 0,
 				Controls->GetLastTiltDeg().X, Controls->GetLastTiltDeg().Y, Controls->GetLastTiltOutput().X, Controls->GetLastTiltOutput().Y,
@@ -1028,6 +1165,7 @@ namespace
 				Model.bTrickButtons ? 1 : 0, Model.IsBoardStickTrick() ? 1 : 0, Both.X, Both.Y, *Tricks,
 				Rider ? Rider->GetCurrentSteerInput() : 0.0f, Rider ? Rider->GetCurrentSheetInput() : 0.0f,
 				Board && Board->IsLoadHeld() ? 1 : 0, Board ? Board->GetEdgeInput() : 0.0f, Board ? Board->GetWeightShift() : 0.0f,
-				Rider && Rider->IsRotateHeld() ? 1 : 0, Rider && Rider->IsHooked() ? 1 : 0);
+				Rider && Rider->IsRotateHeld() ? 1 : 0, Rider && Rider->IsHooked() ? 1 : 0,
+				Controls->GetPowerMode() == EKiteTouchPowerMode::Tilt ? TEXT("tilt") : TEXT("stick"), Model.GetJumpStickPower(), Model.IsJumpDown() ? 1 : 0, Controls->GetBarPosition());
 		}));
 }

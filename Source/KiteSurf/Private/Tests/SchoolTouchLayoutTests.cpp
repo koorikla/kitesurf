@@ -292,14 +292,17 @@ bool FKiteSurfSchoolHintsFollowDevice::RunTest(const FString& Parameters)
 	const FKiteInputHintContext Pad(EKiteInputDevice::Gamepad);
 	const FKiteInputHintContext Tilt(EKiteInputDevice::Touch, EKiteTouchKiteMode::Tilt);
 	const FKiteInputHintContext Drag(EKiteInputDevice::Touch, EKiteTouchKiteMode::Drag);
+	// Settings > TOUCH POWER: TILT, the power on the phone's pitch and JUMP a plain button.
+	const FKiteInputHintContext TiltPower(EKiteInputDevice::Touch, EKiteTouchKiteMode::Tilt, EKiteTouchPowerMode::Tilt);
+	TestEqual(TEXT("The hints take JUMP as the power stick unless told otherwise"), Tilt.TouchPowerMode, EKiteTouchPowerMode::Stick);
 
 	// The step glyphs (A2 step 1 steers, A2 step 2 rides on the edge, A3 step 2 is the bar, B1 step 2 the jump).
 	struct FGlyph { const TCHAR* Action; const TCHAR* None; const TCHAR* Keys; const TCHAR* Pad; const TCHAR* Tilt; const TCHAR* Drag; };
 	const FGlyph Glyphs[] = {
 		{ TEXT("IA_Steer"), TEXT("[Left/Right | R stick]"), TEXT("[Left/Right]"), TEXT("[R stick left/right]"), TEXT("[tilt the phone]"), TEXT("[drag right side]") },
-		{ TEXT("IA_Sheet"), TEXT("[Up/Down | R stick]"), TEXT("[Up/Down]"), TEXT("[R stick up/down]"), TEXT("[tip the phone towards you or away]"), TEXT("[drag right side down/up]") },
+		{ TEXT("IA_Sheet"), TEXT("[Up/Down | R stick]"), TEXT("[Up/Down]"), TEXT("[R stick up/down]"), TEXT("[pull JUMP down or push it up]"), TEXT("[drag right side down/up]") },
 		{ TEXT("IA_Edge"), TEXT("[A/D | L stick]"), TEXT("[A/D]"), TEXT("[L stick left/right]"), TEXT("[BOARD stick left/right]"), TEXT("[BOARD stick left/right]") },
-		{ TEXT("IA_Jump"), TEXT("[Space | A]"), TEXT("[Space]"), TEXT("[A]"), TEXT("[hold JUMP]"), TEXT("[hold JUMP]") },
+		{ TEXT("IA_Jump"), TEXT("[Space | A]"), TEXT("[Space]"), TEXT("[A]"), TEXT("[pull JUMP down, let go to pop]"), TEXT("[pull JUMP down, let go to pop]") },
 		{ TEXT("IA_Pause"), TEXT("[Esc | Start]"), TEXT("[Esc]"), TEXT("[Start]"), TEXT("[tap II]"), TEXT("[tap II]") },
 		{ TEXT("Recentre"), TEXT("[Home | R3]"), TEXT("[Home]"), TEXT("[R3]"), TEXT("[tap LEVEL]"), TEXT("") },
 	};
@@ -311,6 +314,10 @@ bool FKiteSurfSchoolHintsFollowDevice::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("%s, touch with the tilt bar"), G.Action), LessonHUD::GlyphText(G.Action, Tilt), FString(G.Tilt));
 		TestEqual(FString::Printf(TEXT("%s, touch with the drag stick"), G.Action), LessonHUD::GlyphText(G.Action, Drag), FString(G.Drag));
 	}
+	TestEqual(TEXT("TOUCH POWER: TILT: the bar is the phone's pitch"), LessonHUD::GlyphText(TEXT("IA_Sheet"), TiltPower), FString(TEXT("[tip the phone towards you or away]")));
+	TestEqual(TEXT("and JUMP is held"), LessonHUD::GlyphText(TEXT("IA_Jump"), TiltPower), FString(TEXT("[hold JUMP]")));
+	TestEqual(TEXT("with the steering's words unchanged"), LessonHUD::GlyphText(TEXT("IA_Steer"), TiltPower), FString(TEXT("[tilt the phone]")));
+	TestEqual(TEXT("The control's name is JUMP either way"), KiteInputHints::Control(TEXT("IA_Jump"), Tilt), FString(TEXT("[JUMP]")));
 	TestEqual(TEXT("Touch has no reset button"), LessonHUD::GlyphText(TEXT("IA_Reset"), Tilt), FString());
 	TestEqual(TEXT("The default is no device: what the HUD has always shown"), LessonHUD::GlyphText(TEXT("IA_Steer")), FString(TEXT("[Left/Right | R stick]")));
 
@@ -323,7 +330,7 @@ bool FKiteSurfSchoolHintsFollowDevice::RunTest(const FString& Parameters)
 			{
 				continue;
 			}
-			for (const FKiteInputHintContext& Ctx : { Keys, Pad, Tilt, Drag })
+			for (const FKiteInputHintContext& Ctx : { Keys, Pad, Tilt, Drag, TiltPower })
 			{
 				const FString Glyph = LessonHUD::GlyphText(S.InputGlyph, Ctx);
 				TestFalse(FString::Printf(TEXT("%s %s: a glyph on device %d"), *L.Id.ToString(), *S.InputGlyph.ToString(), static_cast<int32>(Ctx.Device)), Glyph.IsEmpty());

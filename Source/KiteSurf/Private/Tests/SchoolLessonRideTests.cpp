@@ -622,7 +622,7 @@ namespace SchoolRideTest
 }
 
 // Lesson A4, upwind: planing first, then a course 25 deg upwind of the beam on each tack gains 50 m
-// on each; carving up hard at once collapses the speed and fails with "Ease the edge".
+// on each; carving up hard on the buoy leg collapses the speed and fails with "Ease the edge".
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA4, "KiteSurf.School.RideA4", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA4::RunTest(const FString& Parameters)
@@ -655,12 +655,16 @@ bool FKiteSurfSchoolRideA4::RunTest(const FString& Parameters)
 	{
 		FLessonRun Run(TEXT("A4"), TEXT("A4bad"));
 		FTacker Tacker;
-		// 75 deg up rather than 55: with a little more trim at the bar's 0.85 (UKiteComponent::
-		// TrimHalfBarDeg) the 55 deg carve lost its speed just slowly enough, 2.5 m/s in a little over
-		// the fault's 4 s, that the board had been off the plane for 5 s first and the lesson said
-		// "Plane first, then carve upwind". Straight up into the harness is the carve this run is for.
-		Tacker.CourseDeg = 75.0f;
-		const ELessonOutcome Outcome = Run.Ride(60.0f, true, [&](FLessonRun& R) { Tacker.Step(R); });
+		// The first step is ridden as the good run rides it, and the carve straight up into the harness
+		// comes on the buoy leg, where "Ease the edge" is the lesson's line. Carved up from the start
+		// (55 deg, as this run was), the board is off the plane within the first step once the bar's
+		// 0.85 has a little more trim (UKiteComponent::TrimHalfBarDeg), and that step's own line,
+		// "Plane first, then carve upwind", comes first.
+		const ELessonOutcome Outcome = Run.Ride(60.0f, true, [&](FLessonRun& R)
+		{
+			Tacker.CourseDeg = R.Director()->GetStepIndex() == 0 ? 25.0f : 75.0f;
+			Tacker.Step(R);
+		});
 		TestEqual(TEXT("Carving straight up loses the leg"), Outcome, ELessonOutcome::AttemptFailed);
 		TestEqual(TEXT("with the line"), Run.Director()->GetLastFaultLine().ToString(), FString(TEXT("Ease the edge")));
 	}

@@ -101,6 +101,15 @@ bool FKiteSurfFeelReport::RunTest(const FString& Parameters)
 				AboveBeamDeg, *Name, C.PlaningShare, C.MeanSpeedKnots, C.UpwindMS, C.EndHeadingAboveBeamDeg, C.MeanStick, C.MeanPullBW, C.LowPullBW, C.HighPullBW, C.SlackShare, C.UnpoppedTakeoffs, C.MaxTensionBW, C.KiteCrashes);
 			bNaN |= Ride.bNaN;
 		}
+		{
+			// The same upwind course with the bar a quarter in: what an overpowered rider does.
+			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model);
+			Ride.Pawn->SheetKite(0.25f);
+			const FCruise C = MeasureCruise(Ride, 30.0f, false, 20.0f, ECruiseEdge::Hard, EdgedKiteLowClockDeg, EdgedKiteHighClockDeg, EdgedKiteBar);
+			UE_LOG(LogKiteSurf, Display, TEXT("FEEL edged cruise +20 deg, bar a quarter in | %s | planing share %.2f | mean %.1f kn | upwind %.2f m/s | ends pointing %+.0f deg | stick %.2f | pull mean %.2f BW (%.2f to %.2f, slack %.2f) | unpopped take-offs %d | max pull %.2f BW | kite crashes %d"),
+				*Name, C.PlaningShare, C.MeanSpeedKnots, C.UpwindMS, C.EndHeadingAboveBeamDeg, C.MeanStick, C.MeanPullBW, C.LowPullBW, C.HighPullBW, C.SlackShare, C.UnpoppedTakeoffs, C.MaxTensionBW, C.KiteCrashes);
+			bNaN |= Ride.bNaN;
+		}
 		for (int32 Seed = 1; Seed <= 2; ++Seed)
 		{
 			FFeelRide Ride(Rig.WindKnots, Rig.AreaM2, Rig.Model, true, Seed);

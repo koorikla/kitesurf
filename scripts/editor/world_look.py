@@ -3,17 +3,16 @@
 Imported by the level scripts (make_open_water_level.py, make_flat_water_level.py,
 make_storm_water_level.py, make_main_menu_level.py), which call spawn_environment() after
 clearing the level and style_ocean() once the ocean exists. make_world_materials.py builds the
-materials it uses (the ocean instances and the cloud material) from the same PRESETS.
+materials it uses (the ocean instances and the volumetric cloud instances) from the same PRESETS.
 
 Look: a stylised but natural cartoon. A saturated, harmonious tropical palette; a warm sun with
-soft shadows and a sea-coloured fill from below; a clear, deep blue sky with puffy mesh clouds
-(no volumetric clouds: they cost too much on the iPhone and look photographic); a mild grade.
+soft shadows and a sea-coloured fill from below; a deep blue sky with soft volumetric clouds
+(fair-weather cumulus, a clearer warm sky, or a heavy grey storm deck); a mild grade.
 Everything here also has to look right without Lumen (r.DynamicGlobalIlluminationMethod=0,
 r.ReflectionMethod=2), which is how the iPhone renders: the sky light and the materials' own
 rim and ambient lift carry the shadows, not bounce light.
 """
 import math
-import random
 
 import unreal
 
@@ -31,13 +30,15 @@ PRESETS = {
     'open': dict(
         sun_pitch=-42.0, sun_yaw=-30.0, sun_intensity=10.0, sun_color=_c(1.0, 0.97, 0.92), sun_angle=2.0,
         sky_intensity=1.25, sky_lower_color=_c(0.05, 0.22, 0.24),
-        rayleigh_scale=0.0331, mie_scale=0.0030, aerial_distance_scale=0.25, rayleigh_color=_c(0.13, 0.37, 1.0),
+        rayleigh_scale=0.0331, mie_scale=0.0040, aerial_distance_scale=1.0, rayleigh_color=_c(0.13, 0.37, 1.0),
         fog_density=0.002, fog_falloff=0.3, fog_color=_c(0.40, 0.62, 1.0),
-        clouds=dict(count=30, radius=(5000.0, 16000.0), height=(1100.0, 2200.0), scale=(18.0, 34.0),
-                    top=_c(1.0, 1.0, 1.0), shadow=_c(0.42, 0.52, 0.80), sun_tint=_c(1.0, 0.93, 0.80),
-                    brightness=1.05, seed=3),
-        ocean=dict(scattering=_c(0.42, 1.0, 0.92, 0.5), absorption=_c(9.0, 150.0, 340.0, 8.0),
-                   roughness=0.07, specular=0.20, near_normal=0.14, far_normal=0.12, foam_boost=1.2, foam_contrast=2.0),
+        # Fair-weather cumulus: the engine's default cloud layer and material, which already reads
+        # as soft, natural cumulus over the sea.
+        clouds=dict(bottom_km=5.0, height_km=10.0, material=dict(
+            Cloud_GlobalCoverage=-0.20, Cloud_GlobalDensity=0.008, Cloud_AlbedoColor=_c(0.98, 0.98, 0.98, 0.5))),
+        # Bright, luminous turquoise: the plugin's white scattering, so the shallow colour glows.
+        ocean=dict(scattering=_c(0.92, 1.0, 1.0, 0.5), absorption=_c(10.0, 150.0, 350.0, 8.0),
+                   roughness=0.04, specular=0.225, near_normal=0.18, far_normal=0.18, foam_boost=1.2, foam_contrast=2.0),
         grade=dict(saturation=1.14, contrast=1.06, tint=_c(1.0, 0.99, 0.97), bloom=0.55, vignette=0.32,
                    exposure_bias=1.0),
     ),
@@ -45,12 +46,12 @@ PRESETS = {
     'flat': dict(
         sun_pitch=-36.0, sun_yaw=-40.0, sun_intensity=9.5, sun_color=_c(1.0, 0.95, 0.88), sun_angle=2.5,
         sky_intensity=1.15, sky_lower_color=_c(0.08, 0.24, 0.24),
-        rayleigh_scale=0.0331, mie_scale=0.0040, aerial_distance_scale=0.25, rayleigh_color=_c(0.16, 0.40, 1.0),
+        rayleigh_scale=0.0331, mie_scale=0.0045, aerial_distance_scale=1.0, rayleigh_color=_c(0.16, 0.40, 1.0),
         fog_density=0.0025, fog_falloff=0.3, fog_color=_c(0.62, 0.66, 0.85),
-        clouds=dict(count=20, radius=(5000.0, 16000.0), height=(1100.0, 2000.0), scale=(16.0, 30.0),
-                    top=_c(1.0, 0.97, 0.93), shadow=_c(0.55, 0.52, 0.78), sun_tint=_c(1.0, 0.82, 0.62),
-                    brightness=1.05, seed=8),
-        ocean=dict(scattering=_c(0.50, 1.0, 1.0, 0.5), absorption=_c(12.0, 190.0, 400.0, 8.0),
+        # Fewer, warmer clouds: a clearer afternoon sky.
+        clouds=dict(bottom_km=5.0, height_km=8.0, material=dict(
+            Cloud_GlobalCoverage=-0.27, Cloud_GlobalDensity=0.007, Cloud_AlbedoColor=_c(1.0, 0.96, 0.90, 0.5))),
+        ocean=dict(scattering=_c(0.95, 1.0, 1.0, 0.5), absorption=_c(12.0, 170.0, 380.0, 8.0),
                    roughness=0.06, specular=0.22, near_normal=0.08, far_normal=0.08, foam_boost=1.1, foam_contrast=2.0),
         grade=dict(saturation=1.15, contrast=1.05, tint=_c(1.02, 0.99, 0.95), bloom=0.65, vignette=0.35,
                    exposure_bias=1.0),
@@ -61,11 +62,11 @@ PRESETS = {
     'storm': dict(
         sun_pitch=-16.0, sun_yaw=-110.0, sun_intensity=7.0, sun_color=_c(0.92, 0.93, 1.0), sun_angle=3.0,
         sky_intensity=1.0, sky_lower_color=_c(0.04, 0.12, 0.14),
-        rayleigh_scale=0.030, mie_scale=0.0060, aerial_distance_scale=0.12, rayleigh_color=_c(0.175, 0.41, 1.0),
+        rayleigh_scale=0.030, mie_scale=0.0060, aerial_distance_scale=0.6, rayleigh_color=_c(0.175, 0.41, 1.0),
         fog_density=0.03, fog_falloff=1.2, fog_color=_c(0.36, 0.44, 0.52),
-        clouds=dict(count=52, radius=(3000.0, 12000.0), height=(700.0, 1400.0), scale=(26.0, 50.0),
-                    top=_c(0.70, 0.74, 0.82), shadow=_c(0.24, 0.28, 0.38), sun_tint=_c(1.0, 0.92, 0.80),
-                    brightness=0.34, seed=21),
+        # Heavy grey: a low, thick, nearly closed layer of dark cloud with breaks for the sun.
+        clouds=dict(bottom_km=1.5, height_km=6.0, material=dict(
+            Cloud_GlobalCoverage=0.20, Cloud_GlobalDensity=0.02, Cloud_AlbedoColor=_c(0.50, 0.53, 0.58, 0.5))),
         ocean=dict(scattering=_c(0.22, 0.55, 0.60, 0.5), absorption=_c(6.0, 70.0, 120.0, 8.0),
                    roughness=0.09, specular=0.22, near_normal=0.18, far_normal=0.14, foam_boost=2.0, foam_contrast=3.0),
         grade=dict(saturation=0.92, contrast=1.10, tint=_c(0.93, 0.98, 1.04), bloom=0.45, vignette=0.45,
@@ -119,7 +120,7 @@ def spawn_environment(preset, with_clouds=True, with_post=True):
     atmosphere.set_editor_property('rayleigh_scattering', p['rayleigh_color'])
     atmosphere.set_editor_property('rayleigh_scattering_scale', p['rayleigh_scale'])
     atmosphere.set_editor_property('mie_scattering_scale', p['mie_scale'])
-    # Far scenery (islands, clouds) keeps its colour instead of fading into the blue.
+    # How quickly far scenery fades into the sky's colour (1 is the engine's own).
     atmosphere.set_editor_property('aerial_pespective_view_distance_scale', p['aerial_distance_scale'])
     spawned['sky'] = sky
 
@@ -151,38 +152,22 @@ def spawn_environment(preset, with_clouds=True, with_post=True):
 
 
 def spawn_clouds(preset):
-    """A ring of puffy mesh clouds far round the spot: cheap, readable and the same on every platform.
-
-    They sit 5 to 26 km out and a kilometre or two up, so a session's ride (a few km) barely moves
-    them against the horizon. Placed with a fixed seed: the same level every run.
-    """
+    """The spot's volumetric cloud layer: the engine's simple cloud material, tuned per spot
+    (MI_VolumetricCloud_<Spot>, made by make_world_materials.py). The engine's scalability sets the
+    cost: effects quality 1 (medium: the iPhone's IOS_Epic profile in Config/DefaultDeviceProfiles.ini,
+    and the comparison captures) takes fewer samples
+    per pixel, and 0 turns the clouds off (BaseScalability.ini, r.VolumetricCloud.*)."""
     c = PRESETS[preset]['clouds']
-    rng = random.Random(c['seed'])
-    meshes = [unreal.EditorAssetLibrary.load_asset(f'/Game/Meshes/SM_Cloud{k}') for k in range(3)]
-    if not all(meshes):
-        raise RuntimeError('SM_Cloud0..2 are missing: run import_spot_assets.py first')
-    material = unreal.EditorAssetLibrary.load_asset(f'{MATERIAL_DIR}/MI_Cloud_{_material_preset(preset)}')
+    material_path = f'{MATERIAL_DIR}/MI_VolumetricCloud_{_material_preset(preset).capitalize()}'
+    material = unreal.EditorAssetLibrary.load_asset(material_path)
     if not material:
-        raise RuntimeError('The cloud material is missing: run make_world_materials.py first')
-    clouds = []
-    for k in range(c['count']):
-        # Spread round the whole sky, a little denser downwind (+X) where the camera mostly looks.
-        angle = (k + rng.uniform(-0.35, 0.35)) / c['count'] * 2.0 * math.pi
-        radius = rng.uniform(*c['radius']) * 100.0
-        x, y = math.cos(angle) * radius, math.sin(angle) * radius
-        z = rng.uniform(*c['height']) * 100.0
-        scale = rng.uniform(*c['scale'])
-        actor = _spawn(unreal.StaticMeshActor, unreal.Vector(x, y, z),
-                       unreal.Rotator(0.0, 0.0, math.degrees(angle) + 90.0 + rng.uniform(-30.0, 30.0)), f'Cloud{k:02d}')
-        comp = actor.static_mesh_component
-        comp.set_editor_property('mobility', unreal.ComponentMobility.STATIC)
-        comp.set_static_mesh(meshes[k % len(meshes)])
-        comp.set_material(0, material)
-        comp.set_editor_property('cast_shadow', False)
-        comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-        actor.set_actor_scale3d(unreal.Vector(scale, scale * rng.uniform(0.8, 1.1), scale * rng.uniform(0.7, 1.0)))
-        clouds.append(actor)
-    return clouds
+        raise RuntimeError(f'{material_path} is missing: run make_world_materials.py first')
+    cloud = _spawn(unreal.VolumetricCloud, unreal.Vector(0, 0, 0), label='VolumetricCloud')
+    comp = cloud.get_component_by_class(unreal.VolumetricCloudComponent)
+    comp.set_editor_property('layer_bottom_altitude', c['bottom_km'])
+    comp.set_editor_property('layer_height', c['height_km'])
+    comp.set_editor_property('material', material)
+    return cloud
 
 
 def spawn_post_process(preset):

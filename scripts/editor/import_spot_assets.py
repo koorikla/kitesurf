@@ -1,11 +1,11 @@
-"""Generates and imports the world's props (island, sandbar, sea life, rocks, coral, boat, clouds).
+"""Generates and imports the world's props (island, sandbar, sea life, rocks, coral, boat, spray puff).
 
-    scripts/run-python.sh scripts/editor/make_world_materials.py   # first: the materials
+    scripts/run-python.sh scripts/editor/make_world_materials.py -AllowCommandletRendering -vulkan -RenderOffScreen   # first: the materials
     scripts/run-python.sh scripts/editor/import_spot_assets.py
 
 The geometry comes from world_props.generate_spot(), written to Saved/Geometry. Each mesh slot is
-named after a prop material (MI_Prop<Slot>, made by make_world_materials.py); clouds get theirs
-in the level. This is separate from import_geometry.py so that changing the scenery does not
+named after a prop material (MI_Prop<Slot>, made by make_world_materials.py); the spray puff
+wears M_WaterSpray. This is separate from import_geometry.py so that changing the scenery does not
 re-import the kite, board and riders.
 """
 import os
@@ -26,9 +26,7 @@ asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 editor_assets = unreal.EditorAssetLibrary
 
 def material_for(slot_name):
-    if slot_name == 'Cloud':
-        path = '/Game/Materials/MI_Cloud_open'
-    elif slot_name == 'Spray':
+    if slot_name == 'Spray':
         path = '/Game/Materials/M_WaterSpray'
     else:
         path = f'/Game/Materials/MI_Prop{slot_name}'

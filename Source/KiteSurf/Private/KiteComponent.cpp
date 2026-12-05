@@ -112,6 +112,8 @@ UKiteComponent::UKiteComponent()
 	AirStallGuardMarginDeg = 3.0f;
 	StallGuardAfterLandingSeconds = 3.0f;
 	AirLoopDriftWindShare = 0.5f;
+	AirLoopMaxFeltDriftShare = 0.35f;
+	AirLoopCatchWindM = 21.0f;
 	AirLoopMinSteeringFlowMS = 18.0f;
 	bLowParkAssist = false;
 	LowParkElevationDeg = 45.0f;
@@ -1151,6 +1153,9 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 	const bool bAtLineLength = DistanceCm >= LineLengthCm - TautSlackCm;
 	const bool bTaut = bAtLineLength && TensionNeeded > 0.0f;
 
+	// The catch (AirLoopMaxFeltDriftShare): a loop in the air is flown on through slack lines.
+	const bool bLoopTurnsSlack = bRiderAirborne && bLooping && AirLoopMaxFeltDriftShare > 0.0f;
+
 	FVector Force;
 	float Tension = 0.0f;
 	if (bTaut)
@@ -1165,25 +1170,29 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 		// Slack lines. With a little slack the canopy keeps its shape and keeps flying, which is
 		// what takes the slack back up: a rider who pops towards the kite does not drop it. With
 		// a lot of slack nothing holds it to the wind and it is a sheet in the air: drag and weight.
-		const float Collapse = FMath::Clamp((LineLengthCm - TautSlackCm - DistanceCm) / FMath::Max(SlackCollapseCm, 1.0f), 0.0f, 1.0f);
+		// A loop thrown in the air keeps its shape through the slack and keeps turning (the catch).
+		const float Collapse = bLoopTurnsSlack ? 0.0f : FMath::Clamp((LineLengthCm - TautSlackCm - DistanceCm) / FMath::Max(SlackCollapseCm, 1.0f), 0.0f, 1.0f);
 		const FVector SheetForce = HalfRhoFlatArea * SlackDragCoefficient * FlowSpeed * Airflow;
 		Force = FMath::Lerp(FlyingForce, SheetForce, Collapse) + Weight;
 		LastStepDebug.LiftN = LiftForce * (1.0f - Collapse);
 		LastStepDebug.SideN = SideForce * (1.0f - Collapse);
 		LastStepDebug.DragN = FMath::Lerp(DragForce, SheetForce, Collapse);
-		TurnRateRadS = 0.0f;
 		AirspeedCmS = PlaneFlowSpeed * CmPerM;
 		AngleOfAttackDeg = AlphaDeg;
 
 		// A loose canopy is still hanging from its bridle: the rider keeps its nose towards the
 		// edge of the window, so when the lines come tight it flies out of the window rather than
-		// diving into the water.
-		if (StepSeconds > 0.0f)
+		// diving into the water. A loop in the air carries on round instead (below).
+		if (!bLoopTurnsSlack)
 		{
-			const FVector WindFelt = (Wind - RiderVelocity) / CmPerM;
-			const FVector CrossLineWind = WindFelt - FVector::DotProduct(WindFelt, Dir) * Dir;
-			const FVector OutOfWindow = CrossLineWind.SizeSquared() > 0.25f ? TangentTowards(Dir, -CrossLineWind) : TangentTowards(Dir, FVector::UpVector);
-			KiteHeading = TangentTowards(Dir, FMath::Lerp(Nose, OutOfWindow, FMath::Clamp(4.0f * StepSeconds, 0.0f, 1.0f)));
+			TurnRateRadS = 0.0f;
+			if (StepSeconds > 0.0f)
+			{
+				const FVector WindFelt = (Wind - RiderVelocity) / CmPerM;
+				const FVector CrossLineWind = WindFelt - FVector::DotProduct(WindFelt, Dir) * Dir;
+				const FVector OutOfWindow = CrossLineWind.SizeSquared() > 0.25f ? TangentTowards(Dir, -CrossLineWind) : TangentTowards(Dir, FVector::UpVector);
+				KiteHeading = TangentTowards(Dir, FMath::Lerp(Nose, OutOfWindow, FMath::Clamp(4.0f * StepSeconds, 0.0f, 1.0f)));
+			}
 		}
 	}
 	bLinesTaut = bTaut;
@@ -1199,7 +1208,7 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 	// has the same radius at any speed above MinSteeringFlowMS, and a kite depowered past the bar's
 	// middle turns more slowly (GetSteeringTurnRateScale). The nose also swings to face the flow, and gravity drops it towards the water when the kite is slow and flying
 	// across the window (Fechner's turn-rate law, docs/physics/research.md 1.4).
-	if (bTaut)
+	if (bTaut || bLoopTurnsSlack)
 	{
 		const FVector Right = FVector::CrossProduct(Nose, Dir);
 		const float PowerTurnScale = GetSteeringTurnRateScale();
@@ -1439,12 +1448,32 @@ void UKiteComponent::StepKite(float StepSeconds)
 	BarReadSeconds = FMath::Max(SimTimeSeconds - GetSteeringDeadTimeSeconds(), BarReadSeconds);
 	const float BarAtKite = GetRecordedSteer(BarReadSeconds);
 	FVector Wind = GetWindAt(KiteWorldPosition);
-	if (bRiderAirborne && bLooping && AirLoopDriftWindShare > 0.0f)
+	SecondsSinceAirLoop = !bRiderAirborne ? 1000.0f : (bLooping ? 0.0f : SecondsSinceAirLoop + FMath::Max(StepSeconds, 0.0f));
+	// The loop's wind is whole through the loop and fades out over the catch after it.
+	float LoopWind = 0.0f;
+	if (bRiderAirborne && bLooping)
+	{
+		LoopWind = 1.0f;
+	}
+	else if (bRiderAirborne && AirLoopMaxFeltDriftShare > 0.0f && AirLoopCatchWindM > 0.0f)
+	{
+		const float CatchSeconds = AirLoopCatchWindM * CmPerM / FMath::Max(static_cast<float>(Wind.Size()), 100.0f);
+		LoopWind = FMath::Clamp(1.0f - SecondsSinceAirLoop / CatchSeconds, 0.0f, 1.0f);
+	}
+	if (LoopWind > 0.0f && AirLoopDriftWindShare > 0.0f)
 	{
 		// A loop in the air flies in (this share of) the wind the rider left the water in: their drift
-		// downwind since does not take the wind out of it (AirLoopDriftWindShare).
+		// downwind since does not take the wind out of it (AirLoopDriftWindShare). With the catch
+		// (AirLoopMaxFeltDriftShare) it never feels more drift than that share of the wind's speed, and
+		// keeps this wind, fading, for a while after the loop (AirLoopCatchWindM).
 		const FVector Downwind = GetDownwindDir();
-		Wind += AirLoopDriftWindShare * FMath::Max(FVector::DotProduct(RiderVelocity, Downwind), 0.0f) * Downwind;
+		const float DriftCmS = FMath::Max(FVector::DotProduct(RiderVelocity, Downwind), 0.0f);
+		float FeltCmS = (1.0f - AirLoopDriftWindShare) * DriftCmS;
+		if (AirLoopMaxFeltDriftShare > 0.0f)
+		{
+			FeltCmS = FMath::Min(FeltCmS, AirLoopMaxFeltDriftShare * FMath::Max(FVector::DotProduct(Wind, Downwind), 0.0f));
+		}
+		Wind += LoopWind * (DriftCmS - FeltCmS) * Downwind;
 	}
 	SecondsSinceRiderAirborne = bRiderAirborne ? 0.0f : SecondsSinceRiderAirborne + FMath::Max(StepSeconds, 0.0f);
 	AppliedSteer = ComputeSteering(StepSeconds, BarAtKite, RiderVelocity, Wind);

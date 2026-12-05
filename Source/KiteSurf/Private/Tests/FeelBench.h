@@ -623,6 +623,7 @@ namespace KiteFeel
 		float PeakKiteSpeedMS = 0.0f;    // the kite's speed relative to the rider while they are in the air
 		float MeanAirspeedMS = 0.0f;     // the air over the canopy, averaged over the time in the air
 		float LoopPeakPullBW = 0.0f;     // the hardest the lines pulled while the loop's bar was over: the yank
+		float LoopSeconds = 0.0f;        // how long the loop's bar was over
 		float LoopHeightLossCm = 0.0f;   // the rider's height when the loop's bar went over, less their height as the nose came round
 		float PopUpPullBW = 0.0f;        // the lines' upward pull as the rider left the water
 		float TakeoffSpeedMS = 0.0f;     // the rider's upward speed just after
@@ -644,9 +645,13 @@ namespace KiteFeel
 	 * The jump a player does: ride, hold the jump button to load the edge, send the kite hard back
 	 * over the top, let go to pop when Timing says (or be lifted first), pull the bar in, and in the air leave the bar centred. With bLoop the bar is held hard
 	 * over the way the kite was sent once the climb has run out, LoopAfterSeconds into the air at the
-	 * earliest, until the nose has gone once round: one kite loop.
+	 * earliest, until the nose has gone once round: one kite loop. LoopBelowClimbCmS is the climb that
+	 * counts as run out (a large number starts the loop LoopAfterSeconds into the air whatever the
+	 * climb: a loop thrown on the way up), LoopWay -1 loops against the way the kite was sent, and
+	 * AirFrame, if set, is called after every frame in the air with the seconds in it.
 	 */
-	inline FJump MeasureJump(FFeelRide& Ride, EPopTiming Timing = EPopTiming::Peak, bool bLoop = false, float LoopAfterSeconds = 0.6f, float SettleSeconds = 5.0f)
+	inline FJump MeasureJump(FFeelRide& Ride, EPopTiming Timing = EPopTiming::Peak, bool bLoop = false, float LoopAfterSeconds = 0.6f, float SettleSeconds = 5.0f,
+		float LoopBelowClimbCmS = 200.0f, float LoopWay = 1.0f, TFunctionRef<void(float)> AirFrame = [](float) {})
 	{
 		FJump Out;
 		const float Side = Ride.RidingSide();
@@ -710,7 +715,7 @@ namespace KiteFeel
 				{
 					// One loop, started as the climb runs out: the bar hard over the way the kite was sent
 					// until the nose has nearly gone round, then let go.
-					if (!bLoopStarted && Air >= LoopAfterSeconds && Ride.Board->Velocity.Z < 200.0f)
+					if (!bLoopStarted && Air >= LoopAfterSeconds && Ride.Board->Velocity.Z < LoopBelowClimbCmS)
 					{
 						bLoopStarted = true;
 						LoopStartHeightCm = Ride.Board->GetCurrentJumpHeight();
@@ -720,12 +725,14 @@ namespace KiteFeel
 						bLoopDone = true;
 						Out.LoopHeightLossCm = LoopStartHeightCm - Ride.Board->GetCurrentJumpHeight();
 					}
-					Ride.Pawn->SteerKite(bLoopStarted && !bLoopDone ? -Side : 0.0f);
+					Ride.Pawn->SteerKite(bLoopStarted && !bLoopDone ? -Side * LoopWay : 0.0f);
 					if (bLoopStarted && !bLoopDone)
 					{
 						Out.LoopPeakPullBW = FMath::Max(Out.LoopPeakPullBW, Ride.BodyWeights(Ride.Kite->GetLineTensionN()));
+						Out.LoopSeconds += FrameSeconds;
 					}
 				}
+				AirFrame(Air);
 			}
 			else if (Out.bLeftTheWater || T > 1.0f)
 			{

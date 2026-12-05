@@ -793,6 +793,27 @@ public:
 	float AirLoopDriftWindShare;
 
 	/**
+	 * The catch, an arcade assist with AirLoopDriftWindShare: a kite looped in the air never feels the
+	 * rider drifting downwind faster than this share of the wind's speed, and keeps that wind until
+	 * the landing. A loop thrown on the way up yanks the rider's speed across the wind round into
+	 * drift (12 m/s of board speed in 30 kn becomes 17 m/s downwind, faster than the wind), and a kite
+	 * left in what air remains goes slack and drops them from the top. 0 leaves the drift unbounded
+	 * and ends the loop's wind with the loop. Estimate, tuned on KiteSurf.Physics.AirLoopFromClimbCompletes.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float AirLoopMaxFeltDriftShare;
+
+	/**
+	 * How long after a loop in the air the kite keeps the loop's wind, fading out: the catch. It is
+	 * given as the distance the wind blows in that time (m), so it is 2.0 s in 20 kn and 1.4 s in
+	 * 30 kn: the 9 m^2 in 20 kn needs 1.75 s or more to land a loop thrown 0.3 s into an 8 m jump,
+	 * and in 30 kn more than 1.5 s lands its loops harder (the assisted kite tows the rider downwind;
+	 * kept to the landing, 8 s and 175 m). Estimate, tuned on KiteSurf.Physics.AirLoopFromClimbCompletes.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float AirLoopCatchWindM;
+
+	/**
 	 * A loop with the rider in the air turns at least as fast as in this much air over the canopy
 	 * (m/s; the turn rate is the flow over MinTurnRadiusCm), nose up or down. A loop slower than the
 	 * jump has time for ends in the water. 0 is the plain law (MinSteeringFlowMS, nose down only).
@@ -1115,6 +1136,8 @@ protected:
 	float SecondsSinceRiderAirborne = 1000.0f;
 	bool bLooping;
 	float LoopSide;
+	/** Seconds since the last loop in this flight ended (0 while looping; large when none was thrown): the catch fades with it (AirLoopCatchWindM). */
+	float SecondsSinceAirLoop = 1000.0f;
 	/** The rider was in the air at the last ComputeSteering: tells the step they left the water on. */
 	bool bSteeredAirborne = false;
 	/** The side (+1, -1) of a full bar held since the rider left the water, which does not loop in the air; 0 when none. */

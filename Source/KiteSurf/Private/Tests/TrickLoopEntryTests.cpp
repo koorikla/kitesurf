@@ -561,6 +561,11 @@ bool FKiteSurfKiteAirReverseMakesSLoop::RunTest(const FString& Parameters)
 	// (sinking 2 m/s, just past the apex of a 16 m jump) half a loop one way and half the other. The
 	// jump's record names it. Begun on the way up the first half goes slack and the S is never drawn.
 	const float SLoopMaxClimbCmS = -200.0f;
+	// With the catch (AirLoopCatchWindM) the kite has air after the bar is centred, and a second half
+	// towards the side of travel is carried on round by the hold: let go at 190 deg it comes to 360, a
+	// whole loop and no S; let go at 150 it comes to 348. The other order is let go at 190 as before
+	// (189 deg; at 150 it is short of a half).
+	const float JumpReleaseTowardsTravelDeg = 150.0f;
 	for (const float First : { 1.0f, -1.0f })
 	{
 		FEntryRideFixture Ride(30.0f, 1.0f);
@@ -578,7 +583,7 @@ bool FKiteSurfKiteAirReverseMakesSLoop::RunTest(const FString& Parameters)
 		};
 		const FAirBarResult Run = RunAirBar(Ride, {
 			FAirBarPhase{ First, OpenTurnAtLeast(static_cast<int32>(First), ReverseAtDeg) },
-			FAirBarPhase{ -First, OpenTurnAtLeast(static_cast<int32>(-First), ReleaseAtDeg) } }, 0.3f, SLoopMaxClimbCmS);
+			FAirBarPhase{ -First, OpenTurnAtLeast(static_cast<int32>(-First), First < 0.0f ? JumpReleaseTowardsTravelDeg : ReleaseAtDeg) } }, 0.3f, SLoopMaxClimbCmS);
 		FString Text;
 		NewJumpLoops(Ride.Kite, Run.FirstRecordIndex, Text);
 		const TArray<FTrickLoop> Kinds = TrickRecognition::ClassifyLoops(Run.Jump.Loops);

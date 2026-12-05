@@ -71,7 +71,9 @@ bool FKiteSurfAssetsNoNaniteOnMobileMeshes::RunTest(const FString& Parameters)
 			continue;
 		}
 		Found.Add(Path);
+#if WITH_EDITORONLY_DATA // IsNaniteEnabled() only exists with editor data; game builds (iOS) have no Nanite settings
 		TestFalse(FString::Printf(TEXT("%s is not Nanite, so a phone draws the full mesh and not a coarse fallback"), *Path), Mesh->IsNaniteEnabled());
+#endif
 
 		int32 Budget = MaxTrianglesPerMesh;
 		for (const FBudget& Entry : Budgets)
@@ -98,7 +100,9 @@ bool FKiteSurfAssetsNoNaniteOnMobileMeshes::RunTest(const FString& Parameters)
 		if (Mesh)
 		{
 			++SkeletalMeshes;
+#if WITH_EDITORONLY_DATA // IsNaniteEnabled() only exists with editor data; game builds (iOS) have no Nanite settings
 			TestFalse(FString::Printf(TEXT("%s is not Nanite"), *Asset.PackageName.ToString()), Mesh->IsNaniteEnabled());
+#endif
 		}
 	}
 	TestTrue(FString::Printf(TEXT("The scan of /Game found the skinned riders (%d skeletal meshes)"), SkeletalMeshes), SkeletalMeshes >= 3);

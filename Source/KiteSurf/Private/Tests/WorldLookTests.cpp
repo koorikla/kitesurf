@@ -64,7 +64,9 @@ bool FKiteSurfAssetsWorldProps::RunTest(const FString& Parameters)
 		}
 		// The iPhone has no Nanite and would draw a Nanite mesh's coarse fallback: the props are
 		// modest meshes drawn as they are, so their smooth shapes survive on every platform.
+#if WITH_EDITORONLY_DATA // IsNaniteEnabled() only exists with editor data; game builds (iOS) have no Nanite settings
 		TestFalse(FString::Printf(TEXT("%s is not a Nanite mesh"), Prop.Path), Mesh->IsNaniteEnabled());
+#endif
 		for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
 		{
 			TestTrue(FString::Printf(TEXT("%s slot %s uses a project material"), Prop.Path, *Slot.MaterialSlotName.ToString()),

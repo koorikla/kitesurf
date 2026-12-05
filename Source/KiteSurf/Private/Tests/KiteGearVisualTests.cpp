@@ -80,7 +80,9 @@ bool FKiteSurfAssetsKiteModelsAreInflatables::RunTest(const FString& Parameters)
 		const int32 Triangles = Mesh->GetNumTriangles(0);
 		TestTrue(FString::Printf(TEXT("%s is within the phone budget (%d triangles, at most %d)"), *Name, Triangles, MaxKiteTriangles), Triangles > 2000 && Triangles <= MaxKiteTriangles);
 		// Phones have no Nanite: a Nanite mesh would draw there as its coarse fallback.
+#if WITH_EDITORONLY_DATA // IsNaniteEnabled() only exists with editor data; game builds (iOS) have no Nanite settings
 		TestFalse(FString::Printf(TEXT("%s draws its full mesh everywhere, not a Nanite fallback"), *Name), Mesh->IsNaniteEnabled());
+#endif
 
 		// The lines meet the kite at its sockets: the steering lines out at the wingtips, the power lines
 		// inboard on the bridle below the leading edge.
@@ -131,7 +133,9 @@ bool FKiteSurfAssetsKiteModelsAreInflatables::RunTest(const FString& Parameters)
 			TestEqual(FString::Printf(TEXT("%s draws with one material"), Path), Mesh->GetStaticMaterials().Num(), 1);
 			TestTrue(FString::Printf(TEXT("%s uses M_KiteGear"), Path), Mesh->GetMaterial(0) && Mesh->GetMaterial(0)->GetName() == TEXT("M_KiteGear"));
 			TestTrue(FString::Printf(TEXT("%s is cheap (%d triangles)"), Path, Mesh->GetNumTriangles(0)), Mesh->GetNumTriangles(0) <= 2500);
+#if WITH_EDITORONLY_DATA // IsNaniteEnabled() only exists with editor data; game builds (iOS) have no Nanite settings
 			TestFalse(FString::Printf(TEXT("%s is not a Nanite mesh"), Path), Mesh->IsNaniteEnabled());
+#endif
 		}
 	}
 	const UStaticMesh* Bar = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Meshes/SM_ControlBar.SM_ControlBar"));

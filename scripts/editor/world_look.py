@@ -154,7 +154,8 @@ def spawn_environment(preset, with_clouds=True, with_post=True):
 def spawn_clouds(preset):
     """The spot's volumetric cloud layer: the engine's simple cloud material, tuned per spot
     (MI_VolumetricCloud_<Spot>, made by make_world_materials.py). The engine's scalability sets the
-    cost: effects quality 1 (medium, as the captures and lower-end devices use) takes fewer samples
+    cost: effects quality 1 (medium: the iPhone's IOS_Epic profile in Config/DefaultDeviceProfiles.ini,
+    and the comparison captures) takes fewer samples
     per pixel, and 0 turns the clouds off (BaseScalability.ini, r.VolumetricCloud.*)."""
     c = PRESETS[preset]['clouds']
     material_path = f'{MATERIAL_DIR}/MI_VolumetricCloud_{_material_preset(preset).capitalize()}'

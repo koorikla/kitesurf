@@ -4,6 +4,7 @@
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfMenuStyle.h"
 #include "UI/KiteSurfMenuLayout.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "UI/KiteSurfSaveGame.h"
 #include "UI/KiteSurfGearPreview.h"
@@ -33,9 +34,10 @@ namespace
 {
 	const float MinWindKnots = KiteGear::MinWindKnots;
 	const float MaxWindKnots = KiteGear::MaxWindKnots;
-	const FLinearColor LabelColor(0.75f, 0.82f, 0.9f);
-	const FLinearColor HintColor(0.55f, 0.75f, 0.9f);
-	const FLinearColor TitleColor(1.0f, 0.85f, 0.2f);
+	// The HUD's palette (KiteHUDPalette), so the menus and the HUD read as one game.
+	const FLinearColor& LabelColor = KiteHUDPalette::Ink;
+	const FLinearColor& HintColor = KiteHUDPalette::InkDim;
+	const FLinearColor& TitleColor = KiteHUDPalette::Gold;
 }
 
 UKiteSurfGearWidget::UKiteSurfGearWidget(const FObjectInitializer& ObjectInitializer)
@@ -135,28 +137,32 @@ void UKiteSurfGearWidget::UpdatePreview()
 TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 {
 	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
-	auto Arrow = [&Layout](const TCHAR* Glyph, TFunction<void()> OnClicked)
+	auto Arrow = [&Layout](EKiteMenuIcon Icon, TFunction<void()> OnClicked)
 	{
-		return SNew(SBox)
-			.MinDesiredWidth(Layout.bTouch ? Layout.MinTarget : 0.0f)
-			.MinDesiredHeight(Layout.bTouch ? Layout.MinTarget : 0.0f)
+		// A round glass button with a chevron.
+		const float Side = Layout.bTouch ? Layout.MinTarget : 40.0f;
+		TSharedPtr<SButton> Button;
+		const TSharedRef<SWidget> Result = SNew(SBox)
+			.WidthOverride(Side)
+			.HeightOverride(Side)
 			[
-				SNew(SButton)
+				SAssignNew(Button, SButton)
 				.IsFocusable(false)
 				.HAlign(HAlign_Center)
 				.VAlign(VAlign_Center)
+				.ContentPadding(FMargin(0.0f))
 				.OnClicked_Lambda([OnClicked]()
 				{
 					OnClicked();
 					return FReply::Handled();
 				})
 				[
-					SNew(STextBlock)
-					.Text(FText::FromString(Glyph))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
-					.Margin(FMargin(10.0f, 2.0f))
+					KiteSurfMenuStyle::MakeIcon(Icon, Side * 0.38f)
 				]
 			];
+		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
+		Button->SetContentPadding(FMargin(-14.0f, -4.0f)); // undo the pill's side padding: this one is round
+		return Result;
 	};
 
 	const float PreviewWidth = PreviewDisplayWidth;
@@ -172,7 +178,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
 			[
-				Arrow(TEXT("<"), [this]() { CycleRiderBack(); })
+				Arrow(EKiteMenuIcon::Left, [this]() { CycleRiderBack(); })
 			]
 			+ SHorizontalBox::Slot()
 			.FillWidth(1.0f)
@@ -186,7 +192,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
 			[
-				Arrow(TEXT(">"), [this]() { CycleRider(); })
+				Arrow(EKiteMenuIcon::Right, [this]() { CycleRider(); })
 			]
 		]
 		+ SVerticalBox::Slot()
@@ -209,9 +215,9 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 			.HeightOverride(PreviewHeight)
 			[
 				SNew(SBorder)
-				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderImage(KiteSurfMenuStyle::GetCardBrush())
 				.BorderBackgroundColor(FLinearColor(0.02f, 0.06f, 0.12f, 1.0f))
-				.Padding(0.0f)
+				.Padding(6.0f)
 				.Cursor(EMouseCursor::GrabHand)
 				.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& Event)
 				{
@@ -351,10 +357,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		.AutoHeight()
 		.Padding(20.0f, 14.0f, 20.0f, 4.0f)
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("GEAR")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 26))
-			.ColorAndOpacity(TitleColor)
+			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("GEAR")), 28)
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
@@ -409,7 +412,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 				[
 					SAssignNew(WindText, STextBlock)
 					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-					.ColorAndOpacity(FLinearColor(0.3f, 0.8f, 1.0f))
+					.ColorAndOpacity(KiteHUDPalette::Accent)
 				]
 			]
 		]
@@ -438,48 +441,13 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		.FillWidth(1.0f)
 		.Padding(0.0f, 0.0f, 6.0f, 0.0f)
 		[
-			SNew(SBox)
-			.MinDesiredHeight(Layout.MinTarget)
-			[
-				SAssignNew(ConfirmButton, SButton)
-				.IsFocusable(false)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
-				.OnClicked_Lambda([this]()
-				{
-					Confirm();
-					return FReply::Handled();
-				})
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(bDuringRide ? TEXT("APPLY") : TEXT("RIDE")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-					.Margin(FMargin(10.0f, 6.0f))
-				]
-			]
+			KiteSurfMenuStyle::MakeButton(ConfirmButton, EKiteButtonKind::Primary, FText::FromString(bDuringRide ? TEXT("APPLY") : TEXT("RIDE")),
+				bDuringRide ? EKiteMenuIcon::Check : EKiteMenuIcon::Play, 18, Layout.MinTarget, [this]() { Confirm(); })
 		]
 		+ SHorizontalBox::Slot()
 		.AutoWidth()
 		[
-			SNew(SBox)
-			.MinDesiredHeight(Layout.MinTarget)
-			[
-				SAssignNew(BackButton, SButton)
-				.IsFocusable(false)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
-				.OnClicked_Lambda([this]()
-				{
-					Cancel();
-					return FReply::Handled();
-				})
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("BACK")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-					.Margin(FMargin(10.0f, 6.0f))
-				]
-			]
+			KiteSurfMenuStyle::MakeButton(BackButton, EKiteButtonKind::Quiet, FText::FromString(TEXT("BACK")), EKiteMenuIcon::Back, 18, Layout.MinTarget, [this]() { Cancel(); })
 		];
 
 	const TSharedRef<SVerticalBox> SpotRows = SNew(SVerticalBox)
@@ -487,10 +455,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		.AutoHeight()
 		.Padding(20.0f, 14.0f, 20.0f, 4.0f)
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("SPOT")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 26))
-			.ColorAndOpacity(TitleColor)
+			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("SPOT")), 28)
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
@@ -622,7 +587,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 	{
 		Root = SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.75f))
+			.BorderBackgroundColor(KiteSurfMenuStyle::GetScrimColor())
 			.Padding(0.0f)
 			[
 				Root
@@ -633,16 +598,14 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		Root = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root);
 	}
 
-	if (Layout.bTouch)
+	for (const TSharedPtr<SButton>& Button : { KiteSizeButton, KiteModelButton, BoardButton, RiderButton, MapButton, SandbarsButton, IslandsButton, SharksButton })
 	{
-		for (const TSharedPtr<SButton>& Button : { KiteSizeButton, KiteModelButton, BoardButton, RiderButton, MapButton, SandbarsButton, IslandsButton, SharksButton })
-		{
-			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
-		}
-		if (WindSlider.IsValid())
-		{
-			WindSlider->SetStyle(KiteSurfMenuLayout::GetTouchSliderStyle());
-		}
+		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
+		KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
+	}
+	if (WindSlider.IsValid())
+	{
+		WindSlider->SetStyle(&KiteSurfMenuStyle::GetSliderStyle(Layout.bTouch));
 	}
 
 	UpdateTexts();
@@ -728,9 +691,10 @@ FKiteMenuNavigator::FItem UKiteSurfGearWidget::MakeKiteSizeItem()
 	const TWeakPtr<SButton> WeakButton = KiteSizeButton;
 	Item.Highlight = [WeakButton](bool bSelected)
 	{
-		if (const TSharedPtr<SButton> Pinned = WeakButton.Pin())
+		const TSharedPtr<SButton> Pinned = WeakButton.Pin();
+		if (Pinned.IsValid() && !KiteSurfMenuStyle::SetButtonSelected(Pinned, bSelected))
 		{
-			Pinned->SetBorderBackgroundColor(bSelected ? FLinearColor(1.0f, 0.8f, 0.15f) : FLinearColor::White);
+			Pinned->SetBorderBackgroundColor(bSelected ? KiteHUDPalette::Accent : FLinearColor::White);
 		}
 	};
 	return Item;

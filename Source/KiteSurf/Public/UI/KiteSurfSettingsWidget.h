@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Styling/SlateBrush.h"
 #include "UI/KiteSurfMenuNavigator.h"
 #include "GenericPlatform/GenericWindow.h"
 #include "RiderCharacter.h"
@@ -299,4 +300,8 @@ private:
 	TSharedPtr<SButton> SlateBackButton;
 	/** The rows, which scroll on a short screen. */
 	TSharedPtr<class SScrollBox> ScrollBox;
+	/** The menu art behind the screen when it is opened from the main menu rather than over the paused game. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UTexture2D> BackgroundTexture;
+	FSlateBrush BackgroundBrush;
 };

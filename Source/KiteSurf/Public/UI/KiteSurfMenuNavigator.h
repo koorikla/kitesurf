@@ -54,6 +54,9 @@ public:
 	int32 Num() const { return Items.Num(); }
 	int32 GetSelected() const { return Selected; }
 
+	/** The control on screen for an item, if it is still alive. */
+	TSharedPtr<SWidget> GetItemWidget(int32 Index) const { return Items.IsValidIndex(Index) ? Items[Index].Widget.Pin() : nullptr; }
+
 	/** Selects an item (clamped) and moves the highlight. */
 	void Select(int32 Index);
 

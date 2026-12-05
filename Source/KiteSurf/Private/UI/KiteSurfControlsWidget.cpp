@@ -2,6 +2,7 @@
 #include "UI/KiteSurfControlsLegend.h"
 #include "UI/KiteSurfMenuLayout.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "Engine/Texture2D.h"
 #include "UI/KiteSurfMainMenuWidget.h"
 #include "UI/KiteSurfPauseMenuWidget.h"
 #include "HAL/IConsoleManager.h"
@@ -91,13 +92,21 @@ TSharedRef<SWidget> UKiteSurfControlsWidget::RebuildWidget()
 		];
 
 	BuildNavigation();
-	return SNew(SBorder)
+	// Over the paused game, dimmed; from the main menu (which hides itself), over the menu art and video.
+	TSharedRef<SWidget> Root = SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.02f, 0.05f, 0.1f, bDuringRide ? 0.88f : 0.97f))
+		.BorderBackgroundColor(bDuringRide ? KiteSurfMenuStyle::GetScrimColor() : FLinearColor(0.01f, 0.03f, 0.07f, 0.35f))
 		.Padding(0.0f)
 		[
 			KiteSurfMenuLayout::WrapScreen(Screen)
 		];
+	if (!bDuringRide)
+	{
+		BackgroundTexture = KiteSurfMenuStyle::LoadBackgroundTexture();
+		KiteSurfMenuStyle::SetupBackgroundBrush(BackgroundBrush, BackgroundTexture);
+		Root = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root);
+	}
+	return Root;
 }
 
 void UKiteSurfControlsWidget::Close()

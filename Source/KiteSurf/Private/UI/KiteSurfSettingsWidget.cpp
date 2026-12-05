@@ -3,6 +3,9 @@
 #include "KiteSurfUnits.h"
 #include "UI/KiteSurfMainMenuGameMode.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "Engine/Texture2D.h"
+#include "Kismet/GameplayStatics.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfMenuLayout.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "KiteComponent.h"
@@ -431,6 +434,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 					.VAlign(VAlign_Center)
 					[
 						SAssignNew(SlateResolutionCombo, SComboBox<TSharedPtr<FString>>)
+						.ComboBoxStyle(&KiteSurfMenuStyle::GetComboBoxStyle())
 						.IsFocusable(false)
 						.OptionsSource(&ResolutionOptions)
 						.InitiallySelectedItem(InitiallySelectedRes)
@@ -540,7 +544,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 					SAssignNew(SlateMotionBarNote, STextBlock)
 					.Text(FText::FromString(GetMotionBarNote()))
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 12 : 10))
-					.ColorAndOpacity(FLinearColor(0.55f, 0.75f, 0.9f))
+					.ColorAndOpacity(KiteHUDPalette::InkDim)
 					.AutoWrapText(true)
 				]
 				// Touch screens: fly the kite by tilting the phone, or with a stick under the right thumb
@@ -752,6 +756,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 					.VAlign(VAlign_Center)
 					[
 						SAssignNew(SlateQualityCombo, SComboBox<TSharedPtr<FString>>)
+						.ComboBoxStyle(&KiteSurfMenuStyle::GetComboBoxStyle())
 						.IsFocusable(false)
 						.OptionsSource(&QualityOptions)
 						.InitiallySelectedItem(InitiallySelectedQuality)
@@ -791,13 +796,16 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	Navigator.AddScrollBox(ScrollBox);
 
 	const float PanelWidth = FMath::Min(Layout.bTouch ? 680.0f : 540.0f, static_cast<float>(Layout.ContentSize.X));
+	// The panel as tall as its rows, centred, and scrolling once the screen is shorter.
 	const TSharedRef<SWidget> Screen = SNew(SBox)
 		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
 		[
 			SNew(SBox)
 			.WidthOverride(PanelWidth)
+			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
 			[
-				SNew(SVerticalBox)
+				KiteSurfMenuStyle::BuildPanel(SNew(SVerticalBox)
 				+ SVerticalBox::Slot()
 				.AutoHeight()
 				.Padding(10.0f, 6.0f, 10.0f, 8.0f)
@@ -812,9 +820,22 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 				.FillHeight(1.0f)
 				[
 					ScrollBox.ToSharedRef()
-				]
+				])
 			]
 		];
+
+	// Pill toggles, a rounded drop-down and round slider thumbs (KiteSurfMenuStyle).
+	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+	{
+		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
+	}
+	for (const TSharedPtr<SSlider>& Slider : { SlateVolumeSlider, SlateMusicSlider, SlateAmbientSlider, SlateEffectsSlider })
+	{
+		if (Slider.IsValid())
+		{
+			Slider->SetStyle(&KiteSurfMenuStyle::GetSliderStyle(Layout.bTouch));
+		}
+	}
 
 	if (Layout.bTouch)
 	{
@@ -833,24 +854,26 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 		{
 			SlateQualityCombo->SetButtonContentPadding(FMargin(10.0f, ComboPad));
 		}
-		for (const TSharedPtr<SSlider>& Slider : { SlateVolumeSlider, SlateMusicSlider, SlateAmbientSlider, SlateEffectsSlider })
-		{
-			if (Slider.IsValid())
-			{
-				Slider->SetStyle(KiteSurfMenuLayout::GetTouchSliderStyle());
-			}
-		}
 	}
 
-	// A solid brush: the default border brush is a hollow frame, which lets whatever is behind
-	// the settings show through the text.
-	return SNew(SBorder)
+	// The settings on a glass panel: over the paused game, dimmed; from the main menu (which hides
+	// itself), over the menu art and video.
+	const UWorld* World = GetWorld();
+	const bool bOverGame = World && UGameplayStatics::IsGamePaused(World);
+	TSharedRef<SWidget> Root = SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.02f, 0.05f, 0.1f, 0.97f))
+		.BorderBackgroundColor(bOverGame ? KiteSurfMenuStyle::GetScrimColor() : FLinearColor(0.01f, 0.03f, 0.07f, 0.35f))
 		.Padding(0.0f)
 		[
 			KiteSurfMenuLayout::WrapScreen(Screen)
 		];
+	if (!bOverGame)
+	{
+		BackgroundTexture = KiteSurfMenuStyle::LoadBackgroundTexture();
+		KiteSurfMenuStyle::SetupBackgroundBrush(BackgroundBrush, BackgroundTexture);
+		Root = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root);
+	}
+	return Root;
 }
 
 void UKiteSurfSettingsWidget::OnWindSliderChanged(float Value)

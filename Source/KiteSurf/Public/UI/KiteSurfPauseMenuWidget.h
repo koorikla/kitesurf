@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "UI/KiteSurfMenuNavigator.h"
+#include "UI/KiteSurfMenuStyle.h"
 #include "KiteSurfPauseMenuWidget.generated.h"
 
 class UButton;
@@ -189,6 +190,8 @@ private:
 		FString Name;
 		TAttribute<FText> Label;
 		TFunction<void()> Action;
+		EKiteButtonKind Kind = EKiteButtonKind::Secondary;
+		EKiteMenuIcon Icon = EKiteMenuIcon::None;
 	};
 	/** The items in order for this ride (free ride or a lesson), platform and screen. */
 	TArray<FPauseEntry> GetEntries();

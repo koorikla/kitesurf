@@ -6,6 +6,7 @@
 #include "Tricks/TrickTypes.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfMenuLayout.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWrapBox.h"
@@ -24,13 +25,14 @@
 
 namespace KiteSurfSchoolPrivate
 {
-	const FLinearColor SchoolTitleColor(1.0f, 0.85f, 0.2f);
-	const FLinearColor SchoolLabelColor(0.75f, 0.82f, 0.9f);
-	const FLinearColor SchoolHintColor(0.55f, 0.75f, 0.9f);
-	const FLinearColor SchoolSelectedColor(1.0f, 0.8f, 0.15f);
+	// The HUD's palette (KiteHUDPalette), so the menus and the HUD read as one game.
+	const FLinearColor& SchoolTitleColor = KiteHUDPalette::Gold;
+	const FLinearColor& SchoolLabelColor = KiteHUDPalette::Ink;
+	const FLinearColor& SchoolHintColor = KiteHUDPalette::InkDim;
+	const FLinearColor& SchoolSelectedColor = KiteHUDPalette::Accent;
 	const FLinearColor SchoolDimColor(0.45f, 0.5f, 0.56f);
 	const FLinearColor SchoolNewColor(1.0f, 0.55f, 0.15f);
-	const FLinearColor SchoolStarOnColor(1.0f, 0.8f, 0.15f);
+	const FLinearColor& SchoolStarOnColor = KiteHUDPalette::Gold;
 	const FLinearColor SchoolStarOffColor(0.18f, 0.22f, 0.28f);
 
 	constexpr float SchoolUnbounded = UE_BIG_NUMBER * 0.5f;
@@ -914,7 +916,8 @@ void UKiteSurfSchoolWidget::BuildNavigation()
 		const TWeakPtr<SButton> Weak = Button;
 		return [Weak](bool bSelected)
 		{
-			if (const TSharedPtr<SButton> Pinned = Weak.Pin())
+			const TSharedPtr<SButton> Pinned = Weak.Pin();
+			if (Pinned.IsValid() && !KiteSurfMenuStyle::SetButtonSelected(Pinned, bSelected))
 			{
 				Pinned->SetBorderBackgroundColor(bSelected ? KiteSurfSchoolPrivate::SchoolSelectedColor : FLinearColor::White);
 			}
@@ -994,23 +997,9 @@ FReply UKiteSurfSchoolWidget::NativeOnKeyDown(const FGeometry& InGeometry, const
 // Slate
 // ---------------------------------------------------------------------------------------------
 
-TSharedRef<SWidget> UKiteSurfSchoolWidget::MakeButton(TSharedPtr<SButton>& OutButton, TAttribute<FText> Label, TFunction<void()> OnClicked, int32 FontSize)
+TSharedRef<SWidget> UKiteSurfSchoolWidget::MakeButton(TSharedPtr<SButton>& OutButton, TAttribute<FText> Label, TFunction<void()> OnClicked, int32 FontSize, EKiteButtonKind Kind, EKiteMenuIcon Icon)
 {
-	return SAssignNew(OutButton, SButton)
-		.IsFocusable(false)
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Center)
-		.OnClicked_Lambda([OnClicked]()
-		{
-			OnClicked();
-			return FReply::Handled();
-		})
-		[
-			SNew(STextBlock)
-			.Text(Label)
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", FontSize))
-			.Margin(FMargin(10.0f, 5.0f))
-		];
+	return KiteSurfMenuStyle::MakeButton(OutButton, Kind, MoveTemp(Label), Icon, FontSize, 0.0f, MoveTemp(OnClicked));
 }
 
 TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapter)
@@ -1037,7 +1026,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 				.HeightOverride(13.0f)
 				[
 					SNew(SBorder)
-					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+					.BorderImage(KiteSurfMenuStyle::GetPillBrush())
 					.BorderBackgroundColor_Lambda([this, LessonId, Star]()
 					{
 						const FLessonListItem* Tile = FindTile(LessonId);
@@ -1059,9 +1048,9 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 		.WidthOverride(bTouch ? 118.0f : 104.0f)
 		.HeightOverride(bTouch ? 98.0f : 86.0f)
 		[
-			// The outline: gold on the tile in focus while its row is selected.
+			// The outline: the HUD's cyan on the tile in focus while its row is selected.
 			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderImage(KiteSurfMenuStyle::GetCardBrush())
 			.Padding(3.0f)
 			.BorderBackgroundColor_Lambda([this, LessonId, Chapter]()
 			{
@@ -1090,20 +1079,21 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 			})
 			[
 				SNew(SBorder)
-				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-				.Padding(FMargin(7.0f, 5.0f))
+				.BorderImage(KiteSurfMenuStyle::GetCardBrush())
+				.Padding(FMargin(8.0f, 6.0f))
 				.BorderBackgroundColor_Lambda([this, LessonId]()
 				{
+					// Soft cards: open lessons in sea blue, passed ones in lagoon green, locked ones glass.
 					const FLessonListItem* Tile = FindTile(LessonId);
 					if (!Tile || !Tile->bAvailable)
 					{
-						return FSlateColor(FLinearColor(0.07f, 0.08f, 0.09f, 0.92f));
+						return FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.04f));
 					}
 					if (Tile->bLocked)
 					{
-						return FSlateColor(FLinearColor(0.05f, 0.08f, 0.13f, 0.92f));
+						return FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f));
 					}
-					return FSlateColor(Tile->Stars > 0 ? FLinearColor(0.04f, 0.26f, 0.3f, 0.95f) : FLinearColor(0.05f, 0.18f, 0.38f, 0.95f));
+					return FSlateColor(Tile->Stars > 0 ? FLinearColor(0.07f, 0.42f, 0.42f, 0.92f) : FLinearColor(0.10f, 0.34f, 0.66f, 0.92f));
 				})
 				[
 					SNew(SVerticalBox)
@@ -1252,7 +1242,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 			.MinDesiredHeight(Layout.MinTarget)
 			.MinDesiredWidth(FMath::Max(Layout.MinTarget * 2.0f, 110.0f))
 			[
-				MakeButton(BackButton, LOCTEXT("Back", "BACK"), [this]() { Close(); }, 16)
+				MakeButton(BackButton, LOCTEXT("Back", "BACK"), [this]() { Close(); }, 16, EKiteButtonKind::Quiet, EKiteMenuIcon::Back)
 			]
 		]
 		+ SHorizontalBox::Slot()
@@ -1263,10 +1253,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 			+ SVerticalBox::Slot()
 			.AutoHeight()
 			[
-				SNew(STextBlock)
-				.Text(LOCTEXT("SchoolTitle", "SCHOOL"))
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 26))
-				.ColorAndOpacity(SchoolTitleColor)
+				KiteSurfMenuStyle::MakeTitle(LOCTEXT("SchoolTitle", "SCHOOL"), 28)
 			]
 			+ SVerticalBox::Slot()
 			.AutoHeight()
@@ -1288,7 +1275,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 				const FName Id = GetContinueLessonId();
 				return Id.IsNone() ? LOCTEXT("ContinueNone", "CONTINUE")
 					: FText::FromString(TEXT("CONTINUE:  ") + KiteSurfSchoolPrivate::SchoolLessonLabel(Id).ToUpper());
-			}), [this]() { Continue(); }, 17)
+			}), [this]() { Continue(); }, 17, EKiteButtonKind::Primary, EKiteMenuIcon::Play)
 		];
 
 	for (const FSchoolChapterInfo& Chapter : SchoolMenuText::GetChapters())
@@ -1306,7 +1293,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 		.HAlign(HAlign_Left)
 		.Padding(20.0f, 10.0f, 20.0f, 14.0f)
 		[
-			MakeButton(ResetButton, LOCTEXT("ResetProgress", "RESET PROGRESS"), [this]() { RequestReset(); }, 13)
+			MakeButton(ResetButton, LOCTEXT("ResetProgress", "RESET PROGRESS"), [this]() { RequestReset(); }, 13, EKiteButtonKind::Quiet, EKiteMenuIcon::Restart)
 		];
 
 	MapScroll = KiteSurfMenuLayout::MakeScrollBox();
@@ -1468,7 +1455,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildDetailPanel()
 				const ULessonSubsystem* Lessons = GetLessons();
 				const FLessonRecord* Record = Lessons ? Lessons->GetProgress().Find(FocusedLessonId) : nullptr;
 				return Record && Record->Attempts > 0 ? LOCTEXT("StartAgain", "START AGAIN") : LOCTEXT("Start", "START");
-			}), [this]() { StartFocusedLesson(); }, 18)
+			}), [this]() { StartFocusedLesson(); }, 18, EKiteButtonKind::Secondary, EKiteMenuIcon::Play)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(Pad, 0.0f, Pad, 16.0f)
 		[
@@ -1485,7 +1472,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildConfirmPanel()
 	using namespace KiteSurfSchoolPrivate;
 	return SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.0f, 0.01f, 0.03f, 0.7f))
+		.BorderBackgroundColor(KiteSurfMenuStyle::GetScrimColor())
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
 		.Visibility_Lambda([this]() { return bConfirmingReset ? EVisibility::Visible : EVisibility::Collapsed; })
@@ -1499,10 +1486,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildConfirmPanel()
 					.AutoHeight()
 					.Padding(20.0f, 18.0f, 20.0f, 8.0f)
 					[
-						SNew(STextBlock)
-						.Text(LOCTEXT("ResetTitle", "RESET PROGRESS?"))
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 22))
-						.ColorAndOpacity(SchoolTitleColor)
+						KiteSurfMenuStyle::MakeTitle(LOCTEXT("ResetTitle", "RESET PROGRESS?"), 24)
 					]
 					+ SVerticalBox::Slot()
 					.AutoHeight()
@@ -1523,7 +1507,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildConfirmPanel()
 						.FillWidth(1.0f)
 						.Padding(0.0f, 0.0f, 6.0f, 0.0f)
 						[
-							MakeButton(ConfirmResetButton, LOCTEXT("ResetConfirm", "RESET"), [this]() { ConfirmReset(); }, 16)
+							MakeButton(ConfirmResetButton, LOCTEXT("ResetConfirm", "RESET"), [this]() { ConfirmReset(); }, 16, EKiteButtonKind::Danger)
 						]
 						+ SHorizontalBox::Slot()
 						.FillWidth(1.0f)
@@ -1607,7 +1591,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::RebuildWidget()
 		// Over the paused game: dim it rather than replace it with the menu art.
 		Root = SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.75f))
+			.BorderBackgroundColor(KiteSurfMenuStyle::GetScrimColor())
 			.Padding(0.0f)
 			[
 				Root

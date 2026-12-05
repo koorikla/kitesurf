@@ -294,7 +294,7 @@ namespace LessonSubsystemPrivate
 
 	FAutoConsoleCommandWithWorldAndArgs LessonActionCommand(
 		TEXT("kitesurf.LessonAction"),
-		TEXT("Acts on the running lesson as the result card and the drop-back offer do: next, retry, dropback, menu or exit; 'timelimit <s>' sets the run's time limit (testing: a TIME UP card sooner). Usage: kitesurf.LessonAction <next|retry|dropback|menu|exit|timelimit <s>>"),
+		TEXT("Acts on the running lesson as the result card and the drop-back offer do: next, retry, easier, dropback, menu or exit; 'timelimit <s>' sets the run's time limit (testing: a TIME UP card sooner). Usage: kitesurf.LessonAction <next|retry|easier|dropback|menu|exit|timelimit <s>>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			UKiteSurfGameInstance* GI = FindPlayedGameInstance(World);
@@ -321,6 +321,7 @@ namespace LessonSubsystemPrivate
 			if (Action == TEXT("next"))          { bDone = Director->Next(); }
 			else if (Action == TEXT("retry"))    { bDone = Director->Retry(); }
 			else if (Action == TEXT("dropback")) { bDone = Director->AcceptDropBack(); }
+			else if (Action == TEXT("easier"))   { bDone = Director->StartEasierLesson(); }
 			else if (Action == TEXT("exit"))     { Director->ExitToFreeRide(); bDone = true; }
 			else if (Action == TEXT("timelimit") && Args.IsValidIndex(1))
 			{
@@ -334,7 +335,7 @@ namespace LessonSubsystemPrivate
 			}
 			else
 			{
-				UE_LOG(LogKiteSchool, Warning, TEXT("Usage: kitesurf.LessonAction <next|retry|dropback|menu|exit|timelimit <s>>"));
+				UE_LOG(LogKiteSchool, Warning, TEXT("Usage: kitesurf.LessonAction <next|retry|easier|dropback|menu|exit|timelimit <s>>"));
 				return;
 			}
 			UE_LOG(LogKiteSchool, Display, TEXT("kitesurf.LessonAction %s: %s"), *Action, bDone ? TEXT("done") : TEXT("not possible now"));

@@ -740,4 +740,64 @@ bool FKiteSurfSchoolMenuAnswersLessonMenuRequest::RunTest(const FString& Paramet
 	return true;
 }
 
+
+// The pause menu opened over a lesson's TIME UP card (II on touch): it offers RETRY LESSON and LESSON MENU,
+// and RETRY LESSON starts the lesson again.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolPauseOverResultCard, "KiteSurf.School.PauseMenuOverResultCard", SchoolMenuTest::Flags)
+
+bool FKiteSurfSchoolPauseOverResultCard::RunTest(const FString& Parameters)
+{
+	using namespace SchoolMenuTest;
+	FMenuWorldFixture Fx;
+	UWorld* World = Fx.World;
+	APlayerController* PC = World ? World->SpawnActor<APlayerController>() : nullptr;
+	AKiteSurfHUD* HUD = World ? World->SpawnActor<AKiteSurfHUD>() : nullptr;
+	AKiteRiderPawn* Rider = Fx.SpawnRider();
+	if (!TestTrue(TEXT("Controller, HUD and rider spawned"), PC && HUD && Rider))
+	{
+		return false;
+	}
+	PC->SetPlayerState(World->SpawnActor<APlayerState>());
+	HUD->PlayerOwner = PC;
+	PC->MyHUD = HUD;
+	PC->Possess(Rider);
+
+	ALessonDirector* Director = ALessonDirector::StartInWorld(World, *LessonCatalog::Find(TEXT("A3")), Rider);
+	if (!TestNotNull(TEXT("A3 runs in the ride"), Director))
+	{
+		return false;
+	}
+	Director->SetLessonSubsystem(MakeMenuLessons());
+	Director->IntroSeconds = 0.0f;
+	Director->LessonTimeLimitSeconds = 0.5f;
+	for (int32 Frame = 0; Frame < 300 && Director->GetOutcome() != ELessonOutcome::Failed; ++Frame)
+	{
+		Rider->Tick(1.0f / 60.0f);
+		Director->UpdateLesson(1.0f / 60.0f);
+	}
+	if (!TestEqual(TEXT("A3 times out: the TIME UP card"), Director->GetOutcome(), ELessonOutcome::Failed))
+	{
+		return false;
+	}
+
+	HUD->ShowPauseMenu();
+	UKiteSurfPauseMenuWidget* Pause = HUD->GetActivePauseMenuWidget();
+	if (!TestNotNull(TEXT("The pause menu opens over the card"), Pause))
+	{
+		return false;
+	}
+	TestTrue(TEXT("It shows the lesson items"), Pause->ShowsLessonItems());
+	TestTrue(TEXT("RETRY LESSON"), Pause->GetMenuItemNames().Contains(TEXT("RETRY LESSON")));
+	TestTrue(TEXT("LESSON MENU"), Pause->GetMenuItemNames().Contains(TEXT("LESSON MENU")));
+	Pause->GetNavigator().Select(Pause->GetMenuItemNames().IndexOfByKey(TEXT("RETRY LESSON")));
+	Pause->GetNavigator().HandleKey(EKeys::Enter);
+	TestTrue(TEXT("RETRY LESSON starts A3 again"), IsValid(Director) && Director->GetLessonId() == FName(TEXT("A3")) && Director->GetPhase() != ELessonPhase::Result);
+	TestFalse(TEXT("and resumes the ride"), UGameplayStatics::IsGamePaused(World));
+	if (IsValid(Director))
+	{
+		Director->ExitToFreeRide();
+	}
+	return true;
+}
+
 #endif

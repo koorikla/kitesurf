@@ -150,6 +150,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "School")
 	bool AcceptDropBack();
 
+	/**
+	 * The failed result card's EASIER: starts the lesson's first prerequisite (GetDropBackLessonId) with
+	 * the default options. False before a Failed result or when the lesson has no prerequisite (A1).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "School")
+	bool StartEasierLesson();
+
 	/** Ends the lesson (a failed attempt if anything was judged and it was not passed), puts back what the set-up changed and removes the director. */
 	UFUNCTION(BlueprintCallable, Category = "School")
 	void ExitToFreeRide();

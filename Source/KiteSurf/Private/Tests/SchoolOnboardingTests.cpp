@@ -499,6 +499,7 @@ bool FKiteSurfSchoolOnboardingPassingA3Completes::RunTest(const FString& Paramet
 	T.Lessons->RecordLessonResult(TEXT("B1"), true, 1, NAN, false);
 	Done = T.Onboarding->GetHintLines(Director);
 	TestTrue(TEXT("B2 unlocked: the first jump points to it"), TutorialLineContains(Done, TEXT("Your first jump: B2 Small jump is open in the lesson menu [Esc | Start]")));
+	TestTrue(TEXT("On touch: the card's LESSON MENU button, not II (which pauses)"), TutorialLineContains(T.Onboarding->GetHintLines(Director, FKiteInputHintContext(EKiteInputDevice::Touch)), TEXT("Your first jump: B2 Small jump is open in the LESSON MENU")));
 
 	TestTrue(TEXT("Next goes on to the school"), Director->Next());
 	TestEqual(TEXT("A4 runs"), Director->GetLessonId(), FName(TEXT("A4")));

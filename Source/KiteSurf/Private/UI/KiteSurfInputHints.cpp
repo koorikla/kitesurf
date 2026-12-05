@@ -27,6 +27,8 @@ namespace KiteInputHintsPrivate
 		// No reset on the touch controls.
 		{ TEXT("IA_Reset"), TEXT("R"), TEXT("B"), nullptr, nullptr, nullptr, nullptr },
 		{ TEXT("IA_Pause"), TEXT("Esc"), TEXT("Start"), TEXT("II"), TEXT("II"), TEXT("tap II"), TEXT("tap II") },
+		// Hook in / unhook; the kite school's result card also takes it for EASIER. No touch control.
+		{ TEXT("IA_Hook"), TEXT("F"), TEXT("Y"), nullptr, nullptr, nullptr, nullptr },
 		// The tilt bar's recentre: LEVEL on touch; the drag stick has nothing to recentre.
 		{ TEXT("Recentre"), TEXT("Home"), TEXT("R3"), TEXT("LEVEL"), nullptr, TEXT("tap LEVEL"), nullptr },
 	};

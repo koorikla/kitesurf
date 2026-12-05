@@ -441,6 +441,36 @@ assets test.
 | Recentre the motion bar (exists) | Right stick click | Home | Only while the motion bar follows a controller, when the right stick is idle |
 
 The motion bar frees the right stick anyway, so none of the above conflicts with it.
+
+**Touch (iPhone and iPad, `UKiteSurfTouchControls`).** The phone is held in landscape with both
+thumbs and tilted to fly the kite, so the left thumb has the floating BOARD stick and the right
+thumb JUMP. Every trick goes through the same Enhanced Input actions as above
+(`KiteTouch::InjectFrame`), so the pawn has one input path. The trick buttons are contextual: they
+show only when they can be used (`FKiteTouchModel::IsButtonShown`, from `KiteTouch::RiderContextFor`),
+and sit on two arcs round JUMP (`KiteTouch::PlaceTrickButtons`, from JUMP's centre and radius, so
+they follow JUMP wherever the layout puts it). All are 11 mm across (`KiteTouchSizes::SmallRadiusMm`),
+well above the 44 pt minimum.
+
+| Action | Touch | When it shows / works | Notes |
+| --- | --- | --- | --- |
+| Load and pop, tuck | JUMP, hold and release; held in the air reads TUCK | Always | Unchanged |
+| Rotation modifier (`IA_Rotate`) | No button: the BOARD stick touched down while JUMP is held, or in the air, is a *trick touch* and holds `IA_Rotate` for as long as it stays down | Trick touch: drawn in the accent colour, labelled TRICK | A touch that began while riding stays the board's carve and weight shift for its whole life, through the pop, so a plain jump stays straight (the reason for the gate, batch A). Lift and touch again in the air to rotate. The stick touched before JUMP is a plain load (the tail weight lessons B1/B2 teach). A trick touch reverts to the board at the landing |
+| Pre-wind | JUMP held, then the BOARD stick touched and held in a direction | On the water | Carries into the air as the rotation |
+| Rotation in the air | BOARD stick, touched down in the air | In the air | Same directions as the left stick |
+| Grab, front hand (`IA_GrabFront`) | GRAB F, held | In the air (inner arc, up and left of JUMP) | The BOARD stick picks the zone while it is held |
+| Grab, back hand (`IA_GrabBack`) | GRAB B, held | In the air (inner arc, above JUMP) | As above |
+| Board-off (both grabs) | The spot between GRAB F and GRAB B (drawn as a link, labelled BOTH): one thumb there holds both. Or roll from one grab on to the spot, or a finger on each | In the air | Rolling back on to one grab lets the other go (the catch); lifting lets both go. The BOARD stick picks the variant |
+| One-footer (`IA_OneFoot`) | 1 FOOT, held | In the air (inner arc, left of JUMP) | |
+| Unhook or hook in (`IA_Hook`) | UNHOOK / HOOK IN, held 0.3 s (`FKiteTouchModel::HookHoldSeconds`, **estimate**); a disc fills the button as it charges | On the water, not once the bar is lost. In the one-footer's place (they never show together) | Held, not tapped, so a thumb landing there to steer or a one-footer tapped a moment before the take-off does not unhook the rider |
+| Handle pass (`IA_Pass`) | PASS, a tap | Unhooked with the bar in the hands: in the air, and on the water riding blind or toeside (the surface pass and the half turn back) | Outer arc, out between the grabs |
+
+Tuning and debugging on a desktop: `kitesurf.Touch.TrickButtons 0` hides the trick buttons and
+turns the trick touch off; `kitesurf.TouchButton <jump|grabf|grabb|both|onefoot|pass|hook|pause|level> <down|up> [finger]`
+puts a finger on a button through Slate (as `kitesurf.Touch` does), and `kitesurf.TouchState` logs
+which trick buttons show and are held, where they are, the trick touch and the rider's rotation
+modifier and hook. Tests: `KiteSurf.Touch.TrickButtonsShowOnlyWhenUsable`, `GrabChordIsBoardOff`,
+`BoardStickRotatesOnlyWhenTouchedForATrick`, `TrickButtonsTriggerTheirInputActions`, and the
+layout tests (`LayoutStaysInTheSafeArea`, `ButtonsClearTheHUDGauges`) over every button.
 `kitesurf.Input` gains arguments for load, pre-wind, grab, board-off and pass, so scripted rides
 and the menu-video recorder can perform tricks.
 

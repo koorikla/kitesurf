@@ -114,8 +114,8 @@ namespace SchoolTouchLayoutTest
 		return FVector2D::Distance(Point, Nearest);
 	}
 
-	const EKiteTouchButton AllButtons[] = { EKiteTouchButton::Jump, EKiteTouchButton::Rotate, EKiteTouchButton::Grab, EKiteTouchButton::Pause, EKiteTouchButton::Recentre };
-	const TCHAR* ButtonNames[] = { TEXT("JUMP"), TEXT("ROTATE"), TEXT("GRAB"), TEXT("II"), TEXT("LEVEL") };
+	const EKiteTouchButton AllButtons[] = { EKiteTouchButton::Jump, EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook, EKiteTouchButton::Pause, EKiteTouchButton::Recentre };
+	const TCHAR* ButtonNames[] = { TEXT("JUMP"), TEXT("GRAB F"), TEXT("GRAB B"), TEXT("1 FOOT"), TEXT("PASS"), TEXT("HOOK"), TEXT("II"), TEXT("LEVEL") };
 }
 
 

@@ -31,13 +31,17 @@ namespace
 		{ TEXT("In menus: move, change, select"),  TEXT("Arrows, Enter; Esc goes back"), TEXT("D-pad or left stick, bottom face button") },
 	};
 
-	// Hook for the touch controls: general terms only, no final button names.
+	// The touch controls (UKiteSurfTouchControls) in the words of the buttons on screen; docs/tricks.md
+	// section 6.3 has the same mapping beside the keys and the pad. No key names here.
 	const FKiteSurfTouchNote TouchNotes[] =
 	{
 		{ TEXT("Fly the kite"), TEXT("Steer the kite round the wind window with the touch steering. Bring the bar in for power and ease it out to depower.") },
-		{ TEXT("Ride"), TEXT("Turn the board and shift your weight with the on-screen controls. Keep the kite low and to one side to ride.") },
-		{ TEXT("Jump"), TEXT("Hold the jump button to load the edge, steer the kite up, and let go to pop. Bring the kite forward to land.") },
-		{ TEXT("Tricks"), TEXT("In the air, use the trick controls to rotate, tuck and grab. Land before the kite drops.") },
+		{ TEXT("Ride"), TEXT("Put your left thumb down anywhere on the left half of the screen: that is BOARD. Slide it sideways to turn the board, up or down to put your weight on the nose or the tail. Keep the kite low and to one side to ride.") },
+		{ TEXT("Jump"), TEXT("Hold JUMP to load the edge, steer the kite up, and let go to pop. Hold it again in the air to tuck. Bring the kite forward to land.") },
+		{ TEXT("Rotate"), TEXT("In the air, lift your left thumb and put it down again: BOARD lights up as TRICK and turns you. Towards your back: back roll; away: front roll; up and to the side: spin; straight up or down: flip. Put it down while holding JUMP to wind the rotation up before the pop. A thumb kept down from the water through the pop keeps the jump straight.") },
+		{ TEXT("Grabs"), TEXT("In the air GRAB F and GRAB B appear round JUMP: hold one to grab with that hand, and slide your left thumb to pick the zone: nose, tail, toe edge or heel edge. 1 FOOT takes the back foot out while you hold it; let go before you land.") },
+		{ TEXT("Board-off"), TEXT("Press between the two grabs (BOTH), or roll your thumb from one grab on to the gap: both hands take the board off your feet. Your left thumb picks the style: up superman, down tic tac, sideways board pass. Lift your thumb, or roll back on to one grab, to catch the board before you land.") },
+		{ TEXT("Unhooked"), TEXT("On the water, hold UNHOOK for a moment to unhook, and HOOK IN to hook back in. Unhooked, PASS appears in the air for the handle pass (lines slack, back to the kite), and on the water while you ride blind or toeside.") },
 		{ TEXT("Pause"), TEXT("The pause button opens the menu: restart, change gear, settings, or go back to the main menu.") },
 		{ TEXT("Learn step by step"), TEXT("SCHOOL teaches every move in short lessons, from the first ride to kite loops.") },
 	};

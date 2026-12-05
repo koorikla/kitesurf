@@ -45,8 +45,8 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarTouchTrickButtons(
 		TEXT("kitesurf.Touch.TrickButtons"),
-		0,
-		TEXT("Shows the rotate and grab touch buttons (1). Off until their layout is tuned on a device."));
+		1,
+		TEXT("The touch controls' tricks (1, the default): the contextual buttons round JUMP (GRAB F, GRAB B and both at once, 1 FOOT and PASS in the air; HOOK held on the water; PASS riding blind or toeside) and the board stick touched down while loading or in the air holding the rotation modifier. 0 hides them."));
 
 	/** The mouse's pointer index when it stands in for a finger (touches count up from 0). */
 	constexpr int32 MousePointerIndex = 100;
@@ -210,7 +210,7 @@ public:
 		}
 
 		const int32 ShapeLayer = LayerId;
-		const int32 TextLayer = LayerId + 1;
+		const int32 TextLayer = LayerId + 2;
 		const float U = Layout.UnitsPerMm;
 		auto Circle = [&](const FVector2D& Centre, float Radius, const FSlateBrush* Brush, int32 Layer)
 		{
@@ -231,13 +231,18 @@ public:
 		const FLinearColor TextColor(1.0f, 1.0f, 1.0f, 0.95f);
 		const FLinearColor IdleHintColor(1.0f, 1.0f, 1.0f, 0.55f);
 
-		auto DrawStick = [&](const FKiteTouchStick& Stick, const FVector2D& Home, const TCHAR* Name)
+		auto DrawStick = [&](const FKiteTouchStick& Stick, const FVector2D& Home, const TCHAR* Name, bool bTrick = false)
 		{
 			const float R = Layout.StickRadius;
 			if (Stick.IsActive())
 			{
-				Circle(Stick.GetOrigin(), R, &RingBrush, ShapeLayer);
+				// A trick touch (the rotation modifier held) glows like a held button and says so.
+				Circle(Stick.GetOrigin(), R, bTrick ? &HeldBrush : &RingBrush, ShapeLayer);
 				Circle(Stick.GetKnob(), 0.45f * R, &KnobBrush, ShapeLayer + 1);
+				if (bTrick)
+				{
+					Label(Stick.GetOrigin() - FVector2D(0.0f, R + 2.0f * U), TEXT("TRICK"), 2.0f, TextColor);
+				}
 			}
 			else
 			{
@@ -246,13 +251,24 @@ public:
 				Label(Home, Name, 2.0f, IdleHintColor);
 			}
 		};
-		DrawStick(Model.GetBoardStick(), Layout.BoardStickHome, TEXT("BOARD"));
+		// Idle in the air, the hint says what a touch there does now: rotate (or pick a grab's zone).
+		const bool bTrickAir = Model.bTrickButtons && Model.GetRiderContext().bAirborne;
+		DrawStick(Model.GetBoardStick(), Layout.BoardStickHome, bTrickAir ? TEXT("TRICK") : TEXT("BOARD"), Model.IsBoardStickTrick());
 		if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
 		{
 			DrawStick(Model.GetKiteStick(), Layout.KiteStickHome, TEXT("KITE"));
 		}
 
-		static const TCHAR* Names[] = { TEXT("JUMP"), TEXT("ROTATE"), TEXT("GRAB"), TEXT("II"), TEXT("LEVEL") };
+		static const TCHAR* Names[] = { TEXT("JUMP"), TEXT("GRAB F"), TEXT("GRAB B"), TEXT("1 FOOT"), TEXT("PASS"), TEXT("HOOK"), TEXT("II"), TEXT("LEVEL") };
+		static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(EKiteTouchButton::Count), "A name for every touch button");
+		const bool bGrabsShown = Model.IsButtonShown(EKiteTouchButton::GrabFront) && Model.IsButtonShown(EKiteTouchButton::GrabBack);
+		if (bGrabsShown)
+		{
+			// The spot between the grabs that presses both (the board-off), under the buttons: a link
+			// that shows in the gap, lit while both are held.
+			const bool bBoth = Model.IsHeld(EKiteTouchButton::GrabFront) && Model.IsHeld(EKiteTouchButton::GrabBack);
+			Circle(Layout.GrabChordCentre, Layout.GrabChordRadius, bBoth ? &HeldBrush : &HintBrush, ShapeLayer);
+		}
 		for (int32 Index = 0; Index < static_cast<int32>(EKiteTouchButton::Count); ++Index)
 		{
 			const EKiteTouchButton Button = static_cast<EKiteTouchButton>(Index);
@@ -261,19 +277,39 @@ public:
 				continue;
 			}
 			const bool bHeld = Model.IsHeld(Button);
-			Circle(Layout.Centre(Button), Layout.Radius(Button), bHeld ? &HeldBrush : &IdleBrush, ShapeLayer);
+			Circle(Layout.Centre(Button), Layout.Radius(Button), bHeld ? &HeldBrush : &IdleBrush, ShapeLayer + 1);
+			if (Button == EKiteTouchButton::Hook && Model.GetHookHoldFraction() > 0.0f)
+			{
+				// HOOK is held to act: a disc grows to the rim, and it fires when it gets there.
+				Circle(Layout.Centre(Button), Layout.Radius(Button) * Model.GetHookHoldFraction(), &HeldBrush, ShapeLayer + 1);
+			}
 			FString Name = Names[Index];
-			float TextMm = 2.0f;
+			float TextMm = 1.9f;
 			if (Button == EKiteTouchButton::Jump)
 			{
 				Name = Controls->IsRiderAirborne() ? TEXT("TUCK") : (bHeld ? TEXT("LOAD") : TEXT("JUMP"));
 				TextMm = 3.0f;
 			}
+			else if (Button == EKiteTouchButton::Hook)
+			{
+				Name = Model.GetRiderContext().bHooked ? TEXT("UNHOOK") : TEXT("HOOK IN");
+				TextMm = 1.6f;
+			}
 			else if (Button == EKiteTouchButton::Pause)
 			{
 				TextMm = 2.6f;
 			}
+			else if (Button == EKiteTouchButton::Recentre)
+			{
+				TextMm = 2.0f;
+			}
 			Label(Layout.Centre(Button), Name, TextMm, TextColor);
+		}
+		if (bGrabsShown)
+		{
+			// "BOTH" just outside the spot, on the side away from JUMP, so it never sits under a label.
+			const FVector2D Away = (Layout.GrabChordCentre - Layout.Centre(EKiteTouchButton::Jump)).GetSafeNormal();
+			Label(Layout.GrabChordCentre + Away * (Layout.GrabChordRadius + 1.6f * U), TEXT("BOTH"), 1.6f, IdleHintColor);
 		}
 		return TextLayer + 2;
 	}
@@ -321,8 +357,23 @@ void KiteTouch::InjectFrame(UEnhancedPlayerInput& PlayerInput, const AKiteRiderP
 	Axis(Rider.GetSheetAction(), Frame.Sheet);
 	Button(Rider.GetJumpAction(), Frame.bJump);
 	Button(Rider.GetRotateAction(), Frame.bRotate);
-	Button(Rider.GetGrabBackAction(), Frame.bGrab);
+	Button(Rider.GetGrabFrontAction(), Frame.bGrabFront);
+	Button(Rider.GetGrabBackAction(), Frame.bGrabBack);
+	Button(Rider.GetOneFootAction(), Frame.bOneFoot);
+	Button(Rider.GetHookAction(), Frame.bHookPressed);
+	Button(Rider.GetPassAction(), Frame.bPassPressed);
 	Button(Rider.GetPauseAction(), Frame.bPausePressed);
+}
+
+FKiteTouchRiderContext KiteTouch::RiderContextFor(const AKiteRiderPawn& Rider)
+{
+	FKiteTouchRiderContext Context;
+	const UBoardMovementComponent* Board = Rider.GetBoardMovement();
+	Context.bAirborne = Board && Board->GetBoardState() == EBoardState::Airborne;
+	Context.bHooked = Rider.IsHooked();
+	Context.bBarLost = Rider.IsBarLost();
+	Context.bPassAvailable = !Context.bHooked && !Context.bBarLost && (Context.bAirborne || Rider.GetRidingStance() != ETrickStance::Heelside);
+	return Context;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -634,7 +685,9 @@ void UKiteSurfTouchControls::Tick(float DeltaTime)
 
 	const UBoardMovementComponent* Board = Rider->GetBoardMovement();
 	bRiderAirborne = Board && Board->GetBoardState() == EBoardState::Airborne;
+	Model.SetRiderContext(KiteTouch::RiderContextFor(*Rider));
 
+	Model.AdvanceTime(DeltaTime);
 	FKiteTouchFrame Frame = Model.ConsumeFrame();
 	bTiltActive = Model.GetKiteMode() == EKiteTouchKiteMode::Tilt && UpdateTilt(*PC, Frame);
 	if (Frame.bRecentrePressed)
@@ -763,9 +816,9 @@ namespace
 			{
 				bHandled = Model.PointerUp(Finger, At);
 			}
-			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump held %d, board stick %s"),
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Touch %s at view (%.0f, %.0f) of (%.0f, %.0f) via %s: handled %d; jump held %d, board stick %s%s"),
 				*FString::Join(Args, TEXT(" ")), At.X, At.Y, View.X, View.Y, *Route, bHandled ? 1 : 0,
-				Model.IsHeld(EKiteTouchButton::Jump) ? 1 : 0, Model.GetBoardStick().IsActive() ? TEXT("active") : TEXT("idle"));
+				Model.IsHeld(EKiteTouchButton::Jump) ? 1 : 0, Model.GetBoardStick().IsActive() ? TEXT("active") : TEXT("idle"), Model.IsBoardStickTrick() ? TEXT(" (trick)") : TEXT(""));
 		}));
 
 	FAutoConsoleCommand TouchDeviceCommand(
@@ -800,6 +853,46 @@ namespace
 			}
 		}));
 
+	FAutoConsoleCommand TouchButtonCommand(
+		TEXT("kitesurf.TouchButton"),
+		TEXT("Puts a finger on a touch button's centre (or the spot between the grabs for 'both'), through Slate as kitesurf.Touch does, so a desktop run can press the trick buttons wherever the layout puts them. A hidden button is not there to press: the touch falls through. Usage: kitesurf.TouchButton <jump|grabf|grabb|both|onefoot|pass|hook|pause|level> <down|up> [FingerId, default 7]"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			UKiteSurfTouchControls* Controls = FindGameTouchControls();
+			if (!Controls || Args.Num() < 2)
+			{
+				UE_LOG(LogKiteSurf, Warning, TEXT("kitesurf.TouchButton: needs touch controls and <button> <down|up>"));
+				return;
+			}
+			const FKiteTouchLayout& Layout = Controls->GetModel().GetLayout();
+			struct FNamed { const TCHAR* Name; EKiteTouchButton Button; };
+			const FNamed Named[] = {
+				{ TEXT("jump"), EKiteTouchButton::Jump }, { TEXT("grabf"), EKiteTouchButton::GrabFront }, { TEXT("grabb"), EKiteTouchButton::GrabBack },
+				{ TEXT("onefoot"), EKiteTouchButton::OneFoot }, { TEXT("pass"), EKiteTouchButton::Pass }, { TEXT("hook"), EKiteTouchButton::Hook },
+				{ TEXT("pause"), EKiteTouchButton::Pause }, { TEXT("level"), EKiteTouchButton::Recentre },
+			};
+			TOptional<FVector2D> At;
+			if (Args[0].Equals(TEXT("both"), ESearchCase::IgnoreCase))
+			{
+				At = Layout.GrabChordCentre;
+			}
+			for (const FNamed& Entry : Named)
+			{
+				if (Args[0].Equals(Entry.Name, ESearchCase::IgnoreCase))
+				{
+					At = Layout.Centre(Entry.Button);
+				}
+			}
+			if (!At.IsSet() || !Layout.IsValid())
+			{
+				UE_LOG(LogKiteSurf, Warning, TEXT("kitesurf.TouchButton: unknown button '%s' or no layout yet"), *Args[0]);
+				return;
+			}
+			const FString Finger = Args.IsValidIndex(2) ? Args[2] : FString(TEXT("7"));
+			const FVector2D Frac = At.GetValue() / Layout.ViewSize;
+			IConsoleManager::Get().ProcessUserConsoleInput(*FString::Printf(TEXT("kitesurf.Touch %s %s %.4f %.4f"), *Finger, *Args[1], Frac.X, Frac.Y), *GLog, nullptr);
+		}));
+
 	FAutoConsoleCommand TouchStateCommand(
 		TEXT("kitesurf.TouchState"),
 		TEXT("Logs the touch controls in one line: shown, last device, the tilt (hold and output), the buttons, and the rider's steer and bar."),
@@ -822,14 +915,27 @@ namespace
 			const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 			const AKiteRiderPawn* Rider = PC ? Cast<AKiteRiderPawn>(PC->GetPawn()) : nullptr;
 			const UBoardMovementComponent* Board = Rider ? Rider->GetBoardMovement() : nullptr;
-			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchState shown=%d device=%d kite=%s tilt=%d hold=(%.1f, %.1f) out=(%.2f, %.2f) jump=%d board=(%.2f, %.2f) layout=%.0fx%.0f %.2f u/mm pause@(%.3f, %.3f) level@(%.3f, %.3f) jump@(%.3f, %.3f) | rider steer=%.2f sheet=%.2f load=%d edge=%.2f weight=%.2f"),
+			// The trick buttons: which show, which are held (s = shown, h = held), and the trick stick.
+			FString Tricks;
+			static const TCHAR* TrickNames[] = { TEXT("grabf"), TEXT("grabb"), TEXT("onefoot"), TEXT("pass"), TEXT("hook") };
+			const EKiteTouchButton TrickButtons[] = { EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook };
+			for (int32 Index = 0; Index < UE_ARRAY_COUNT(TrickButtons); ++Index)
+			{
+				const EKiteTouchButton Button = TrickButtons[Index];
+				Tricks += FString::Printf(TEXT(" %s=%s%s@(%.3f, %.3f)"), TrickNames[Index], Model.IsButtonShown(Button) ? TEXT("s") : TEXT("-"), Model.IsHeld(Button) ? TEXT("h") : TEXT(""), Frac(Button).X, Frac(Button).Y);
+			}
+			const FVector2D View = Model.GetLayout().ViewSize;
+			const FVector2D Both = View.X > 0.0 && View.Y > 0.0 ? Model.GetLayout().GrabChordCentre / View : FVector2D::ZeroVector;
+			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.TouchState shown=%d device=%d kite=%s tilt=%d hold=(%.1f, %.1f) out=(%.2f, %.2f) jump=%d board=(%.2f, %.2f) layout=%.0fx%.0f %.2f u/mm pause@(%.3f, %.3f) level@(%.3f, %.3f) jump@(%.3f, %.3f) | tricks=%d trickstick=%d both@(%.3f, %.3f)%s | rider steer=%.2f sheet=%.2f load=%d edge=%.2f weight=%.2f rotate=%d hooked=%d"),
 				Controls->AreControlsShown() ? 1 : 0, static_cast<int32>(Controls->GetLastInputDevice()),
 				Controls->GetKiteMode() == EKiteTouchKiteMode::Drag ? TEXT("drag") : TEXT("tilt"), Controls->IsTiltActive() ? 1 : 0,
 				Controls->GetLastTiltDeg().X, Controls->GetLastTiltDeg().Y, Controls->GetLastTiltOutput().X, Controls->GetLastTiltOutput().Y,
 				Model.IsHeld(EKiteTouchButton::Jump) ? 1 : 0, Model.GetBoardStick().GetValue().X, Model.GetBoardStick().GetValue().Y,
 				Model.GetLayout().ViewSize.X, Model.GetLayout().ViewSize.Y, Model.GetLayout().UnitsPerMm,
 				Frac(EKiteTouchButton::Pause).X, Frac(EKiteTouchButton::Pause).Y, Frac(EKiteTouchButton::Recentre).X, Frac(EKiteTouchButton::Recentre).Y, Frac(EKiteTouchButton::Jump).X, Frac(EKiteTouchButton::Jump).Y,
+				Model.bTrickButtons ? 1 : 0, Model.IsBoardStickTrick() ? 1 : 0, Both.X, Both.Y, *Tricks,
 				Rider ? Rider->GetCurrentSteerInput() : 0.0f, Rider ? Rider->GetCurrentSheetInput() : 0.0f,
-				Board && Board->IsLoadHeld() ? 1 : 0, Board ? Board->GetEdgeInput() : 0.0f, Board ? Board->GetWeightShift() : 0.0f);
+				Board && Board->IsLoadHeld() ? 1 : 0, Board ? Board->GetEdgeInput() : 0.0f, Board ? Board->GetWeightShift() : 0.0f,
+				Rider && Rider->IsRotateHeld() ? 1 : 0, Rider && Rider->IsHooked() ? 1 : 0);
 		}));
 }

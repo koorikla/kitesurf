@@ -138,4 +138,11 @@ namespace KiteTouch
 	 * that stops being injected is released (Completed), which is how letting go of JUMP pops.
 	 */
 	KITESURF_API void InjectFrame(UEnhancedPlayerInput& PlayerInput, const AKiteRiderPawn& Rider, const FKiteTouchFrame& Frame);
+
+	/**
+	 * What the contextual buttons need from the rider: in the air or not, hooked in, the bar lost, and
+	 * whether a handle pass can be made (unhooked, the bar in the hands, and in the air or riding
+	 * blind or toeside, where the pass button on the water is the surface pass).
+	 */
+	KITESURF_API FKiteTouchRiderContext RiderContextFor(const AKiteRiderPawn& Rider);
 }

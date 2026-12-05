@@ -30,20 +30,45 @@ enum class EKiteInputDevice : uint8
 	KeyboardMouse,
 };
 
-/** The on-screen buttons. */
+/**
+ * The on-screen buttons. The trick buttons are contextual (FKiteTouchModel::IsButtonShown): the
+ * grabs and the one-footer only in the air, the hook only on the water, the pass only unhooked where
+ * a pass can be made. The rotation modifier (IA_Rotate) has no button: the board stick touched down
+ * while loading or in the air holds it (FKiteTouchModel::IsBoardStickTrick).
+ */
 enum class EKiteTouchButton : uint8
 {
 	/** Hold to load the edge, let go to pop; held in the air, the tuck (IA_Jump). */
 	Jump,
-	/** The rotation modifier (IA_Rotate): with it held the board stick is the pre-wind and the air rotation. */
-	Rotate,
-	/** The back hand grab (IA_GrabBack); the board stick picks the zone while it is held. */
-	Grab,
+	/** Air: the front hand grab (IA_GrabFront); the board stick picks the zone while it is held. With GrabBack, the board-off. */
+	GrabFront,
+	/** Air: the back hand grab (IA_GrabBack). */
+	GrabBack,
+	/** Air: the back foot out of its strap while held (IA_OneFoot). */
+	OneFoot,
+	/** Unhooked, in the air or riding blind or toeside: the handle pass (IA_Pass), a tap. */
+	Pass,
+	/** On the water: unhook or hook back in (IA_Hook), held for FKiteTouchModel::HookHoldSeconds so a stray touch does not unhook. */
+	Hook,
 	/** The pause menu (IA_Pause). */
 	Pause,
 	/** Takes the way the phone is held now as level, bar in the middle (the tilt bar's recentre). */
 	Recentre,
 	Count
+};
+
+/**
+ * What the touch controls need to know about the rider to show the right buttons: set every frame
+ * by UKiteSurfTouchControls from the pawn, before the frame is read.
+ */
+struct FKiteTouchRiderContext
+{
+	bool bAirborne = false;
+	bool bHooked = true;
+	/** A handle pass can be made now: unhooked with the bar in the hands, and in the air or riding blind or toeside. */
+	bool bPassAvailable = false;
+	/** The bar was pulled from the hands: nothing to hook into until the reset. */
+	bool bBarLost = false;
 };
 
 /** What the touch controls ask of the rider this frame, in the gamepad's terms. */
@@ -56,11 +81,16 @@ struct FKiteTouchFrame
 	/** IA_Sheet, -1..1: positive pulls the bar in (power), as the right stick pulled back. */
 	float Sheet = 0.0f;
 	bool bJump = false;
+	/** IA_Rotate: held while the board stick is a trick touch (touched down while loading or in the air). */
 	bool bRotate = false;
-	bool bGrab = false;
+	bool bGrabFront = false;
+	bool bGrabBack = false;
+	bool bOneFoot = false;
 	/** One-shots: true on the frame the button went down. */
 	bool bPausePressed = false;
 	bool bRecentrePressed = false;
+	bool bHookPressed = false;
+	bool bPassPressed = false;
 };
 
 /**
@@ -84,6 +114,9 @@ struct FKiteTouchLayout
 	FVector2D ButtonCentre[static_cast<int32>(EKiteTouchButton::Count)];
 	/** The drawn radius of each button. */
 	float ButtonRadius[static_cast<int32>(EKiteTouchButton::Count)];
+	/** The spot between the two grab buttons: a thumb landing within GrabChordRadius of it presses both (the board-off). */
+	FVector2D GrabChordCentre = FVector2D::ZeroVector;
+	float GrabChordRadius = 0.0f;
 	/** How far past its drawn edge a button still takes a touch. */
 	float HitSlop = 0.0f;
 	float UnitsPerMm = 1.0f;
@@ -100,11 +133,20 @@ namespace KiteTouchSizes
 {
 	constexpr float StickRadiusMm = 11.0f;
 	constexpr float JumpRadiusMm = 9.0f;
+	/** The trick buttons round JUMP: 11 mm across, well above the 44 pt target. */
 	constexpr float SmallRadiusMm = 5.5f;
 	constexpr float TopRadiusMm = 4.5f;
 	constexpr float HitSlopMm = 2.5f;
 	constexpr float EdgeMarginMm = 4.0f;
 	constexpr float GapMm = 2.5f;
+	/** Where the trick buttons sit round JUMP (deg, counter-clockwise from right, y up): the inner arc. */
+	constexpr float GrabBackArcDeg = 100.0f;
+	constexpr float GrabFrontArcDeg = 150.0f;
+	constexpr float OneFootArcDeg = 200.0f;
+	/** The outer arc. HOOK takes the one-footer's slot: one is for the water, the other for the air. */
+	constexpr float PassArcDeg = 125.0f;
+	/** How far the both-grabs spot reaches into each grab button, as a fraction of its radius, past the gap between them. */
+	constexpr float GrabChordReach = 0.3f;
 	/** Apple HIG's minimum hit target, 44 pt, on a phone (163 pt per inch at 1x). */
 	constexpr float MinTargetMm = 44.0f / 163.0f * 25.4f;
 }
@@ -154,6 +196,10 @@ public:
 	void SetKiteMode(EKiteTouchKiteMode InMode);
 	EKiteTouchKiteMode GetKiteMode() const { return KiteMode; }
 
+	/** The rider's state, which decides the contextual buttons. Lets go of a held button that hides. */
+	void SetRiderContext(const FKiteTouchRiderContext& InContext);
+	const FKiteTouchRiderContext& GetRiderContext() const { return Context; }
+
 	/** True when the touch landed on a control (the overlay then keeps it). */
 	bool PointerDown(int32 PointerIndex, const FVector2D& At);
 	bool PointerMove(int32 PointerIndex, const FVector2D& At);
@@ -161,20 +207,43 @@ public:
 	/** Lets go of everything, as when the controls hide or the game pauses. */
 	void ReleaseAll();
 
+	/** Time for the held buttons: HOOK fires once it has been held HookHoldSeconds. */
+	void AdvanceTime(float DeltaSeconds);
+
+	/** How long HOOK must be held to unhook or hook in (s): a stray touch must not unhook the rider. */
+	static constexpr float HookHoldSeconds = 0.3f;
+	/** HOOK's hold so far, 0..1, for drawing; 0 when not held or once it has fired. */
+	float GetHookHoldFraction() const;
+
 	/** What the controls ask for now. The one-shots are reported once, then cleared. */
 	FKiteTouchFrame ConsumeFrame();
 
 	bool IsHeld(EKiteTouchButton Button) const { return ButtonPointer[static_cast<int32>(Button)] != INDEX_NONE; }
 	const FKiteTouchStick& GetBoardStick() const { return BoardStick; }
 	const FKiteTouchStick& GetKiteStick() const { return KiteStick; }
-	/** The buttons drawn for the current mode (Recentre only with the tilt bar, Rotate and Grab only with bTrickButtons). */
+	/**
+	 * The buttons drawn now: Recentre only with the tilt bar; with bTrickButtons, the grabs and the
+	 * one-footer in the air, the hook on the water (not once the bar is lost), the pass where the
+	 * rider context says one can be made.
+	 */
 	bool IsButtonShown(EKiteTouchButton Button) const;
 
-	/** Shows the rotate and grab buttons. Off until their layout has been tuned on a device (the follow-up to the tilt bar). */
-	bool bTrickButtons = false;
+	/**
+	 * The board stick is a trick touch: it touched down while JUMP was held (the pre-wind) or in the
+	 * air (the rotation), so IA_Rotate is held with it, as LT / LeftShift with the gamepad's stick. A
+	 * touch that began while riding stays the board's carve for its whole life, so a plain jump
+	 * stays straight; lift the thumb and touch again in the air to rotate. Cleared on the landing.
+	 */
+	bool IsBoardStickTrick() const { return BoardStick.IsActive() && bBoardStickTrick; }
+
+	/** Shows the trick buttons and lets the board stick hold IA_Rotate (kitesurf.Touch.TrickButtons). */
+	bool bTrickButtons = true;
 
 	/** The button a touch here would press, or Count for none. The nearest wins where hit areas overlap. */
 	EKiteTouchButton HitButton(const FVector2D& At) const;
+
+	/** A touch here presses both grab buttons (they are shown and it is on the spot between them). */
+	bool HitsGrabChord(const FVector2D& At) const;
 
 private:
 	FKiteTouchLayout Layout;
@@ -182,8 +251,19 @@ private:
 	FKiteTouchStick BoardStick;
 	FKiteTouchStick KiteStick;
 	int32 ButtonPointer[static_cast<int32>(EKiteTouchButton::Count)];
+	FKiteTouchRiderContext Context;
+	bool bBoardStickTrick = false;
 	bool bPausePending = false;
 	bool bRecentrePending = false;
+	bool bHookPending = false;
+	bool bPassPending = false;
+	/** HOOK held this long (s); negative once it has fired for this hold. */
+	float HookHeldSeconds = 0.0f;
+
+	/** Gives the button to this pointer if it is free, and notes a one-shot's press. */
+	void Press(EKiteTouchButton Button, int32 PointerIndex);
+	/** A thumb on a grab that rolls on to the other grab or the spot between them: holds what it is over now. */
+	void RollGrabs(int32 PointerIndex, const FVector2D& At);
 };
 
 /**
@@ -270,6 +350,14 @@ namespace KiteTouch
 	 * or when it is too narrow, the two sit side by side in the middle of the top edge.
 	 */
 	KITESURF_API FKiteTouchLayout ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMm, const TOptional<FVector2D>& TopBand = TOptional<FVector2D>());
+
+	/**
+	 * Puts the contextual trick buttons (GrabFront, GrabBack, OneFoot, Hook, Pass) and the both-grabs
+	 * spot on arcs round the layout's JUMP button, from JUMP's centre and radius alone: a layout that
+	 * moves JUMP calls this after placing it and the trick buttons follow. ButtonRadius is their drawn
+	 * radius, Gap the space between neighbours (local units).
+	 */
+	KITESURF_API void PlaceTrickButtons(FKiteTouchLayout& Layout, float ButtonRadius, float Gap);
 
 	/**
 	 * A point on the riding HUD's Canvas (pixels) in the touch controls' local units. On a phone the

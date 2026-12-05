@@ -72,7 +72,13 @@ for asset_name, obj_path in obj_paths.items():
             raise RuntimeError(f'{asset_name} slot {index} is named {slot_name!r}, which has no material')
         mesh.set_material(index, materials[slot_name])
         print(f'{asset_name}[{index}] {slot_name}')
+    # Not Nanite: phones have none and would draw a Nanite mesh as its coarse fallback. The island is the
+    # largest at about 8,000 triangles, cheap as a plain mesh. KiteSurf.Assets.NoNaniteOnMobileMeshes checks it.
+    nanite = mesh.get_editor_property('nanite_settings')
+    nanite.set_editor_property('enabled', False)
+    mesh.set_editor_property('nanite_settings', nanite)   # rebuilds the mesh's render data
     editor_assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+    print(f'  {asset_name}: Nanite {nanite.enabled}, {mesh.get_num_triangles(0)} triangles')
 
 # The OBJ importer leaves a material asset per MTL entry next to the meshes; ours replace them.
 for name in materials:

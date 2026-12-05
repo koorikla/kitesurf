@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Concept C, "Sunset Grab": a big navy rider silhouette against a low sun, golden hour. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24466E"/>
+      <stop offset="0.45" stop-color="#FF7A59"/>
+      <stop offset="0.8" stop-color="#FFB703"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF4E0"/>
+      <stop offset="0.7" stop-color="#FFE08A"/>
+      <stop offset="1" stop-color="#FFC83D"/>
+    </radialGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2EC4B6"/>
+      <stop offset="1" stop-color="#0E6E8C"/>
+    </linearGradient>
+    <linearGradient id="canopy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3FE0D0"/>
+      <stop offset="1" stop-color="#18A8B4"/>
+    </linearGradient>
+    <path id="canopyShape" d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120 C215,60 110,10 0,10 C-110,10 -215,60 -300,120 Z"/>
+    <clipPath id="canopyClip"><use xlink:href="#canopyShape"/></clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <circle cx="560" cy="620" r="300" fill="url(#sun)"/>
+
+  <!-- lines -->
+  <g stroke="#FFF4E0" stroke-width="7" stroke-linecap="round" opacity="0.85">
+    <path d="M585,470 L250,330"/><path d="M600,455 L560,70"/>
+  </g>
+
+  <!-- kite, top left, turquoise against the dark sky -->
+  <g transform="translate(380,170) rotate(-28) scale(0.9)">
+    <use xlink:href="#canopyShape" fill="url(#canopy)"/>
+    <g clip-path="url(#canopyClip)">
+      <path d="M-92,-220 L92,-220 L81,80 L-81,80 Z" fill="#FFF4E0"/>
+      <path d="M-300,120 C-215,60 -110,10 0,10 C110,10 215,60 300,120 L300,60 C215,-10 110,-50 0,-50 C-110,-50 -215,-10 -300,60 Z" fill="#1D3557" opacity="0.18"/>
+    </g>
+    <g stroke="#FFF4E0" stroke-width="16" stroke-linecap="round">
+      <path d="M0,-170 L0,6"/><path d="M-92,-154 L-81,15"/><path d="M92,-154 L81,15"/>
+      <path d="M-180,-82 L-159,38"/><path d="M180,-82 L159,38"/>
+    </g>
+    <path d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120" fill="none" stroke="#1D3557" stroke-width="58" stroke-linecap="round"/>
+    <path d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120" fill="none" stroke="#FFF4E0" stroke-width="40" stroke-linecap="round"/>
+  </g>
+
+  <!-- sea -->
+  <path d="M-20,1040 L-20,860 C160,820 300,880 480,860 C680,838 820,880 1044,840 L1044,1040 Z" fill="url(#sea)"/>
+  <path d="M-20,860 C160,820 300,880 480,860 C680,838 820,880 1044,840" fill="none" stroke="#FFF4E0" stroke-width="26" stroke-linecap="round"/>
+  <path d="M360,930 L760,930" stroke="#FFE08A" stroke-width="22" stroke-linecap="round" opacity="0.8"/>
+  <path d="M440,980 L680,980" stroke="#FFE08A" stroke-width="18" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- big rider silhouette, grabbing the board -->
+  <g transform="translate(560,600) scale(2.0)">
+    <g transform="translate(6,78) rotate(-32)">
+      <rect x="-120" y="-17" width="240" height="34" rx="17" fill="#1D3557"/>
+      <rect x="-110" y="-11" width="220" height="12" rx="6" fill="#FF7A59"/>
+    </g>
+    <g stroke="#1D3557" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M0,0 L-46,26 L-52,70"/><path d="M0,0 L50,10 L64,44"/><path d="M0,0 L-10,-74"/>
+    </g>
+    <g stroke="#1D3557" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-10,-70 L18,-64"/>
+      <path d="M-12,-66 L-52,-30 L-70,40"/>
+    </g>
+    <circle cx="-14" cy="-116" r="31" fill="#1D3557"/>
+  </g>
+</svg>

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    KiteSurf app icon, "Big Air". Source of truth: scripts/make-icons.sh renders every PNG, the
+    .icns and the .bmp from this file. Full-bleed and square: iOS and macOS apply their own mask.
+    The dark and tinted variants restyle the classes below with art/icon/dark.css and tinted.css.
+  -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop class="sky-top" offset="0" stop-color="#1A63C8"/>
+      <stop class="sky-mid" offset="0.5" stop-color="#3AAFE6"/>
+      <stop class="sky-low" offset="0.85" stop-color="#A5ECDD"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.7" cy="0.28" r="0.55">
+      <stop class="glow" offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/>
+      <stop class="glow" offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop class="sea-top" offset="0" stop-color="#45E6D2"/>
+      <stop class="sea-mid" offset="0.45" stop-color="#18B8C4"/>
+      <stop class="sea-low" offset="1" stop-color="#0E6E8C"/>
+    </linearGradient>
+    <linearGradient id="canopy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF8F6E"/>
+      <stop offset="1" stop-color="#F0553A"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC83D"/>
+      <stop offset="1" stop-color="#FFA800"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="softer" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+    <path id="canopyShape" d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120 C215,60 110,10 0,10 C-110,10 -215,60 -300,120 Z"/>
+    <clipPath id="canopyClip"><use xlink:href="#canopyShape"/></clipPath>
+    <path id="swell" d="M-40,1060 L-40,800 C40,740 150,720 250,760 C350,800 430,880 560,890 C720,900 880,850 1064,800 L1064,1060 Z"/>
+    <clipPath id="swellClip"><use xlink:href="#swell"/></clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <rect class="glow-rect" width="1024" height="1024" fill="url(#glow)"/>
+
+  <!-- soft cumulus -->
+  <g class="clouds" fill="#FFFFFF">
+    <g opacity="0.9" filter="url(#soft)">
+      <ellipse cx="820" cy="700" rx="210" ry="56"/>
+      <ellipse cx="760" cy="650" rx="100" ry="62"/>
+      <ellipse cx="890" cy="665" rx="80" ry="46"/>
+    </g>
+    <g opacity="0.75" filter="url(#softer)">
+      <ellipse cx="70" cy="470" rx="150" ry="50"/>
+      <ellipse cx="110" cy="430" rx="80" ry="50"/>
+    </g>
+  </g>
+
+  <!-- kite lines: quiet, they only need to tie rider to kite -->
+  <g class="lines" stroke="#FFF4E0" stroke-width="7" stroke-linecap="round" opacity="0.9" fill="none">
+    <path d="M440,336 L466,136"/>
+    <path d="M462,352 L896,466"/>
+  </g>
+
+  <!-- kite: inflatable leading edge, struts, one bold coral and yellow canopy -->
+  <g transform="translate(722,250) rotate(33) scale(1.08)">
+    <use xlink:href="#canopyShape" fill="url(#canopy)"/>
+    <g clip-path="url(#canopyClip)">
+      <path d="M-92,-220 L92,-220 L81,80 L-81,80 Z" fill="url(#panel)"/>
+      <path d="M-300,160 L-253,-60 L-180,-120 L-159,90 Z" fill="url(#panel)"/>
+      <path d="M300,160 L253,-60 L180,-120 L159,90 Z" fill="url(#panel)"/>
+      <!-- one shadow tone, along the trailing edge -->
+      <path d="M-300,130 C-215,60 -110,12 0,12 C110,12 215,60 300,130 L300,62 C215,-8 110,-48 0,-48 C-110,-48 -215,-8 -300,62 Z" fill="#1D3557" opacity="0.17"/>
+    </g>
+    <g stroke="#FFF4E0" stroke-width="17" stroke-linecap="round">
+      <path d="M0,-170 L0,4"/>
+      <path d="M-92,-154 L-81,13"/><path d="M92,-154 L81,13"/>
+      <path d="M-180,-82 L-159,36"/><path d="M180,-82 L159,36"/>
+    </g>
+    <path d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120" fill="none" stroke="#1D3557" stroke-width="62" stroke-linecap="round"/>
+    <path d="M-300,120 C-260,-90 -120,-170 0,-170 C120,-170 260,-90 300,120" fill="none" stroke="#FFF4E0" stroke-width="44" stroke-linecap="round"/>
+    <!-- shadow under the tube, highlight on top of it -->
+    <path d="M-296,112 C-256,-80 -120,-158 0,-158 C120,-158 256,-80 296,112" fill="none" stroke="#E9C9A0" stroke-width="12" stroke-linecap="round" opacity="0.8"/>
+    <path d="M-268,10 C-222,-104 -112,-180 0,-180 C60,-180 120,-160 170,-125" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/>
+  </g>
+
+  <!-- sea: luminous turquoise swell with a foam lip -->
+  <use xlink:href="#swell" fill="url(#sea)"/>
+  <g clip-path="url(#swellClip)">
+    <path d="M-40,880 C80,800 200,810 300,860 C420,925 600,960 1064,900 L1064,930 C600,1000 420,965 300,900 C200,850 80,845 -40,920 Z" fill="#8FF2E0" opacity="0.75"/>
+    <path d="M-40,1000 C200,940 400,1010 620,1010 C800,1010 950,980 1064,960 L1064,1060 L-40,1060 Z" fill="#0B5A7A" opacity="0.45"/>
+  </g>
+  <path d="M-40,800 C40,740 150,720 250,760 C350,800 430,880 560,890 C720,900 880,850 1064,800" fill="none" stroke="#FFF4E0" stroke-width="36" stroke-linecap="round"/>
+  <!-- foam and spray kicked up where the rider left the water -->
+  <g fill="#FFF4E0">
+    <circle cx="60" cy="760" r="44"/><circle cx="130" cy="728" r="52"/><circle cx="205" cy="742" r="44"/>
+    <circle cx="268" cy="770" r="34"/><circle cx="10" cy="790" r="40"/>
+    <circle cx="96" cy="660" r="20"/><circle cx="170" cy="648" r="26"/><circle cx="52" cy="690" r="14"/>
+    <circle cx="232" cy="676" r="16"/><circle cx="140" cy="596" r="13"/>
+  </g>
+  <g fill="#BFEFE6">
+    <ellipse cx="125" cy="752" rx="34" ry="14"/><ellipse cx="205" cy="762" rx="24" ry="10"/><ellipse cx="50" cy="782" rx="26" ry="11"/>
+  </g>
+
+  <!-- rider: tucked, board kicked up, back arm flung out -->
+  <g class="rider" transform="translate(350,500) scale(1.6)">
+    <!-- back arm -->
+    <path d="M-30,-84 L-80,-76 L-120,-112" stroke="#1D3557" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <!-- board -->
+    <g transform="translate(18,98) rotate(-28)">
+      <rect x="-128" y="-19" width="256" height="38" rx="19" fill="#1D3557"/>
+      <rect x="-119" y="-13" width="238" height="22" rx="11" fill="#FFB703"/>
+      <rect x="-104" y="-10" width="208" height="7" rx="3.5" fill="#FFE08A"/>
+    </g>
+    <!-- legs -->
+    <g stroke="#1D3557" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M0,0 L-58,50 L-56,116" stroke-width="36"/>
+      <path d="M0,0 L62,-6 L84,40" stroke-width="36"/>
+    </g>
+    <!-- torso: coral top over navy -->
+    <path d="M0,0 L-30,-86" stroke="#1D3557" stroke-width="52" stroke-linecap="round"/>
+    <path d="M-10,-30 L-28,-82" stroke="#FF7A59" stroke-width="38" stroke-linecap="round"/>
+    <path d="M-22,-40 L-36,-80" stroke="#FFA98F" stroke-width="10" stroke-linecap="round"/>
+    <!-- front arm to the bar -->
+    <path d="M-28,-84 L22,-82 L62,-108" stroke="#1D3557" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M52,-128 L78,-86" stroke="#1D3557" stroke-width="16" stroke-linecap="round"/>
+    <!-- head -->
+    <circle cx="-44" cy="-138" r="33" fill="#1D3557"/>
+    <path d="M-66,-150 A26,26 0 0 1 -34,-162" stroke="#4E78A8" stroke-width="9" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

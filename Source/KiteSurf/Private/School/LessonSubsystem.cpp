@@ -259,7 +259,7 @@ namespace LessonSubsystemPrivate
 
 	FAutoConsoleCommandWithWorld TutorialCommand(
 		TEXT("kitesurf.Tutorial"),
-		TEXT("Starts the first-run tutorial as PLAY does on a first run (USchoolOnboardingSubsystem::StartFirstRunTutorial): the first of A1 to A3 without a pass, with the tutorial's banner. Usage: kitesurf.Tutorial"),
+		TEXT("Starts the first-run tutorial as the main menu's first-run KITE SCHOOL offer does (USchoolOnboardingSubsystem::StartFirstRunTutorial): the first of A1 to A3 without a pass, with the tutorial's banner. Usage: kitesurf.Tutorial"),
 		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
 		{
 			UKiteSurfGameInstance* GI = FindPlayedGameInstance(World);

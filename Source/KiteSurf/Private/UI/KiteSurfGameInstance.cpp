@@ -6,8 +6,10 @@
 #include "Tricks/JumpRecord.h"
 #include "Misc/App.h"
 
+const TCHAR* const UKiteSurfGameInstance::DefaultMapName = TEXT("L_OpenWater");
+
 UKiteSurfGameInstance::UKiteSurfGameInstance()
-	: PendingWindKnots(20.0f)
+	: PendingWindKnots(DefaultWindKnots)
 	, MasterVolume(1.0f)
 	, MusicVolume(0.6f)
 	, AmbientVolume(1.0f)
@@ -24,10 +26,49 @@ UKiteSurfGameInstance::UKiteSurfGameInstance()
 	, bSpotIslands(true)
 	, bSpotSandbars(true)
 	, bSpotSharks(true)
-	, KiteModel(EKiteModel::Loop)
-	, BoardSize(EBoardSize::Medium)
-	, KiteSizeM2(9.0f)
+	, KiteModel(DefaultKiteModel)
+	, BoardSize(DefaultBoardSize)
+	, KiteSizeM2(DefaultKiteSizeM2)
 {
+}
+
+void UKiteSurfGameInstance::ApplyDefaultLoadout()
+{
+	SetPendingWindKnots(DefaultWindKnots);
+	SetKiteSizeM2(DefaultKiteSizeM2);
+	SetKiteModel(DefaultKiteModel);
+	SetBoardSize(DefaultBoardSize);
+	SetPendingMapName(DefaultMapName);
+}
+
+bool UKiteSurfGameInstance::HasDefaultLoadout() const
+{
+	return FMath::IsNearlyEqual(PendingWindKnots, DefaultWindKnots) && KiteSizeM2 == DefaultKiteSizeM2
+		&& KiteModel == DefaultKiteModel && BoardSize == DefaultBoardSize && PendingMapName == DefaultMapName;
+}
+
+FString UKiteSurfGameInstance::GetLoadoutSummary() const
+{
+	FString KiteName = KiteGear::GetDisplayName(KiteModel);
+	int32 Space = INDEX_NONE;
+	if (KiteName.FindChar(TEXT(' '), Space))
+	{
+		KiteName.LeftInline(Space); // "LOOP (3 STRUT)" -> "LOOP"
+	}
+	return FString::Printf(TEXT("%.0f m %s  ·  %.0f kn  ·  %s"), GetEffectiveKiteSizeM2(), *KiteName, PendingWindKnots, *GetMapDisplayName(PendingMapName));
+}
+
+FString UKiteSurfGameInstance::GetMapDisplayName(const FString& MapName)
+{
+	if (MapName == TEXT("L_FlatWater"))
+	{
+		return TEXT("Flat Water");
+	}
+	if (MapName == TEXT("L_StormWater"))
+	{
+		return TEXT("Storm");
+	}
+	return TEXT("Open Ocean");
 }
 
 void UKiteSurfGameInstance::Init()
@@ -110,6 +151,8 @@ void UKiteSurfGameInstance::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
 	SaveGame.TrickBook = TrickBook;
 	SaveGame.BestSessionTotalBySeconds = BestSessionTotalBySeconds;
 	SaveGame.BestFreestyleHeatTotalByAttempts = BestFreestyleHeatTotalByAttempts;
+	// The game instance holds current-version settings (an older save was migrated as it loaded).
+	SaveGame.SaveVersion = UKiteSurfSaveGame::CurrentVersion;
 	if (const ULessonSubsystem* Lessons = GetSubsystem<ULessonSubsystem>())
 	{
 		Lessons->WriteToSaveGame(SaveGame);

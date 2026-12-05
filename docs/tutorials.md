@@ -284,10 +284,18 @@ Left for the user:
   - The set-up fixes the map, the wind, the gear, the start state and the assists.
   - Every lesson takes one to three minutes. Free riding is always one button away.
 - **The first-run tutorial** is lessons A1 to A3 plus a "first jump" pointer to B2 (S7, done).
-  It replaced the old four-step HUD onboarding: PLAY on a first run starts A1, the result card's
+  It replaced the old four-step HUD onboarding, and it is **opt-in** (S14): PLAY always starts a
+  free ride with the player's loadout, the default 9 m loop kite in 20 kn on the 138 at the open
+  ocean until other gear is chosen (the arcade ride comes first). While the tutorial is neither
+  completed nor skipped, the main menu shows a small "New to kiting? Try the KITE SCHOOL" pill in
+  its bottom right corner, which starts A1 (or the first of A1 to A3 without a pass). The result card's
   Next goes on to A2 and A3, a line under the lesson panel says how to skip (SKIP TUTORIAL in the
-  pause menu, which sets `bSkipOnboarding`), and passing A3 sets `bOnboardingCompleted` and offers
-  the next lesson, B2 when it is unlocked (else where jumps start), or free ride.
+  pause menu, which sets `bSkipOnboarding` and hides the offer), and passing A3 sets
+  `bOnboardingCompleted` and offers the next lesson, B2 when it is unlocked (else where jumps
+  start), or free ride. SCHOOL on the main and pause menus has every lesson at any time.
+  - Why opt-in: forcing A1 on the first PLAY put new players in 12 kn on a 17 m kite before they
+    had ridden, and since leaving the tutorial by MAIN MENU or quitting set no flag, every later
+    PLAY went back into A1 with that kite ("it defaults back to a bigger kite").
 - **Stars:**
   - 1 star: pass.
   - 2 stars: pass with fewer assists or a higher bar (Clean becomes Stomped).
@@ -439,13 +447,14 @@ Each task ships with `KiteSurf.School.*` automation tests and follows the merge-
 | S4 | **Done** (#98). HUD lesson layer: prompt with glyph, objective progress, window-arc target zones, ghost kite, timing grades, result card with stars (`School/LessonHUD.h`, `School/LessonTiming.h`, `KiteSurf.HUD.Lesson*` tests) | `KiteSurf.HUD.Lesson*` text and state tests; seen in a `-game` run | M | S3 |
 | S5 | **Done** (#96). School menu from the main and pause menus: chapter map, tiles with stars and lock state, detail panel with best result and attempts, Start, Watch demo, wind and assists for reruns, Continue, overall progress, reset with confirm, Retry, Next and Lesson menu on the result card | Menu navigation tests like the gear screen's; a locked lesson cannot start; rerunning a passed lesson keeps the best stars; seen in a `-game` run | M | S2 |
 | S6 | **Done** (#105). Chapters A and B tuned on rides (section 2.1): a competent scripted ride passes and a typical mistake fails with its line, from the player's default start (`KiteSurf.School.Ride*`); one "kite at the top" for B2's step, cue, grade and climbing rule; fault rules read only recent tack changes; a lost upwind or distance leg is a missed attempt. A7 is left unpassable (section 2.1) | A scripted ride passes each lesson's test | M | S3, S4 |
-| S7 | **Done** (#100). Replace today's four-step onboarding with A1 to A3 and a guided first jump; keep the skip option (`School/SchoolOnboarding.h`: PLAY on a first run starts A1, SKIP TUTORIAL in the pause menu, passing A3 completes it and points to B2 or the School menu; `KiteSurf.School.Onboarding*` tests) | First run starts lesson A1; "skip" goes to free ride | S | S6 |
+| S7 | **Done** (#100). Replace today's four-step onboarding with A1 to A3 and a guided first jump; keep the skip option (`School/SchoolOnboarding.h`: PLAY on a first run starts A1 (since S14 the main menu's KITE SCHOOL offer does, and PLAY is a free ride), SKIP TUTORIAL in the pause menu, passing A3 completes it and points to B2 or the School menu; `KiteSurf.School.Onboarding*` tests) | First run starts lesson A1; "skip" goes to free ride | S | S6 |
 | S8 | **Done** (#101). Slow motion at decision points (`FLessonSlowMoCue` per step, B2 and B3, `KiteSurf.School.SlowMo*` tests); the drop-back offer now needs reset held for 1 s | Time dilation on and off around the cue; the simulation stays deterministic in fixed steps | S | S3 |
 | S9 | Chapters C to F as data, as their trick features land | Per lesson, as S6 | M each | Tricks T1, T2.1, T3; phase 3 redirect; kickers |
 | S10 | Replay of the last attempt with event markers | Needs the backlog G2 recorder | L | G2 |
 | S11 | Bot demonstration: before a lesson, a bot rider performs the skill from a scripted input track, filmed with the cinematic cameras (`AKiteSurfCinematicCamera`, as the menu video does), then hands over to the player at the same spot | Each lesson's demonstration track passes its own pass test in a scripted run; seen in a `-game` run | L | S6 |
 | S12 | Voice-over for demonstrations and prompts, with subtitles; the text prompts stay | Each line has an audio asset and a subtitle; volume follows the existing volume settings | M | S11 |
 | S13 | Input animation: a small on-screen gamepad, keyboard or mouse that shows the stick, trigger or mouse movement for the current step, matching the player's active control scheme | Animation matches the bindings in `make_input_assets.py` for each scheme | M | S4 |
+| S14 | **Done**. The tutorial is offered, not forced: PLAY is a free ride with the default loadout (9 m, 20 kn) on a first run too; a "New to kiting? Try the KITE SCHOOL" button on the main menu starts A1 while the tutorial is neither completed nor skipped; the gear screen has DEFAULT GEAR; saves from before get the default loadout once (`UKiteSurfSaveGame::SaveVersion`) | `KiteSurf.UI.PlayStartsFreeRideWithDefaultLoadout`, `ChosenKiteSticksAcrossSessions`, `GearResetToDefault`, `OldSaveMigratesToDefaultLoadoutOnce`; `KiteSurf.School.OnboardingFirstRunStartsA1` starts A1 from the offer | S | S7 |
 
 Order: S1 → S2 → S3 → S4 and S5 in parallel → S6 → S7. The first round is S1 to S7, text only.
 Demonstrations, voice and input animation (S11 to S13) come after it. S8 can go any time after S3, and S9

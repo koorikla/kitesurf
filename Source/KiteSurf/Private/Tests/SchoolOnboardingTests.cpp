@@ -7,7 +7,10 @@
 #include "GameFramework/PlayerState.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "BoardMovementComponent.h"
+#include "KiteComponent.h"
 #include "KiteRiderPawn.h"
+#include "KiteSurfGameMode.h"
 #include "KiteSurfHUD.h"
 #include "KiteSurfUnits.h"
 #include "Misc/App.h"
@@ -230,7 +233,8 @@ bool FKiteSurfSchoolOnboardingFirstRunStartsA1::RunTest(const FString& Parameter
 		TestTrue(TEXT("and starts it"), T.Onboarding->StartFirstRunTutorial() && T.Lessons->GetPendingLessonId() == FName(TEXT("A2")));
 	}
 
-	// The main menu's PLAY on a real game instance.
+	// The main menu on a real game instance: the tutorial is offered, not forced (docs/tutorials.md
+	// 3.1). Choosing the offer starts A1 as PLAY used to.
 	const FTutorialSettingsGuard Settings;
 	{
 		FStandaloneTutorial T;
@@ -243,21 +247,160 @@ bool FKiteSurfSchoolOnboardingFirstRunStartsA1::RunTest(const FString& Parameter
 		{
 			return false;
 		}
-		MainMenu->GetNavigator().Select(0);
+		TestTrue(TEXT("A first run: the menu offers the kite school"), MainMenu->ShouldOfferSchool());
+		const int32 Offer = MainMenu->GetMenuItemNames().IndexOfByKey(TEXT("KITE SCHOOL"));
+		TestEqual(TEXT("as the last item, under the menu"), Offer, MainMenu->GetMenuItemNames().Num() - 1);
+		MainMenu->GetNavigator().Select(Offer);
 		MainMenu->GetNavigator().HandleKey(EKeys::Enter);
-		TestEqual(TEXT("PLAY on a first run: A1 is pending"), T.Lessons->GetPendingLessonId(), FName(TEXT("A1")));
+		TestEqual(TEXT("Choosing the offer: A1 is pending"), T.Lessons->GetPendingLessonId(), FName(TEXT("A1")));
 		TestNull(TEXT("and there is no gear screen"), MainMenu->ActiveGearWidget.Get());
 		TestTrue(TEXT("The tutorial is running"), T.Onboarding->IsTutorialRunning());
 
-		// Skipped: PLAY is the gear screen and free ride again.
+		// Skipped: no offer, and PLAY is a free ride.
 		T.Lessons->ClearPendingLesson();
 		T.GI->SetSkipOnboarding(true);
+		TestFalse(TEXT("Skipped: no offer"), MainMenu->ShouldOfferSchool());
+		MainMenu->FocusFirst();
+		TestFalse(TEXT("and no offer item"), MainMenu->GetMenuItemNames().Contains(TEXT("KITE SCHOOL")));
 		MainMenu->OnPlayClicked();
 		TestTrue(TEXT("Skipped: nothing pending"), T.Lessons->GetPendingLessonId().IsNone());
-		if (TestNotNull(TEXT("Skipped: PLAY opens the gear screen"), MainMenu->ActiveGearWidget.Get()))
+		TestEqual(TEXT("PLAY starts the ride"), MainMenu->GetStartedRideMap(), FName(TEXT("L_OpenWater")));
+	}
+	Settings.Check(*this);
+	return true;
+}
+
+// PLAY on a first run is a free ride with the default loadout, not lesson A1 (docs/tutorials.md 3.1):
+// nothing pending, the tutorial not running, no gear screen, the open ocean, and a rider rigged with
+// the 9 m loop kite in 20 kn on the 138. A lesson left pending is dropped.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfPlayStartsFreeRideWithDefaultLoadout, "KiteSurf.UI.PlayStartsFreeRideWithDefaultLoadout", SchoolOnboardingTest::Flags)
+
+bool FKiteSurfPlayStartsFreeRideWithDefaultLoadout::RunTest(const FString& Parameters)
+{
+	{
+		// What a new player has: a game instance and a save that never saw a disk.
+		const UKiteSurfGameInstance* Fresh = NewObject<UKiteSurfGameInstance>();
+		TestTrue(TEXT("A new game instance has the default loadout"), Fresh->HasDefaultLoadout());
+		TestEqual(TEXT("wind (kn)"), Fresh->PendingWindKnots, 20.0f);
+		TestEqual(TEXT("kite (m2)"), Fresh->KiteSizeM2, 9.0f);
+		TestEqual(TEXT("kite model"), Fresh->KiteModel, EKiteModel::Loop);
+		TestEqual(TEXT("board"), Fresh->BoardSize, EBoardSize::Medium);
+		TestEqual(TEXT("map"), Fresh->PendingMapName, FString(TEXT("L_OpenWater")));
+		TestEqual(TEXT("The main menu's line says what PLAY rides"), Fresh->GetLoadoutSummary(), FString(TEXT("9 m LOOP  ·  20 kn  ·  Open Ocean")));
+		const UKiteSurfSaveGame* NewSave = UKiteSurfSaveGame::LoadOrCreateSettings(TEXT("KiteSurfTest_NoSuchSlot"));
+		TestTrue(TEXT("A new save is the default loadout"), NewSave && NewSave->WindStrengthKnots == 20.0f && NewSave->KiteSizeM2 == 9.0f
+			&& NewSave->KiteModelIndex == static_cast<int32>(EKiteModel::Loop) && NewSave->BoardSizeIndex == static_cast<int32>(EBoardSize::Medium));
+		TestEqual(TEXT("at the current version"), NewSave ? NewSave->SaveVersion : -1, UKiteSurfSaveGame::CurrentVersion);
+	}
+
+	const FTutorialSettingsGuard Settings;
+	{
+		FStandaloneTutorial T;
+		if (!TestTrue(TEXT("A standalone game instance on a first run"), T.IsValid() && T.Onboarding->NeedsFirstRunTutorial()))
 		{
-			MainMenu->ActiveGearWidget->Cancel();
+			return false;
 		}
+		// Init read this machine's Settings slot: put the loadout a new player has.
+		T.GI->ApplyDefaultLoadout();
+		T.Lessons->StartLessonIgnoringPrerequisites(TEXT("B2")); // left pending, as by kitesurf.Lesson
+		UKiteSurfMainMenuWidget* MainMenu = CreateWidget<UKiteSurfMainMenuWidget>(T.World, UKiteSurfMainMenuWidget::StaticClass());
+		if (!TestNotNull(TEXT("Main menu created"), MainMenu))
+		{
+			return false;
+		}
+		TestEqual(TEXT("PLAY is the first item"), MainMenu->GetMenuItemNames().IsValidIndex(0) ? MainMenu->GetMenuItemNames()[0] : FString(), FString(TEXT("PLAY")));
+		MainMenu->GetNavigator().Select(0);
+		MainMenu->GetNavigator().HandleKey(EKeys::Enter);
+		TestEqual(TEXT("PLAY on a first run starts the ride on the open ocean"), MainMenu->GetStartedRideMap(), FName(TEXT("L_OpenWater")));
+		TestTrue(TEXT("with no lesson pending (the left-over B2 is dropped)"), T.Lessons->GetPendingLessonId().IsNone());
+		TestFalse(TEXT("and no tutorial"), T.Onboarding->IsTutorialRunning());
+		TestNull(TEXT("and no gear screen"), MainMenu->ActiveGearWidget.Get());
+		TestFalse(TEXT("PLAY sets no onboarding flag: the offer stays"), T.GI->bSkipOnboarding || T.GI->bOnboardingCompleted);
+
+		// The ride the map's game mode sets up for the player.
+		AKiteSurfHUD* HUD = nullptr;
+		AKiteRiderPawn* Rider = T.SpawnRide(HUD);
+		if (!TestNotNull(TEXT("Rider spawned"), Rider))
+		{
+			return false;
+		}
+		AKiteSurfGameMode::InitializePlayerRide(Rider, KiteUnits::KnotsToCmS(12.0f));
+		TestEqual(TEXT("The kite rigged is the 9 m (m2)"), Rider->GetKite()->AreaM2, 9.0f);
+		TestEqual(TEXT("the loop kite"), Rider->GetKite()->GetKiteModel(), EKiteModel::Loop);
+		TestEqual(TEXT("on the 138"), Rider->GetBoardMovement()->GetBoardSize(), EBoardSize::Medium);
+		TestNearlyEqual(TEXT("in 20 kn"), KiteUnits::CmSToKnots(Rider->GetWind()->BaseWind.Size()), 20.0f, 0.01f);
+	}
+	Settings.Check(*this);
+	return true;
+}
+
+// The owner's "it defaults back to a bigger kite": with the tutorial neither completed nor skipped
+// (leaving it by MAIN MENU or quitting set no flag), every PLAY used to start lesson A1 again, which
+// rigs the 17 m recommended for its 12 kn whatever kite was chosen. Now a chosen kite size is what
+// every PLAY rides, after coming back to the menu, after a lesson, and at any wind.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfChosenKiteSticksAcrossSessions, "KiteSurf.UI.ChosenKiteSticksAcrossSessions", SchoolOnboardingTest::Flags)
+
+bool FKiteSurfChosenKiteSticksAcrossSessions::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("The kite recommended for 20 kn is the 9 m (m2)"), UKiteComponent::RecommendKiteSizeM2(20.0f), 9.0f);
+	TestEqual(TEXT("for the 12 kn of A1 it is the 17 m: the bigger kite the owner saw"), UKiteComponent::RecommendKiteSizeM2(12.0f), 17.0f);
+
+	const FTutorialSettingsGuard Settings;
+	{
+		FStandaloneTutorial T;
+		if (!TestTrue(TEXT("A standalone game instance on a first run"), T.IsValid() && T.Onboarding->NeedsFirstRunTutorial()))
+		{
+			return false;
+		}
+		T.GI->ApplyDefaultLoadout();
+
+		// The tutorial chosen from the offer and left by MAIN MENU: no flag is set.
+		TestTrue(TEXT("The tutorial starts from the offer"), T.Onboarding->StartFirstRunTutorial());
+		T.Lessons->ClearPendingLesson();
+		TestTrue(TEXT("Left by MAIN MENU: the tutorial is still needed"), T.Onboarding->NeedsFirstRunTutorial());
+
+		AKiteSurfHUD* HUD = nullptr;
+		AKiteRiderPawn* Rider = T.SpawnRide(HUD);
+		if (!TestNotNull(TEXT("Rider spawned"), Rider))
+		{
+			return false;
+		}
+		// What A1 rigs, still on the rider from the lesson.
+		Rider->GetKite()->SetKiteSize(UKiteComponent::RecommendKiteSizeM2(12.0f));
+
+		for (const float Knots : { 20.0f, 30.0f, 12.0f })
+		{
+			// The gear screen: 9 m chosen, the wind moved. The size stays.
+			UKiteSurfGearWidget* Gear = CreateWidget<UKiteSurfGearWidget>(T.World, UKiteSurfGearWidget::StaticClass());
+			if (!TestNotNull(TEXT("Gear screen created"), Gear))
+			{
+				return false;
+			}
+			Gear->SetKiteSizeM2(9.0f);
+			Gear->SetWindKnots(Knots);
+			TestEqual(FString::Printf(TEXT("%.0f kn: the gear screen keeps the chosen 9 m (m2)"), Knots), Gear->GetEffectiveKiteSizeM2(), 9.0f);
+			// What RIDE stores (Confirm also writes the slot, which a test must not).
+			T.GI->SetPendingWindKnots(Gear->CurrentWindKnots);
+			T.GI->SetKiteSizeM2(Gear->CurrentKiteSizeM2);
+			// Through a save and back, as the next session loads it.
+			UKiteSurfSaveGame* Save = NewObject<UKiteSurfSaveGame>();
+			T.GI->WriteToSaveGame(*Save);
+			TestFalse(TEXT("A save written now migrates nothing on load"), Save->MigrateToCurrentVersion());
+			T.GI->ApplySaveGame(*Save);
+
+			// Back on the menu, PLAY: a free ride, not A1.
+			UKiteSurfMainMenuWidget* MainMenu = CreateWidget<UKiteSurfMainMenuWidget>(T.World, UKiteSurfMainMenuWidget::StaticClass());
+			MainMenu->OnPlayClicked();
+			TestTrue(FString::Printf(TEXT("%.0f kn: PLAY starts no lesson"), Knots), T.Lessons->GetPendingLessonId().IsNone());
+			AKiteSurfGameMode::InitializePlayerRide(Rider, KiteUnits::KnotsToCmS(12.0f));
+			TestEqual(FString::Printf(TEXT("%.0f kn: the ride rigs the chosen 9 m (m2)"), Knots), Rider->GetKite()->AreaM2, 9.0f);
+			TestNearlyEqual(FString::Printf(TEXT("%.0f kn: in the chosen wind (kn)"), Knots), KiteUnits::CmSToKnots(Rider->GetWind()->BaseWind.Size()), Knots, 0.01f);
+		}
+
+		// AUTO (0) is the only mode that follows the wind; at the default 20 kn it is the 9 m too.
+		T.GI->SetKiteSizeM2(0.0f);
+		T.GI->SetPendingWindKnots(20.0f);
+		TestEqual(TEXT("AUTO in 20 kn rigs the 9 m (m2)"), T.GI->GetEffectiveKiteSizeM2(), 9.0f);
 	}
 	Settings.Check(*this);
 	return true;

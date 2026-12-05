@@ -52,16 +52,35 @@ public:
 	void OnSchoolLessonStarted(FName LessonId);
 
 	/**
-	 * Opens the gear screen; the ride starts when it is confirmed. On a first run (onboarding neither
-	 * completed nor skipped) it starts the kite school's first lesson instead
-	 * (USchoolOnboardingSubsystem::StartFirstRunTutorial, docs/tutorials.md S7).
+	 * PLAY: straight into a free ride with the player's loadout (the default 9 m kite in 20 kn until
+	 * other gear is chosen), first run included. No lesson starts: a pending one is dropped. The kite
+	 * school is opt-in, from SCHOOL or the first-run offer (OnSchoolOfferClicked, docs/tutorials.md 3.1).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnPlayClicked();
 
-	/** Gear chosen: load the open water level. */
+	/** GEAR: the gear screen in place of the menu; its RIDE starts the ride, BACK comes back here. */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnGearClicked();
+
+	/**
+	 * The first-run offer, "New to kiting? KITE SCHOOL": starts the first-run tutorial (A1 to A3 with
+	 * its banner, USchoolOnboardingSubsystem::StartFirstRunTutorial); with nothing left to teach it
+	 * opens the lesson menu instead.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnSchoolOfferClicked();
+
+	/** Whether the first-run offer shows: the tutorial is neither completed nor skipped. */
+	UFUNCTION(BlueprintPure, Category = "Menu")
+	bool ShouldOfferSchool() const;
+
+	/** Load the ride's map (the game instance's PendingMapName, L_OpenWater by default). */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void StartRide();
+
+	/** The map the last StartRide loaded, or would have where there is no game viewport (tests); None before any. */
+	FName GetStartedRideMap() const { return StartedRideMap; }
 
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnGearCancelled();
@@ -83,7 +102,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnQuitClicked();
 
-	/** The navigator's items by name, in order (PLAY, SCHOOL, SETTINGS, CONTROLS, QUIT), for tests. */
+	/**
+	 * The navigator's items by name, in order (PLAY, GEAR, SCHOOL, SETTINGS, CONTROLS, QUIT, then
+	 * KITE SCHOOL while the first-run offer shows), for tests.
+	 */
 	const TArray<FString>& GetMenuItemNames() { GetNavigator(); return MenuItemNames; }
 
 	/** Whether the menu was built for touch (bigger targets, HOW TO PLAY instead of CONTROLS). */
@@ -137,7 +159,10 @@ private:
 	FSlateBrush BackgroundBrush;
 
 	TSharedPtr<SButton> SlatePlayButton;
+	TSharedPtr<SButton> SlateGearButton;
+	TSharedPtr<SButton> SlateSchoolOfferButton;
 	TSharedPtr<SButton> SlateSchoolButton;
+	FName StartedRideMap;
 	TSharedPtr<SButton> SlateSettingsButton;
 	TSharedPtr<SButton> SlateControlsButton;
 	TSharedPtr<SButton> SlateQuitButton;

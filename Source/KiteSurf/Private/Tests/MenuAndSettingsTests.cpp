@@ -20,6 +20,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Misc/App.h"
 #include "GameMapsSettings.h"
@@ -477,13 +478,17 @@ bool FKiteSurfGearScreenTest::RunTest(const FString& Parameters)
         TestNotEqual(TEXT("The rider button changes the rider"), Gear->CurrentRider, FirstRider);
     }
 
-    // PLAY on the main menu goes through the gear screen; backing out returns to the menu.
+    // GEAR on the main menu opens the gear screen in its place; backing out returns to the menu.
+    // PLAY goes straight to the ride (KiteSurf.UI.PlayStartsFreeRideWithDefaultLoadout).
     UKiteSurfMainMenuWidget* MainMenu = CreateWidget<UKiteSurfMainMenuWidget>(World, UKiteSurfMainMenuWidget::StaticClass());
     TestNotNull(TEXT("Main menu created"), MainMenu);
     if (MainMenu)
     {
         MainMenu->OnPlayClicked();
-        TestNotNull(TEXT("PLAY opens the gear screen"), MainMenu->ActiveGearWidget.Get());
+        TestNull(TEXT("PLAY opens no gear screen"), MainMenu->ActiveGearWidget.Get());
+        TestEqual(TEXT("it starts the ride"), MainMenu->GetStartedRideMap(), FName(TEXT("L_OpenWater")));
+        MainMenu->OnGearClicked();
+        TestNotNull(TEXT("GEAR opens the gear screen"), MainMenu->ActiveGearWidget.Get());
         TestEqual(TEXT("The main menu is hidden behind it"), MainMenu->GetVisibility(), ESlateVisibility::Collapsed);
         if (MainMenu->ActiveGearWidget)
         {
@@ -596,25 +601,32 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         return false;
     }
 
-    // Main menu: PLAY, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS).
+    // Main menu: PLAY, GEAR, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS). No game instance
+    // here, so no first-run KITE SCHOOL offer.
     UKiteSurfMainMenuWidget* MainMenu = CreateWidget<UKiteSurfMainMenuWidget>(World, UKiteSurfMainMenuWidget::StaticClass());
     if (MainMenu)
     {
         FKiteMenuNavigator& Navigator = MainMenu->GetNavigator();
-        TestEqual(TEXT("The main menu has five items"), Navigator.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 5 : 4);
+        TestEqual(TEXT("The main menu has six items"), Navigator.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 6 : 5);
         TestEqual(TEXT("and opens on PLAY"), Navigator.GetSelected(), 0);
         Navigator.HandleKey(EKeys::Down);
         Navigator.HandleKey(EKeys::Down);
+        Navigator.HandleKey(EKeys::Down);
         Navigator.HandleKey(EKeys::Enter);
-        TestNotNull(TEXT("Down twice then accept opens settings"), MainMenu->ActiveSettingsWidget.Get());
+        TestNotNull(TEXT("Down three times then accept opens settings"), MainMenu->ActiveSettingsWidget.Get());
         MainMenu->OnSettingsClosed();
         TestEqual(TEXT("Back on the menu the selection is PLAY again"), MainMenu->GetNavigator().GetSelected(), 0);
+        MainMenu->GetNavigator().HandleKey(EKeys::Down);
         MainMenu->GetNavigator().HandleKey(EKeys::Gamepad_FaceButton_Bottom);
-        TestNotNull(TEXT("Accept on PLAY opens the gear screen"), MainMenu->ActiveGearWidget.Get());
+        TestNotNull(TEXT("Accept on GEAR, under PLAY, opens the gear screen"), MainMenu->ActiveGearWidget.Get());
         if (MainMenu->ActiveGearWidget)
         {
             MainMenu->ActiveGearWidget->Cancel();
         }
+        MainMenu->GetNavigator().Select(0);
+        MainMenu->GetNavigator().HandleKey(EKeys::Gamepad_FaceButton_Bottom);
+        TestNull(TEXT("Accept on PLAY opens no gear screen"), MainMenu->ActiveGearWidget.Get());
+        TestEqual(TEXT("it starts the ride"), MainMenu->GetStartedRideMap(), FName(TEXT("L_OpenWater")));
     }
 
     // Pause menu in free ride: RESUME, RESTART, GEAR, BEST-THREE SESSION, SCHOOL, FREESTYLE HEAT, SETTINGS, MAIN MENU, QUIT.
@@ -722,15 +734,15 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Left steps it down, stopping at the lowest"), Settings->CurrentQualityPreset, 0);
     }
 
-    // Gear: wind, kite size, kite, board, rider, sandbars, islands, sharks, RIDE, BACK.
+    // Gear: DEFAULT GEAR, wind, kite size, kite, board, rider, map, sandbars, islands, sharks, RIDE, BACK.
     UKiteSurfGearWidget* Gear = CreateWidget<UKiteSurfGearWidget>(World, UKiteSurfGearWidget::StaticClass());
     if (Gear)
     {
         FKiteMenuNavigator& Navigator = Gear->GetNavigator();
-        TestEqual(TEXT("The gear screen has eleven items"), Navigator.Num(), 11);
-        TestEqual(TEXT("and opens on RIDE, so accept starts the ride"), Navigator.GetSelected(), 9);
+        TestEqual(TEXT("The gear screen has twelve items"), Navigator.Num(), 12);
+        TestEqual(TEXT("and opens on RIDE, so accept starts the ride"), Navigator.GetSelected(), 10);
 
-        Navigator.Select(0);
+        Navigator.Select(1);
         Gear->SetWindKnots(20.0f);
         Navigator.HandleKey(EKeys::Right);
         Navigator.HandleKey(EKeys::Right);
@@ -756,13 +768,166 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         Navigator.HandleKey(EKeys::Enter);
         TestNotEqual(TEXT("Accept on KITE changes the model"), Gear->CurrentKiteModel, ModelBefore);
 
-        Navigator.Select(8);
+        Navigator.Select(9);
         const bool bSharksBefore = Gear->bSharks;
         Navigator.HandleKey(EKeys::Gamepad_FaceButton_Bottom);
         TestNotEqual(TEXT("Accept on SHARKS switches them"), Gear->bSharks, bSharksBefore);
     }
 
     World->DestroyWorld(false);
+    return true;
+}
+
+// The gear screen's DEFAULT GEAR puts back the 9 m loop kite in 20 kn on the 138 at the open ocean,
+// from the button and from the keys, and leaves the rider and the spot features alone. AUTO in 20 kn
+// is the 9 m too, so the recommended mode never picks a huge kite at the default wind.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfGearResetToDefaultTest, "KiteSurf.UI.GearResetToDefault", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfGearResetToDefaultTest::RunTest(const FString& Parameters)
+{
+    // A game instance running as a standalone game (Init reads the Settings slot; nothing here writes
+    // it), then holding gear a player chose: the gear screen opens on it.
+    const float VolumeBefore = FApp::GetVolumeMultiplier();
+    UKiteSurfGameInstance* GI = NewObject<UKiteSurfGameInstance>(GEngine);
+    GI->InitializeStandalone();
+    UWorld* World = GI->GetWorld();
+    if (!TestNotNull(TEXT("Standalone world created"), World))
+    {
+        return false;
+    }
+    GI->SetPendingWindKnots(12.0f);
+    GI->SetKiteSizeM2(17.0f);
+    GI->SetKiteModel(EKiteModel::Boost);
+    GI->SetBoardSize(EBoardSize::Large);
+    GI->SetPendingMapName(TEXT("L_StormWater"));
+    GI->SetRiderCharacter(ERiderCharacter::Wetsuit);
+    GI->SetSpotFeatures(false, true, false);
+    TestFalse(TEXT("That is not the default loadout"), GI->HasDefaultLoadout());
+
+    UKiteSurfGearWidget* Gear = CreateWidget<UKiteSurfGearWidget>(World, UKiteSurfGearWidget::StaticClass());
+    if (Gear)
+    {
+        const TSharedRef<SWidget> Held = Gear->TakeWidget(); // builds the buttons the navigator drives
+        TestEqual(TEXT("The gear screen opens on the chosen 17 m (m2)"), Gear->CurrentKiteSizeM2, 17.0f);
+        TestFalse(TEXT("which is not the default gear"), Gear->IsDefaultGear());
+        const FString Label = UKiteSurfGearWidget::GetDefaultGearLabel().ToString();
+        TestTrue(TEXT("The button says what it puts back"), Label.Contains(TEXT("DEFAULT")) && Label.Contains(TEXT("9 m")) && Label.Contains(TEXT("20 kn")));
+
+        // DEFAULT GEAR is the first item: accept on it.
+        FKiteMenuNavigator& Navigator = Gear->GetNavigator();
+        TestTrue(TEXT("DEFAULT GEAR is a styled button"), KiteSurfMenuStyle::GetButtonKind(Navigator.GetItemWidget(0)).IsSet());
+        Navigator.Select(0);
+        Navigator.HandleKey(EKeys::Enter);
+        TestTrue(TEXT("Accept on DEFAULT GEAR: the default gear"), Gear->IsDefaultGear());
+        TestEqual(TEXT("wind (kn)"), Gear->CurrentWindKnots, 20.0f);
+        TestEqual(TEXT("kite (m2)"), Gear->CurrentKiteSizeM2, 9.0f);
+        TestEqual(TEXT("kite model"), Gear->CurrentKiteModel, EKiteModel::Loop);
+        TestEqual(TEXT("board"), Gear->CurrentBoardSize, EBoardSize::Medium);
+        TestEqual(TEXT("map"), Gear->CurrentMapName, FString(TEXT("L_OpenWater")));
+        TestEqual(TEXT("The rider stays"), Gear->CurrentRider, ERiderCharacter::Wetsuit);
+        TestTrue(TEXT("and so do the spot features"), !Gear->bIslands && Gear->bSandbars && !Gear->bSharks);
+        TestEqual(TEXT("The kite row reads 9 m"), Gear->GetKiteSizeText(), FString(TEXT("9 m")));
+        TestTrue(TEXT("well powered"), Gear->GetPowerText().Contains(TEXT("Well powered")));
+        TestEqual(TEXT("Nothing is stored before RIDE or APPLY (m2)"), GI->KiteSizeM2, 17.0f);
+
+        // From the button's own function, after other changes.
+        Gear->SetWindKnots(30.0f);
+        Gear->CycleBoardSize();
+        Gear->ResetToDefaultGear();
+        TestTrue(TEXT("ResetToDefaultGear puts the default gear back again"), Gear->IsDefaultGear());
+
+        // AUTO follows the wind; at 20 kn it rigs the 9 m. A chosen size stays at any wind.
+        Gear->SetKiteSizeM2(0.0f);
+        TestEqual(TEXT("AUTO in 20 kn is the 9 m (m2)"), Gear->GetEffectiveKiteSizeM2(), 9.0f);
+        TestEqual(TEXT("and says so"), Gear->GetKiteSizeText(), FString(TEXT("AUTO: 9 m")));
+        Gear->SetKiteSizeM2(9.0f);
+        Gear->SetWindKnots(30.0f);
+        TestEqual(TEXT("A chosen 9 m stays the 9 m in 30 kn (m2)"), Gear->GetEffectiveKiteSizeM2(), 9.0f);
+        Gear->RemoveFromParent();
+    }
+
+    // The game instance's own reset, which the migration's values match.
+    GI->ApplyDefaultLoadout();
+    TestTrue(TEXT("ApplyDefaultLoadout: the default loadout"), GI->HasDefaultLoadout());
+    TestEqual(TEXT("with the rider kept"), GI->RiderCharacter, ERiderCharacter::Wetsuit);
+    TestEqual(TEXT("and the effective kite the 9 m (m2)"), GI->GetEffectiveKiteSizeM2(), 9.0f);
+
+    GI->Shutdown();
+    GEngine->DestroyWorldContext(World);
+    World->DestroyWorld(false);
+    FApp::SetVolumeMultiplier(VolumeBefore);
+    return true;
+}
+
+// A save from before the default loadout (no SaveVersion) loads with the default loadout once: the
+// gear becomes the 9 m loop kite in 20 kn on the 138, everything else is kept, and once the game
+// writes the save again (stamping the version) gear the player chooses afterwards stays.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfOldSaveMigratesTest, "KiteSurf.UI.OldSaveMigratesToDefaultLoadoutOnce", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfOldSaveMigratesTest::RunTest(const FString& Parameters)
+{
+    auto MakeOldSave = []()
+    {
+        UKiteSurfSaveGame* Old = NewObject<UKiteSurfSaveGame>();
+        Old->SaveVersion = 0;
+        Old->WindStrengthKnots = 12.0f;
+        Old->KiteSizeM2 = 0.0f; // AUTO: the 17 m in 12 kn
+        Old->KiteModelIndex = static_cast<int32>(EKiteModel::Boost);
+        Old->BoardSizeIndex = static_cast<int32>(EBoardSize::Large);
+        Old->RiderCharacterIndex = static_cast<int32>(ERiderCharacter::Robot);
+        Old->MusicVolume = 0.3f;
+        Old->bSkipOnboarding = true;
+        Old->bSpotSharks = false;
+        return Old;
+    };
+
+    // In memory.
+    {
+        UKiteSurfSaveGame* Old = MakeOldSave();
+        TestTrue(TEXT("An old save migrates"), Old->MigrateToCurrentVersion());
+        TestEqual(TEXT("wind (kn)"), Old->WindStrengthKnots, 20.0f);
+        TestEqual(TEXT("kite (m2)"), Old->KiteSizeM2, 9.0f);
+        TestEqual(TEXT("kite model"), Old->KiteModelIndex, static_cast<int32>(EKiteModel::Loop));
+        TestEqual(TEXT("board"), Old->BoardSizeIndex, static_cast<int32>(EBoardSize::Medium));
+        TestEqual(TEXT("The rider is kept"), Old->RiderCharacterIndex, static_cast<int32>(ERiderCharacter::Robot));
+        TestEqual(TEXT("the music volume"), Old->MusicVolume, 0.3f);
+        TestTrue(TEXT("the onboarding flag"), Old->bSkipOnboarding);
+        TestFalse(TEXT("and the spot features"), Old->bSpotSharks);
+        TestEqual(TEXT("It is now current"), Old->SaveVersion, UKiteSurfSaveGame::CurrentVersion);
+        TestFalse(TEXT("A second migration does nothing"), Old->MigrateToCurrentVersion());
+        Old->KiteSizeM2 = 12.0f;
+        TestFalse(TEXT("A current save keeps a kite chosen after it"), Old->MigrateToCurrentVersion());
+        TestEqual(TEXT("the 12 m (m2)"), Old->KiteSizeM2, 12.0f);
+    }
+
+    // Through a slot on disk, as a player's save goes.
+    const FString TestSlot = TEXT("KiteSurfTest_Migration");
+    UGameplayStatics::DeleteGameInSlot(TestSlot, UKiteSurfSaveGame::DefaultUserIndex);
+    // Written as the old game wrote it, with no version: SaveGameToSlot, not SaveSettings (which stamps it).
+    TestTrue(TEXT("The old save is written"), UGameplayStatics::SaveGameToSlot(MakeOldSave(), TestSlot, UKiteSurfSaveGame::DefaultUserIndex));
+    UKiteSurfSaveGame* Loaded = UKiteSurfSaveGame::LoadOrCreateSettings(TestSlot);
+    if (TestNotNull(TEXT("The old save loads"), Loaded))
+    {
+        TestEqual(TEXT("with the default 9 m (m2)"), Loaded->KiteSizeM2, 9.0f);
+        TestEqual(TEXT("in 20 kn"), Loaded->WindStrengthKnots, 20.0f);
+        TestEqual(TEXT("and the rider kept"), Loaded->RiderCharacterIndex, static_cast<int32>(ERiderCharacter::Robot));
+
+        UKiteSurfGameInstance* GI = NewObject<UKiteSurfGameInstance>();
+        GI->ApplySaveGame(*Loaded);
+        TestTrue(TEXT("The game instance gets the default loadout"), GI->HasDefaultLoadout());
+        TestEqual(TEXT("and rigs the 9 m (m2)"), GI->GetEffectiveKiteSizeM2(), 9.0f);
+
+        // The player picks the 12 m in 30 kn afterwards; the game writes the save.
+        GI->SetKiteSizeM2(12.0f);
+        GI->SetPendingWindKnots(30.0f);
+        GI->WriteToSaveGame(*Loaded);
+        TestEqual(TEXT("Writing stamps the current version"), Loaded->SaveVersion, UKiteSurfSaveGame::CurrentVersion);
+        Loaded->SaveSettings(TestSlot);
+        const UKiteSurfSaveGame* Again = UKiteSurfSaveGame::LoadOrCreateSettings(TestSlot);
+        TestTrue(TEXT("The next load keeps the chosen 12 m in 30 kn"), Again && Again->KiteSizeM2 == 12.0f && Again->WindStrengthKnots == 30.0f);
+        TestEqual(TEXT("at the current version"), Again ? Again->SaveVersion : -1, UKiteSurfSaveGame::CurrentVersion);
+    }
+    UGameplayStatics::DeleteGameInSlot(TestSlot, UKiteSurfSaveGame::DefaultUserIndex);
     return true;
 }
 

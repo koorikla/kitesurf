@@ -2,6 +2,7 @@
 #include "UI/KiteSurfSettingsWidget.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfSchoolWidget.h"
+#include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
 #include "UI/KiteSurfMenuStyle.h"
 #include "UI/KiteSurfHUDStyle.h"
@@ -187,8 +188,35 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 			Button
 		];
 	};
-	// PLAY is the one primary button; the rest are glass, QUIT the quietest.
-	AddButton(MakeMenuButton(SlatePlayButton, EKiteButtonKind::Primary, EKiteMenuIcon::Play, FText::FromString(TEXT("PLAY")), [this]() { OnPlayClicked(); }));
+	// PLAY is the one primary button and goes straight to the water; GEAR beside it changes what is
+	// ridden, and the line under them says what that is. The rest are glass, QUIT the quietest.
+	AddButton(SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot()
+		.FillWidth(1.0f)
+		.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+		[
+			MakeMenuButton(SlatePlayButton, EKiteButtonKind::Primary, EKiteMenuIcon::Play, FText::FromString(TEXT("PLAY")), [this]() { OnPlayClicked(); })
+		]
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		[
+			MakeMenuButton(SlateGearButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Kite, FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); })
+		]);
+	Column->AddSlot()
+	.AutoHeight()
+	.HAlign(HAlign_Center)
+	.Padding(30.0f, 0.0f, 30.0f, ButtonGap)
+	[
+		SNew(STextBlock)
+		.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 13 : 12))
+		.ColorAndOpacity(KiteHUDPalette::InkDim)
+		.Text_Lambda([this]()
+		{
+			const UWorld* World = GetWorld();
+			const UKiteSurfGameInstance* GI = World ? Cast<UKiteSurfGameInstance>(World->GetGameInstance()) : nullptr;
+			return FText::FromString(GI ? GI->GetLoadoutSummary() : FString());
+		})
+	];
 	AddButton(MakeMenuButton(SlateSchoolButton, EKiteButtonKind::Secondary, EKiteMenuIcon::School, FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }));
 	AddButton(MakeMenuButton(SlateSettingsButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Settings, FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }));
 	AddButton(MakeMenuButton(SlateControlsButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Help, UKiteSurfControlsWidget::GetTitle(Layout.bTouch), [this]() { OnControlsClicked(); }));
@@ -212,16 +240,35 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 	const TSharedRef<SScrollBox> Scroll = KiteSurfMenuLayout::MakeScrollBox();
 	Scroll->AddSlot()[Column];
 	const TSharedRef<SWidget> MenuContent = KiteSurfMenuLayout::WrapScreen(
-		SNew(SBox)
-		.HAlign(HAlign_Left)
-		.VAlign(VAlign_Center)
-		.Padding(FMargin(Layout.bTouch ? 0.0f : 46.0f, 0.0f, 0.0f, 0.0f))
+		SNew(SOverlay)
+		+ SOverlay::Slot()
 		[
 			SNew(SBox)
-			.WidthOverride(Layout.bTouch ? 420.0f : 360.0f)
-			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
+			.HAlign(HAlign_Left)
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(Layout.bTouch ? 0.0f : 46.0f, 0.0f, 0.0f, 0.0f))
 			[
-				KiteSurfMenuStyle::BuildPanel(Scroll)
+				SNew(SBox)
+				.WidthOverride(Layout.bTouch ? 420.0f : 360.0f)
+				.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
+				[
+					KiteSurfMenuStyle::BuildPanel(Scroll)
+				]
+			]
+		]
+		// The kite school, offered and not forced: on a first run (tutorial neither done nor
+		// skipped) a small pill in the bottom right corner, under the right thumb, starts it. It
+		// stays clear of the menu list, so it never scrolls away; PLAY never starts a lesson.
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Right)
+		.VAlign(VAlign_Bottom)
+		.Padding(FMargin(0.0f, 0.0f, Layout.bTouch ? 8.0f : 46.0f, Layout.bTouch ? 4.0f : 30.0f))
+		[
+			SNew(SBox)
+			.Visibility_Lambda([this]() { return ShouldOfferSchool() && !bIntroPlaying ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				KiteSurfMenuStyle::MakeButton(SlateSchoolOfferButton, EKiteButtonKind::Secondary, FText::FromString(TEXT("New to kiting? Try the KITE SCHOOL")),
+					EKiteMenuIcon::School, Layout.bTouch ? 15 : 14, Layout.MinTarget, [this]() { OnSchoolOfferClicked(); })
 			]
 		]);
 	const TSharedRef<SWidget> Backdrop = KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr,
@@ -284,23 +331,54 @@ void UKiteSurfMainMenuWidget::OnPlayClicked()
 		return;
 	}
 
-	// A first run (onboarding neither completed nor skipped) starts the kite school's first lesson
-	// instead (docs/tutorials.md S7): the lesson fixes its own wind and gear, so there is no gear
-	// screen. ULessonSubsystem::StartLesson opens L_FlatWater, and the lesson begins once the rider is in.
+	// Straight onto the water with the player's loadout, first run included: the kite school is
+	// opt-in (docs/tutorials.md 3.1). The first-run tutorial used to start here, and since leaving it
+	// by MAIN MENU or quitting set no flag, every PLAY went back into lesson A1 and its 17 m kite for
+	// 12 kn whatever gear the player had chosen. A lesson left pending (kitesurf.Lesson before the
+	// menu) is dropped so the ride is a free ride.
 	const UGameInstance* GameInstance = World->GetGameInstance();
-	if (USchoolOnboardingSubsystem* Onboarding = GameInstance ? GameInstance->GetSubsystem<USchoolOnboardingSubsystem>() : nullptr)
+	if (ULessonSubsystem* Lessons = GameInstance ? GameInstance->GetSubsystem<ULessonSubsystem>() : nullptr)
 	{
-		if (Onboarding->StartFirstRunTutorial())
+		Lessons->ClearPendingLesson();
+	}
+	StartRide();
+}
+
+bool UKiteSurfMainMenuWidget::ShouldOfferSchool() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const USchoolOnboardingSubsystem* Onboarding = GameInstance ? GameInstance->GetSubsystem<USchoolOnboardingSubsystem>() : nullptr;
+	return Onboarding && Onboarding->NeedsFirstRunTutorial();
+}
+
+void UKiteSurfMainMenuWidget::OnSchoolOfferClicked()
+{
+	UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	USchoolOnboardingSubsystem* Onboarding = GameInstance ? GameInstance->GetSubsystem<USchoolOnboardingSubsystem>() : nullptr;
+	// The tutorial's first lesson without a pass: pending, then L_FlatWater, as the School's lessons.
+	if (Onboarding && Onboarding->StartFirstRunTutorial())
+	{
+		if (UKiteSurfMenuVideoSubsystem* Videos = GetVideos())
 		{
-			if (UKiteSurfMenuVideoSubsystem* Videos = GetVideos())
-			{
-				Videos->PrepareLoadingScreen();
-			}
-			return;
+			Videos->PrepareLoadingScreen();
 		}
+		return;
+	}
+	// A1 to A3 passed already (now marked completed): the lesson menu has the rest.
+	OnSchoolClicked();
+}
+
+void UKiteSurfMainMenuWidget::OnGearClicked()
+{
+	UWorld* World = GetWorld();
+	if (!World || ActiveGearWidget)
+	{
+		return;
 	}
 
-	// Gear first: wind, kite, board and rider are chosen before the ride starts.
+	// Wind, kite, board and rider; RIDE starts the ride with them.
 	ActiveGearWidget = CreateWidget<UKiteSurfGearWidget>(World, UKiteSurfGearWidget::StaticClass());
 	if (ActiveGearWidget)
 	{
@@ -318,16 +396,23 @@ void UKiteSurfMainMenuWidget::OnPlayClicked()
 void UKiteSurfMainMenuWidget::StartRide()
 {
 	ActiveGearWidget = nullptr;
-	if (UKiteSurfMenuVideoSubsystem* Videos = GetVideos())
-	{
-		Videos->PrepareLoadingScreen();
-	}
 	if (UWorld* World = GetWorld())
 	{
-		FName MapToLoad = FName(TEXT("L_OpenWater"));
+		FName MapToLoad = FName(UKiteSurfGameInstance::DefaultMapName);
 		if (UKiteSurfGameInstance* GI = Cast<UKiteSurfGameInstance>(World->GetGameInstance()))
 		{
 			MapToLoad = FName(*GI->PendingMapName);
+		}
+		StartedRideMap = MapToLoad;
+		// Only a world on screen travels: tests make menus in bare worlds, where opening a level
+		// would act on whatever world the engine has.
+		if (World->GetGameViewport() == nullptr)
+		{
+			return;
+		}
+		if (UKiteSurfMenuVideoSubsystem* Videos = GetVideos())
+		{
+			Videos->PrepareLoadingScreen();
 		}
 		UGameplayStatics::OpenLevel(World, MapToLoad);
 	}
@@ -482,12 +567,18 @@ void UKiteSurfMainMenuWidget::BuildNavigation()
 		MenuItemNames.Add(Name);
 	};
 	Add(SlatePlayButton, TEXT("PLAY"), [this]() { OnPlayClicked(); });
+	Add(SlateGearButton, TEXT("GEAR"), [this]() { OnGearClicked(); });
 	Add(SlateSchoolButton, TEXT("SCHOOL"), [this]() { OnSchoolClicked(); });
 	Add(SlateSettingsButton, TEXT("SETTINGS"), [this]() { OnSettingsClicked(); });
 	Add(SlateControlsButton, UKiteSurfControlsWidget::GetTitle(KiteSurfMenuLayout::IsTouchUI()).ToString(), [this]() { OnControlsClicked(); });
 	if (KiteSurfMenuLayout::ShouldShowQuit())
 	{
 		Add(SlateQuitButton, TEXT("QUIT"), [this]() { OnQuitClicked(); });
+	}
+	// Last: it is drawn apart from the list, in the bottom right corner.
+	if (ShouldOfferSchool())
+	{
+		Add(SlateSchoolOfferButton, TEXT("KITE SCHOOL"), [this]() { OnSchoolOfferClicked(); });
 	}
 }
 

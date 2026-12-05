@@ -51,7 +51,7 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Gear")
 	EKiteModel CurrentKiteModel = EKiteModel::Loop;
 
-	/** 9 m unless chosen otherwise; 0 means the size recommended for the chosen wind. */
+	/** 9 m unless chosen otherwise; 0 means the size recommended for the chosen wind. A chosen size stays at any wind. */
 	UPROPERTY(BlueprintReadOnly, Category = "Gear")
 	float CurrentKiteSizeM2 = 9.0f;
 
@@ -112,6 +112,21 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Gear")
 	void SetWindKnots(float Knots);
+
+	/**
+	 * DEFAULT GEAR: the choices become the default loadout (UKiteSurfGameInstance::ApplyDefaultLoadout:
+	 * the 9 m loop kite in 20 kn on the 138, at the open ocean); the rider and the spot features stay.
+	 * Like every other choice it is stored by RIDE or APPLY, not here.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gear")
+	void ResetToDefaultGear();
+
+	/** Whether the wind, kite size, kite model, board and map chosen are the default loadout. */
+	UFUNCTION(BlueprintPure, Category = "Gear")
+	bool IsDefaultGear() const;
+
+	/** The DEFAULT GEAR button's label. */
+	static FText GetDefaultGearLabel();
 
 	/** The kite that will be rigged: the chosen size, or the recommended one for the chosen wind. */
 	UFUNCTION(BlueprintPure, Category = "Gear")
@@ -202,4 +217,5 @@ private:
 	TSharedPtr<STextBlock> SharksDescription;
 	TSharedPtr<SButton> ConfirmButton;
 	TSharedPtr<SButton> BackButton;
+	TSharedPtr<SButton> DefaultGearButton;
 };

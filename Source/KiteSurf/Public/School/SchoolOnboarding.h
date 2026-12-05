@@ -13,10 +13,12 @@ struct FKiteInputHintContext;
  * The first-run tutorial (docs/tutorials.md 3.1, S7): kite school lessons A1 to A3 in place of the
  * old four-step HUD onboarding.
  *
- * - PLAY on a first run (UKiteSurfGameInstance::bOnboardingCompleted and bSkipOnboarding both off)
- *   calls StartFirstRunTutorial, which starts A1 through ULessonSubsystem::StartLesson: the lesson
- *   is pending, L_FlatWater opens, and AKiteSurfGameMode starts it once the ride is set up. A player
- *   who left the tutorial part-way resumes at the first of A1 to A3 without a pass.
+ * - Opt-in (docs/tutorials.md 3.1): PLAY always starts a free ride. While the tutorial is needed
+ *   (UKiteSurfGameInstance::bOnboardingCompleted and bSkipOnboarding both off) the main menu offers
+ *   "New to kiting? Try the KITE SCHOOL", which calls StartFirstRunTutorial: A1 starts through
+ *   ULessonSubsystem::StartLesson, so the lesson is pending, L_FlatWater opens, and
+ *   AKiteSurfGameMode starts it once the ride is set up. A player who left the tutorial part-way
+ *   resumes at the first of A1 to A3 without a pass.
  * - The result card's Next goes on through A2 and A3 (ALessonDirector::Next, unchanged).
  * - Passing A3, from the tutorial or the School menu, sets bOnboardingCompleted
  *   (ULessonSubsystem::OnLessonResultRecorded, written with the lesson result).
@@ -56,7 +58,7 @@ public:
 	/** Whether SkipTutorial writes the Settings slot (on by default). Tests turn it off. */
 	void SetWriteToDisk(bool bEnabled) { bWriteToDisk = bEnabled; }
 
-	/** Neither completed nor skipped: PLAY starts the tutorial. */
+	/** Neither completed nor skipped: the main menu offers the tutorial. */
 	UFUNCTION(BlueprintPure, Category = "School|Onboarding")
 	bool NeedsFirstRunTutorial() const;
 
@@ -68,10 +70,10 @@ public:
 	FName GetTutorialStartLessonId() const;
 
 	/**
-	 * PLAY's first-run path: when NeedsFirstRunTutorial, starts GetTutorialStartLessonId through
-	 * ULessonSubsystem::StartLesson (pending, then L_FlatWater) and marks the tutorial running. When
-	 * A1 to A3 are all passed already it sets bOnboardingCompleted instead. False when nothing started,
-	 * so PLAY goes on to the gear screen and free ride.
+	 * The main menu's first-run KITE SCHOOL offer: when NeedsFirstRunTutorial, starts
+	 * GetTutorialStartLessonId through ULessonSubsystem::StartLesson (pending, then L_FlatWater) and
+	 * marks the tutorial running. When A1 to A3 are all passed already it sets bOnboardingCompleted
+	 * instead. False when nothing started (the menu then opens the lesson menu).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "School|Onboarding")
 	bool StartFirstRunTutorial();

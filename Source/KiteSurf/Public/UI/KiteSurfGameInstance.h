@@ -22,6 +22,30 @@ public:
 
 	virtual void Init() override;
 
+	/**
+	 * The default loadout, the sweet spot for an arcade ride: the 9 m loop kite in 20 kn on the 138,
+	 * at the open ocean spot. A new save starts with it, PLAY rides it until the player chooses other
+	 * gear, the gear screen's DEFAULT GEAR puts it back, and a save from before
+	 * UKiteSurfSaveGame::DefaultLoadoutVersion is moved to it once.
+	 */
+	static constexpr float DefaultWindKnots = 20.0f;
+	static constexpr float DefaultKiteSizeM2 = 9.0f;
+	static constexpr EKiteModel DefaultKiteModel = EKiteModel::Loop;
+	static constexpr EBoardSize DefaultBoardSize = EBoardSize::Medium;
+	static const TCHAR* const DefaultMapName; // L_OpenWater
+
+	/** Sets the wind, kite size, kite model, board and map to the default loadout; the rider and the spot features stay. Does not write to disk. */
+	void ApplyDefaultLoadout();
+
+	/** Whether the wind, kite size, kite model, board and map are the default loadout. */
+	bool HasDefaultLoadout() const;
+
+	/** What PLAY will ride, for the main menu: e.g. "9 m LOOP  ·  20 kn  ·  Open Ocean". */
+	FString GetLoadoutSummary() const;
+
+	/** The name a player sees for a ride map: "Open Ocean", "Flat Water", "Storm". */
+	static FString GetMapDisplayName(const FString& MapName);
+
 	/** Chosen wind strength in knots passed between menus and gameplay levels (default 20 kn, which suits the default 9 m kite) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	float PendingWindKnots;

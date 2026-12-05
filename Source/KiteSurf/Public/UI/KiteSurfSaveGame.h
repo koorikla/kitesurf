@@ -14,7 +14,7 @@ class KITESURF_API UKiteSurfSaveGame : public USaveGame
 public:
 	UKiteSurfSaveGame();
 
-	/** Wind strength in knots (8.0 to 30.0 kn, default 15.0) */
+	/** Wind strength in knots (KiteGear::MinWindKnots to MaxWindKnots, default 20) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	float WindStrengthKnots;
 
@@ -123,6 +123,31 @@ public:
 	 */
 	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "Progress")
 	FLessonProgressBook LessonProgress;
+
+	/**
+	 * What the save's content follows: 0 for a save written before versions existed (tagged property
+	 * serialisation leaves the constructor's 0), CurrentVersion for one written since. Loading
+	 * (LoadOrCreateSettings) migrates an older save in memory, and every write (SaveSettings,
+	 * UKiteSurfGameInstance::WriteToSaveGame) stamps CurrentVersion, so a migration lands once.
+	 */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "Settings")
+	int32 SaveVersion = 0;
+
+	/**
+	 * 1: the default loadout, the 9 m loop kite in 20 kn on the 138 (docs/tutorials.md 3.1). Saves
+	 * from before it carry gear from the forced first-run kite school and older defaults, and get the
+	 * default loadout once.
+	 */
+	static constexpr int32 DefaultLoadoutVersion = 1;
+	static constexpr int32 CurrentVersion = DefaultLoadoutVersion;
+
+	/**
+	 * Brings a save of an older SaveVersion up to CurrentVersion. Below DefaultLoadoutVersion the gear
+	 * (wind, kite size, kite model, board) becomes the default loadout; the rider, the spot features,
+	 * volumes and controls, the onboarding flags and all progress are kept. True when anything was
+	 * migrated; false, with nothing changed, for a current save.
+	 */
+	bool MigrateToCurrentVersion();
 
 	static const FString DefaultSaveSlot;
 	static const int32 DefaultUserIndex;

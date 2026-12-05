@@ -353,18 +353,33 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 	}
 
 	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
+		// The title, with DEFAULT GEAR at its right: one tap back to the 9 m in 20 kn.
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		.Padding(20.0f, 14.0f, 20.0f, 4.0f)
 		[
-			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("GEAR")), 28)
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.VAlign(VAlign_Center)
+			[
+				KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("GEAR")), 28)
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				KiteSurfMenuStyle::MakeButton(DefaultGearButton, EKiteButtonKind::Secondary, GetDefaultGearLabel(), EKiteMenuIcon::Restart,
+					Layout.bTouch ? 15 : 14, Layout.MinTarget, [this]() { ResetToDefaultGear(); })
+			]
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		.Padding(20.0f, 0.0f, 20.0f, 12.0f)
 		[
 			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("Pick the wind, then rig for it.")))
+			.Text(FText::FromString(TEXT("Pick the wind, then rig for it. The kite size you pick stays at any wind.")))
+			.AutoWrapText(true)
 			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 11))
 			.ColorAndOpacity(HintColor)
 		]
@@ -712,6 +727,28 @@ void UKiteSurfGearWidget::SetWindKnots(float Knots)
 	UpdateTexts();
 }
 
+void UKiteSurfGearWidget::ResetToDefaultGear()
+{
+	CurrentWindKnots = FMath::Clamp(UKiteSurfGameInstance::DefaultWindKnots, MinWindKnots, MaxWindKnots);
+	CurrentKiteSizeM2 = UKiteSurfGameInstance::DefaultKiteSizeM2;
+	CurrentKiteModel = UKiteSurfGameInstance::DefaultKiteModel;
+	CurrentBoardSize = UKiteSurfGameInstance::DefaultBoardSize;
+	CurrentMapName = UKiteSurfGameInstance::DefaultMapName;
+	UpdateTexts();
+}
+
+bool UKiteSurfGearWidget::IsDefaultGear() const
+{
+	return FMath::IsNearlyEqual(CurrentWindKnots, UKiteSurfGameInstance::DefaultWindKnots) && CurrentKiteSizeM2 == UKiteSurfGameInstance::DefaultKiteSizeM2
+		&& CurrentKiteModel == UKiteSurfGameInstance::DefaultKiteModel && CurrentBoardSize == UKiteSurfGameInstance::DefaultBoardSize
+		&& CurrentMapName == UKiteSurfGameInstance::DefaultMapName;
+}
+
+FText UKiteSurfGearWidget::GetDefaultGearLabel()
+{
+	return FText::FromString(FString::Printf(TEXT("DEFAULT  %.0f m · %.0f kn"), UKiteSurfGameInstance::DefaultKiteSizeM2, UKiteSurfGameInstance::DefaultWindKnots));
+}
+
 float UKiteSurfGearWidget::GetEffectiveKiteSizeM2() const
 {
 	return CurrentKiteSizeM2 > 0.0f ? CurrentKiteSizeM2 : UKiteComponent::RecommendKiteSizeM2(CurrentWindKnots);
@@ -773,10 +810,10 @@ void UKiteSurfGearWidget::UpdateTexts()
 	Set(RiderText, RiderCharacter::GetDisplayName(CurrentRider));
 	Set(RiderDescription, TEXT("Who is on the board."));
 	
-	FString MapDisplayName = TEXT("Open Ocean");
+	const FString MapDisplayName = UKiteSurfGameInstance::GetMapDisplayName(CurrentMapName);
 	FString MapDesc = TEXT("Deep blue water rolling with the wind.");
-	if (CurrentMapName == TEXT("L_FlatWater")) { MapDisplayName = TEXT("Flat Water"); MapDesc = TEXT("Smooth glassy water, perfect for freestyle."); }
-	else if (CurrentMapName == TEXT("L_StormWater")) { MapDisplayName = TEXT("Storm"); MapDesc = TEXT("Huge swell, moody lighting and challenging conditions."); }
+	if (CurrentMapName == TEXT("L_FlatWater")) { MapDesc = TEXT("Smooth glassy water, perfect for freestyle."); }
+	else if (CurrentMapName == TEXT("L_StormWater")) { MapDesc = TEXT("Huge swell, moody lighting and challenging conditions."); }
 	Set(MapText, MapDisplayName);
 	Set(MapDescription, MapDesc);
 
@@ -872,6 +909,7 @@ void UKiteSurfGearWidget::BuildNavigation()
 	{
 		KiteSurfMenuStyle::PlayMenuSound(this, Action == FKiteMenuNavigator::EAction::Activated ? EKiteMenuSound::Select : EKiteMenuSound::Move);
 	};
+	Navigator.AddButton(DefaultGearButton, [this]() { ResetToDefaultGear(); });
 	Navigator.AddSlider(WindSlider, [this](int32 Direction) { SetWindKnots(CurrentWindKnots + Direction); });
 	Navigator.AddItem(MakeKiteSizeItem());
 	Navigator.AddButton(KiteModelButton, [this]() { CycleKiteModel(); }, true);

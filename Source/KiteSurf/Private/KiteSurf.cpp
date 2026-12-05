@@ -554,7 +554,7 @@ public:
 		);
 		IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("kitesurf.OpenGear"),
-			TEXT("Opens the gear screen from whichever menu is on screen (PLAY on the main menu, GEAR on the pause menu)."),
+			TEXT("Opens the gear screen from whichever menu is on screen (GEAR on the main menu or the pause menu)."),
 			FConsoleCommandDelegate::CreateLambda([]()
 			{
 				for (TObjectIterator<UKiteSurfPauseMenuWidget> It; It; ++It)
@@ -569,7 +569,7 @@ public:
 				{
 					if (It->IsInViewport())
 					{
-						It->OnPlayClicked();
+						It->OnGearClicked();
 						return;
 					}
 				}

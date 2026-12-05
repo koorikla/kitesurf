@@ -544,11 +544,12 @@ bool FKiteSurfSchoolMenuFromMainMenu::RunTest(const FString& Parameters)
 		return false;
 	}
 	FKiteMenuNavigator& Nav = MainMenu->GetNavigator();
-	TestEqual(TEXT("PLAY, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS)"), Nav.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 5 : 4);
+	TestEqual(TEXT("PLAY, GEAR, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS)"), Nav.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 6 : 5);
+	Nav.HandleKey(EKeys::Down);
 	Nav.HandleKey(EKeys::Down);
 	Nav.HandleKey(EKeys::Enter);
 	UKiteSurfSchoolWidget* School = MainMenu->ActiveSchoolWidget;
-	if (!TestNotNull(TEXT("SCHOOL, the second item, opens the lesson menu"), School))
+	if (!TestNotNull(TEXT("SCHOOL, the third item, opens the lesson menu"), School))
 	{
 		return false;
 	}

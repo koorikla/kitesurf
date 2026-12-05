@@ -619,6 +619,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
 	float LoadHoldBonus;
 
+	/**
+	 * A rider standing on their edge is not picked off the water by the first pull that outweighs
+	 * them: the board leaves the water when the lines pull up harder than this many body weights (plus
+	 * the load's LoadHoldBonus). Below that the legs and the edge hold the board down. At 1 any pull
+	 * over the rider's weight lifts them, and working the kite or a gust hops them off the water.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "1.0"))
+	float LiftoffWeightFactor;
+
 	/** Board spin rate in the air at full carve input (deg/s), and the auto-align's turn rate. Only without the rider attitude (SetAirAttitude). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump")
 	float AirSpinRate;
@@ -778,6 +787,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
 	float EdgeReleaseSeconds;
 
+	/**
+	 * How long the edge remembers the lines' upward pull (s, a time constant): the edge release uses
+	 * the hardest they pulled in the last moment, so a pop a little after the peak of the send still
+	 * gets it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump", meta = (ClampMin = "0.0"))
+	float EdgeLoadMemorySeconds;
+
+	/** The lines' upward pull the edge is holding, with EdgeLoadMemorySeconds of memory (kg*cm/s^2). */
+	float GetHeldUpwardPull() const { return HeldUpwardPull; }
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Jump")
 	float JumpMinSpeedKnots;
 
@@ -848,6 +868,7 @@ private:
 	float CurrentEdgeInput;
 	float CurrentWeightShift;
 	float CurrentFloatDepthCm;
+	float HeldUpwardPull = 0.0f;
 	int32 ResetCount = 0;
 	EBoardSize BoardSize = EBoardSize::Medium;
 	float LoadAmount = 0.0f;

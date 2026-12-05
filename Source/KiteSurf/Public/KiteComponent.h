@@ -521,6 +521,24 @@ public:
 	float DepoweredTurnRateFactor;
 
 	/**
+	 * The slowest air over the canopy the bar's turn rate is worked out for (m/s). The turn rate is
+	 * the chordwise airspeed over the turning radius, so a kite that has lost its airspeed (a big kite
+	 * in light wind, a kite that has just been stopped in the window) would barely answer the bar, and
+	 * could not be turned back out of trouble. 0 is the plain law.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0"))
+	float MinSteeringFlowMS;
+
+	/**
+	 * The stall guard: the rider's hands ease the bar as the canopy nears the stall, so however far
+	 * in the bar is pulled the angle of attack stays this many degrees short of StallAngleDeg (as far
+	 * as letting the bar right out can take it). Without it pulling the bar in at the pop with a slow
+	 * kite stalls the canopy for the whole jump. Negative turns the guard off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Aerodynamics")
+	float StallGuardMarginDeg;
+
+	/**
 	 * How the extra dead time grows as the bar goes out: DepoweredDeadTimeExtraSeconds times
 	 * (1 - sheet) to this power. 1 is linear in the bar's throw. At 2 the bar's middle, where a rider
 	 * rests it, costs a quarter of the extra rather than half (0.225 s in all, not 0.30): the canopy
@@ -576,6 +594,27 @@ public:
 	float ParkHoldMaxDeg;
 
 	/**
+	 * With bParkHoldAssist, where the kite is flown to when the rider comes down from a jump with the
+	 * bar centred: this far round the window from 12 (deg), on the side the rider is travelling to.
+	 * A kite left overhead after a landing pulls nobody along. 0 leaves it where it is.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float LandingParkClockDeg;
+
+	/**
+	 * With bParkHoldAssist and the bar centred, the redirect: when the rider is within
+	 * LandingRedirectSeconds of the water on the way down, the kite is flown from 12 to this far round
+	 * the window (deg) on the side they are travelling to, so it pulls them forward out of the
+	 * landing. Kept above the board's hot-landing elevation. 0 turns the redirect off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "80.0"))
+	float LandingRedirectClockDeg;
+
+	/** How long before touchdown the redirect starts (s), from the rider's height and sink. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float LandingRedirectSeconds;
+
+	/**
 	 * The rider says each step whether they are in the air (the pawn does, from the board). In the air
 	 * with the bar centred the assist flies the kite to 12 o'clock over them and holds it there
 	 * (AirborneZenithGain), whatever bParkHoldAssist says: a kite overhead is what carries a rider
@@ -584,7 +623,7 @@ public:
 	 * own side still loops, and the floor rule still applies.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Kite")
-	void SetRiderAirborne(bool bAirborne) { bRiderAirborne = bAirborne; }
+	void SetRiderAirborne(bool bAirborne, float HeightAboveWaterCm = 0.0f) { bRiderAirborne = bAirborne; RiderHeightCm = bAirborne ? HeightAboveWaterCm : 0.0f; }
 
 	UFUNCTION(BlueprintPure, Category = "Kite")
 	bool IsRiderAirborne() const { return bRiderAirborne; }
@@ -811,6 +850,9 @@ protected:
 	/** Steering the kite is flown with, from the rider's bar as it reaches the kite (Bar, after the dead time): the bar itself in loop mode, the assist's otherwise. */
 	float ComputeSteering(float DeltaTime, float Bar, const FVector& RiderVelocity, const FVector& Wind);
 
+	/** +1 when the rider is travelling to the right looking downwind, -1 to the left; the kite's side when they are not moving across the wind. */
+	float GetTravelSide(const FVector& RiderVelocity) const;
+
 	/** One bar position and when it was applied, for the steering dead time. */
 	struct FSteerSample
 	{
@@ -882,6 +924,9 @@ protected:
 	bool bPlacementPending;
 	bool bLoopHeld;
 	bool bRiderAirborne = false;
+
+	/** The airborne rider's height above the water (cm), as the pawn last said. */
+	float RiderHeightCm = 0.0f;
 	bool bLooping;
 	float LoopSide;
 	/** The rider was in the air at the last ComputeSteering: tells the step they left the water on. */

@@ -1,0 +1,577 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/World.h"
+#include "BoardMovementComponent.h"
+#include "KiteComponent.h"
+#include "KiteRiderPawn.h"
+#include "KiteSurf.h"
+#include "KiteSurfGameMode.h"
+#include "WindComponent.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// The benchmark also builds against the project's older commits, to measure how the feel has moved
+// (docs/physics/feel.md): there FEEL_LEGACY is defined, the components tick themselves and the
+// ride starts with the bar where the game mode put it.
+#ifndef FEEL_LEGACY
+#define FEEL_LEGACY 0
+#endif
+#ifndef FEEL_SELF_TICK
+#define FEEL_SELF_TICK FEEL_LEGACY   // the kite and the board tick themselves
+#endif
+#ifndef FEEL_NO_SEED
+#define FEEL_NO_SEED FEEL_LEGACY     // the wind has no seed
+#endif
+#ifndef FEEL_NO_NEUTRAL
+#define FEEL_NO_NEUTRAL FEEL_LEGACY  // the bar has no middle it returns to
+#endif
+#ifndef FEEL_NO_LANDING_G
+#define FEEL_NO_LANDING_G FEEL_LEGACY
+#endif
+
+/**
+ * The feel benchmark's rig (docs/physics/feel.md): the ride a player gets, flown by scripted hands
+ * that do what a player does, with the numbers a player would notice.
+ *
+ * Unlike KiteScenario::FScenarioRide this leaves everything as the game starts it: the bar at the
+ * middle of its throw, the gusts the level has, no assist switched on for the test. What it measures
+ * is what a player meets.
+ */
+namespace KiteFeel
+{
+	constexpr float FrameSeconds = 1.0f / 60.0f;
+	constexpr float CmSPerKnot = 51.44f;
+	constexpr float GravityMS2 = 9.81f;
+	inline float KnotsToCmS(float Knots) { return Knots * CmSPerKnot; }
+	inline float CmSToKnots(float CmS) { return CmS / CmSPerKnot; }
+
+	struct FFeelRide
+	{
+		UWorld* World = nullptr;
+		AKiteRiderPawn* Pawn = nullptr;
+		UKiteComponent* Kite = nullptr;
+		UBoardMovementComponent* Board = nullptr;
+		UWindComponent* Wind = nullptr;
+
+		// Running tallies, kept by Frame().
+		int32 UnpoppedTakeoffs = 0;
+		int32 PoppedTakeoffs = 0;
+		int32 KiteCrashes = 0;
+		int32 RiderCrashes = 0;
+		float MaxHeightCm = 0.0f;
+		float MaxTensionN = 0.0f;
+		float PlaningSeconds = 0.0f;
+		float AirborneSeconds = 0.0f;
+		float FloatingSeconds = 0.0f;
+		float Seconds = 0.0f;
+		bool bNaN = false;
+
+		/** KiteAreaM2 0 rigs the size the gear screen recommends for the wind. bGusts leaves the wind's gusts and direction drift as the game has them. */
+		FFeelRide(float WindKnots, float KiteAreaM2 = 0.0f, EKiteModel Model = EKiteModel::Loop, bool bGusts = false, int32 Seed = 1, float TackSide = 1.0f)
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false);
+			Pawn = World ? World->SpawnActor<AKiteRiderPawn>() : nullptr;
+			if (!Pawn)
+			{
+				return;
+			}
+			Kite = Pawn->GetKite();
+			Board = Pawn->GetBoardMovement();
+			Wind = Pawn->GetWind();
+			if (!Kite || !Board || !Wind)
+			{
+				return;
+			}
+			Wind->BaseWind = FVector(KnotsToCmS(WindKnots), 0.0f, 0.0f);
+#if !FEEL_NO_SEED
+			Wind->Seed = Seed;
+#endif
+			if (!bGusts)
+			{
+				Wind->GustStrength = 0.0f;
+				Wind->DirectionDriftDeg = 0.0f;
+			}
+			Kite->SetKiteModel(Model);
+			Kite->SetKiteSize(KiteAreaM2 > 0.0f ? KiteAreaM2 : UKiteComponent::RecommendKiteSizeM2(WindKnots));
+			AKiteSurfGameMode::InitializeRide(Pawn, KnotsToCmS(12.0f), TackSide);
+#if !FEEL_NO_NEUTRAL
+			// As AKiteSurfGameMode::InitializePlayerRide leaves a player's bar: at the middle.
+			StartSheet = Pawn->BarNeutralSheet;
+#endif
+			Pawn->SheetKite(StartSheet);
+		}
+
+		~FFeelRide()
+		{
+			if (World)
+			{
+				World->DestroyWorld(false);
+			}
+		}
+
+		bool IsValid() const { return Pawn && Kite && Board && Wind; }
+
+		/** Puts the rider at rest in the water with the kite parked overhead: where a water start begins. */
+		void PlaceAtRest()
+		{
+			Board->Velocity = FVector::ZeroVector;
+			Board->SetBoardState(EBoardState::Displacement);
+			Kite->SetWindowPosition(0.0f, 8.0f);
+		}
+
+		void Frame()
+		{
+#if FEEL_SELF_TICK
+			Kite->UpdateKite(FrameSeconds);
+			Pawn->Tick(FrameSeconds);
+			Board->TickComponent(FrameSeconds, LEVELTICK_All, nullptr);
+#else
+			Pawn->Tick(FrameSeconds);
+#endif
+			Seconds += FrameSeconds;
+			const bool bAirborne = Board->GetBoardState() == EBoardState::Airborne;
+			if (bAirborne && !bWasAirborne)
+			{
+				// A take-off the script did not ask for with a pop this frame is one the kite made.
+				(bPoppedThisFrame ? PoppedTakeoffs : UnpoppedTakeoffs)++;
+				TakeoffLocation = Pawn->GetActorLocation();
+			}
+			if (!bAirborne && bWasAirborne)
+			{
+				++Landings;
+				LastJumpDistanceCm = FVector::Dist2D(Pawn->GetActorLocation(), TakeoffLocation);
+			}
+			bWasAirborne = bAirborne;
+			bPoppedThisFrame = false;
+			if (Kite->IsCrashed() && !bKiteWasCrashed)
+			{
+				++KiteCrashes;
+			}
+			bKiteWasCrashed = Kite->IsCrashed();
+			if (Board->IsCrashing() && !bRiderWasCrashing)
+			{
+				++RiderCrashes;
+			}
+			bRiderWasCrashing = Board->IsCrashing();
+			if (bAirborne)
+			{
+				AirborneSeconds += FrameSeconds;
+				MaxHeightCm = FMath::Max(MaxHeightCm, Board->GetCurrentJumpHeight());
+			}
+			else if (Board->IsFloating())
+			{
+				FloatingSeconds += FrameSeconds;
+			}
+			else if (Board->IsPlaning())
+			{
+				PlaningSeconds += FrameSeconds;
+			}
+			MaxTensionN = FMath::Max(MaxTensionN, Kite->GetLineTensionN());
+			bNaN |= Pawn->GetActorLocation().ContainsNaN() || Kite->GetKiteWorldPosition().ContainsNaN() || Board->Velocity.ContainsNaN();
+		}
+
+		void Simulate(float InSeconds)
+		{
+			const int32 Frames = FMath::RoundToInt(InSeconds / FrameSeconds);
+			for (int32 Index = 0; Index < Frames; ++Index)
+			{
+				Frame();
+			}
+		}
+
+		float SpeedKnots() const { return CmSToKnots(Board->Velocity.Size2D()); }
+		float BodyWeights(float TensionN) const { return TensionN / (Board->MassKg * GravityMS2); }
+		bool IsAirborne() const { return Board->GetBoardState() == EBoardState::Airborne; }
+
+		/** The side of the window the rider is riding towards: +1 when the board is moving to the right looking downwind. */
+		float RidingSide() const
+		{
+			const FVector Crosswind = FVector::CrossProduct(FVector::UpVector, Kite->GetDownwindDir());
+			const float Across = FVector::DotProduct(Board->Velocity, Crosswind);
+			return Across >= 0.0f ? 1.0f : -1.0f;
+		}
+
+		/**
+		 * A player's hands keeping the kite in a band of the window on one side: the bar goes towards the
+		 * band when the kite is above it and away when it is below, and is let go inside it. Returns the
+		 * bar it set.
+		 */
+		float HoldKiteBetween(float Side, float LowClockDeg, float HighClockDeg, float BarAmount = 1.0f)
+		{
+			const float Clock = Kite->GetClockDeg() * Side;
+			float Bar = 0.0f;
+			if (Clock < LowClockDeg)
+			{
+				Bar = Side * BarAmount;
+			}
+			else if (Clock > HighClockDeg)
+			{
+				Bar = -Side * BarAmount;
+			}
+			Pawn->SteerKite(Bar);
+			return Bar;
+		}
+
+		/** Lets go of the jump button: the pop. */
+		bool Pop()
+		{
+			bPoppedThisFrame = Pawn->ReleaseLoadAndPop();
+			return bPoppedThisFrame;
+		}
+
+		/** The nose's direction, for how fast it is turning. */
+		FVector Nose() const { return Kite->GetKiteHeading(); }
+
+		float StartSheet = 0.7f;
+		int32 Landings = 0;
+		float LastJumpDistanceCm = 0.0f;
+
+	private:
+		FVector TakeoffLocation = FVector::ZeroVector;
+		bool bWasAirborne = false;
+		bool bPoppedThisFrame = false;
+		bool bKiteWasCrashed = false;
+		bool bRiderWasCrashing = false;
+	};
+
+	/** What sending the kite from one side of the window to the other measured. */
+	struct FKiteResponse
+	{
+		float LatencySeconds = -1.0f;     // bar over to the nose turning at 10 deg/s
+		float SecondsToZenith = -1.0f;    // bar over to 12 o'clock
+		float SecondsToFarSide = -1.0f;   // bar over to 45 deg on the other side
+		float PeakWindowDegPerS = 0.0f;   // fastest the kite moved round the rider
+		float PeakTurnDegPerS = 0.0f;     // fastest the nose turned
+		float PeakTensionBW = 0.0f;
+		float MaxHeightCm = 0.0f;
+	};
+
+	/** Bar hard over away from the kite, from a settled ride, until the kite is 45 deg down the other side. */
+	inline FKiteResponse MeasureSendAcross(FFeelRide& Ride, float SettleSeconds = 3.0f, float TimeoutSeconds = 8.0f)
+	{
+		FKiteResponse Out;
+		const float Side = FMath::Sign(Ride.Kite->GetClockDeg()) != 0.0f ? FMath::Sign(Ride.Kite->GetClockDeg()) : 1.0f;
+		for (float T = 0.0f; T < SettleSeconds; T += FrameSeconds)
+		{
+			Ride.HoldKiteBetween(Side, 50.0f, 65.0f, 0.5f);
+			Ride.Frame();
+		}
+		Ride.Pawn->SteerKite(-Side);
+		FVector LastDir = (Ride.Kite->GetKiteWorldPosition() - Ride.Pawn->GetActorLocation()).GetSafeNormal();
+		FVector LastNose = Ride.Nose();
+		const float StartHeight = Ride.MaxHeightCm;
+		Ride.MaxHeightCm = 0.0f;
+		for (float T = FrameSeconds; T <= TimeoutSeconds; T += FrameSeconds)
+		{
+			Ride.Frame();
+			const FVector NoseNow = Ride.Nose();
+			const float TurnRate = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(NoseNow, LastNose), -1.0f, 1.0f))) / FrameSeconds;
+			LastNose = NoseNow;
+			Out.PeakTurnDegPerS = FMath::Max(Out.PeakTurnDegPerS, TurnRate);
+			if (Out.LatencySeconds < 0.0f && TurnRate >= 10.0f)
+			{
+				Out.LatencySeconds = T;
+			}
+			const FVector Dir = (Ride.Kite->GetKiteWorldPosition() - Ride.Pawn->GetActorLocation()).GetSafeNormal();
+			const float MovedDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir, LastDir), -1.0f, 1.0f)));
+			Out.PeakWindowDegPerS = FMath::Max(Out.PeakWindowDegPerS, MovedDeg / FrameSeconds);
+			LastDir = Dir;
+			Out.PeakTensionBW = FMath::Max(Out.PeakTensionBW, Ride.BodyWeights(Ride.Kite->GetLineTensionN()));
+			const float Clock = Ride.Kite->GetClockDeg() * Side;
+			if (Out.SecondsToZenith < 0.0f && Clock <= 0.0f)
+			{
+				Out.SecondsToZenith = T;
+			}
+			if (Clock <= -45.0f)
+			{
+				Out.SecondsToFarSide = T;
+				break;
+			}
+		}
+		Out.MaxHeightCm = Ride.MaxHeightCm;
+		Ride.MaxHeightCm = FMath::Max(Ride.MaxHeightCm, StartHeight);
+		Ride.Pawn->SteerKite(0.0f);
+		return Out;
+	}
+
+	/** What a kite loop flown from the water measured. */
+	struct FLoopResult
+	{
+		bool bCompleted = false;
+		float SecondsFor360 = -1.0f;
+		float MeanTurnDegPerS = 0.0f;
+		float PeakTensionBW = 0.0f;
+		float MaxHeightCm = 0.0f;
+		bool bKiteCrashed = false;
+		bool bRiderCrashed = false;
+	};
+
+	/** Bar hard over towards the kite, held raw (the loop button), from a settled ride, until the nose has gone once round. */
+	inline FLoopResult MeasureWaterLoop(FFeelRide& Ride, float SettleSeconds = 3.0f, float TimeoutSeconds = 8.0f)
+	{
+		FLoopResult Out;
+		const float Side = FMath::Sign(Ride.Kite->GetClockDeg()) != 0.0f ? FMath::Sign(Ride.Kite->GetClockDeg()) : 1.0f;
+		for (float T = 0.0f; T < SettleSeconds; T += FrameSeconds)
+		{
+			Ride.HoldKiteBetween(Side, 40.0f, 55.0f, 0.5f);
+			Ride.Frame();
+		}
+		const int32 KiteCrashesBefore = Ride.KiteCrashes;
+		const int32 RiderCrashesBefore = Ride.RiderCrashes;
+		Ride.MaxHeightCm = 0.0f;
+		Ride.Kite->SetLoopHeld(true);
+		Ride.Pawn->SteerKite(Side);
+		float TurnedDeg = 0.0f;
+		for (float T = FrameSeconds; T <= TimeoutSeconds; T += FrameSeconds)
+		{
+			Ride.Frame();
+			TurnedDeg = FMath::Abs(Ride.Kite->GetTurnDeg());
+			Out.PeakTensionBW = FMath::Max(Out.PeakTensionBW, Ride.BodyWeights(Ride.Kite->GetLineTensionN()));
+			if (TurnedDeg >= 360.0f)
+			{
+				Out.bCompleted = true;
+				Out.SecondsFor360 = T;
+				Out.MeanTurnDegPerS = 360.0f / T;
+				break;
+			}
+			if (Ride.Kite->IsCrashed())
+			{
+				break;
+			}
+		}
+		Ride.Kite->SetLoopHeld(false);
+		Ride.Pawn->SteerKite(0.0f);
+		Ride.Simulate(4.0f);
+		Out.MaxHeightCm = Ride.MaxHeightCm;
+		Out.bKiteCrashed = Ride.KiteCrashes > KiteCrashesBefore;
+		Out.bRiderCrashed = Ride.RiderCrashes > RiderCrashesBefore;
+		return Out;
+	}
+
+	/** What a water start measured. */
+	struct FWaterStart
+	{
+		float SecondsToPlaning = -1.0f;
+		float PlaningShare = 0.0f;       // of the 20 s after getting up
+		int32 UnpoppedTakeoffs = 0;
+		float MaxHeightCm = 0.0f;
+		float EndSpeedKnots = 0.0f;
+	};
+
+	/**
+	 * From rest in the water with the kite at 12: dive the kite to one side and keep it working there,
+	 * as a player would. The board is left alone.
+	 */
+	inline FWaterStart MeasureWaterStart(FFeelRide& Ride, float TimeoutSeconds = 30.0f, float RideOnSeconds = 20.0f)
+	{
+		FWaterStart Out;
+		Ride.PlaceAtRest();
+		Ride.Simulate(2.0f);
+		const float Side = 1.0f;
+		const int32 TakeoffsBefore = Ride.UnpoppedTakeoffs;
+		Ride.MaxHeightCm = 0.0f;
+		float PlaningFor = 0.0f;
+		for (float T = 0.0f; T < TimeoutSeconds; T += FrameSeconds)
+		{
+			Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+			Ride.Frame();
+			PlaningFor = (Ride.Board->IsPlaning() && !Ride.Board->IsFloating() && !Ride.IsAirborne()) ? PlaningFor + FrameSeconds : 0.0f;
+			if (PlaningFor >= 2.0f)
+			{
+				Out.SecondsToPlaning = T - 2.0f;
+				break;
+			}
+		}
+		if (Out.SecondsToPlaning >= 0.0f)
+		{
+			const float PlaningBefore = Ride.PlaningSeconds;
+			for (float T = 0.0f; T < RideOnSeconds; T += FrameSeconds)
+			{
+				Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+				Ride.Frame();
+			}
+			Out.PlaningShare = (Ride.PlaningSeconds - PlaningBefore) / RideOnSeconds;
+		}
+		Out.UnpoppedTakeoffs = Ride.UnpoppedTakeoffs - TakeoffsBefore;
+		Out.MaxHeightCm = Ride.MaxHeightCm;
+		Out.EndSpeedKnots = Ride.SpeedKnots();
+		Ride.Pawn->SteerKite(0.0f);
+		return Out;
+	}
+
+	/** What a stretch of ordinary riding measured. */
+	struct FCruise
+	{
+		float PlaningShare = 0.0f;
+		float MeanSpeedKnots = 0.0f;
+		float UpwindMS = 0.0f;           // made good against the wind, mean
+		int32 UnpoppedTakeoffs = 0;
+		int32 KiteCrashes = 0;
+		int32 RiderCrashes = 0;
+		float MaxHeightCm = 0.0f;
+		float MaxTensionBW = 0.0f;
+	};
+
+	/**
+	 * Ordinary riding: the kite kept between 35 and 60 deg on the riding side, or left alone with
+	 * bHandsOff, and the board pointed AboveBeamDeg upwind of a beam reach (negative bears away).
+	 */
+	inline FCruise MeasureCruise(FFeelRide& Ride, float RideSeconds, bool bHandsOff = false, float AboveBeamDeg = 0.0f)
+	{
+		FCruise Out;
+		if (AboveBeamDeg != 0.0f)
+		{
+			const FRotator BeamReach = Ride.Pawn->GetActorRotation();
+			const FRotator Heading(0.0f, BeamReach.Yaw + AboveBeamDeg * Ride.RidingSide(), 0.0f);
+			Ride.Pawn->SetActorRotation(Heading);
+			Ride.Board->Velocity = Heading.Vector() * Ride.Board->Velocity.Size2D();
+		}
+		const float Side = Ride.RidingSide();
+		const FVector Start = Ride.Pawn->GetActorLocation();
+		const float PlaningBefore = Ride.PlaningSeconds;
+		double SpeedSum = 0.0;
+		int32 Frames = 0;
+		for (float T = 0.0f; T < RideSeconds; T += FrameSeconds)
+		{
+			if (!bHandsOff)
+			{
+				Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+			}
+			Ride.Frame();
+			SpeedSum += Ride.SpeedKnots();
+			++Frames;
+		}
+		Out.PlaningShare = (Ride.PlaningSeconds - PlaningBefore) / RideSeconds;
+		Out.MeanSpeedKnots = Frames > 0 ? static_cast<float>(SpeedSum / Frames) : 0.0f;
+		Out.UpwindMS = 0.01f * (-(Ride.Pawn->GetActorLocation() - Start).X) / RideSeconds;
+		Out.UnpoppedTakeoffs = Ride.UnpoppedTakeoffs;
+		Out.KiteCrashes = Ride.KiteCrashes;
+		Out.RiderCrashes = Ride.RiderCrashes;
+		Out.MaxHeightCm = Ride.MaxHeightCm;
+		Out.MaxTensionBW = Ride.BodyWeights(Ride.MaxTensionN);
+		return Out;
+	}
+
+	/** What a deliberate jump measured. */
+	struct FJump
+	{
+		bool bLeftTheWater = false;
+		bool bPopped = false;
+		float SendSeconds = 0.0f;        // bar over to leaving the water
+		float ApexCm = 0.0f;
+		float AirtimeSeconds = 0.0f;
+		float DistanceCm = 0.0f;
+		float LandingG = 0.0f;
+		bool bCrashed = false;
+		bool bKiteCrashed = false;
+		int32 Loops = 0;
+		float PeakKiteSpeedMS = 0.0f;    // the kite's speed relative to the rider while they are in the air
+		float PopUpPullBW = 0.0f;        // the lines' upward pull as the rider left the water
+		float TakeoffSpeedMS = 0.0f;     // the rider's upward speed just after
+		float RideAwayKnots = 0.0f;      // board speed 3 s after the landing
+		bool bRidingAway = false;        // planing 3 s after the landing
+	};
+
+	/** When the script lets go of the jump button. */
+	enum class EPopTiming : uint8
+	{
+		Early,   // as the kite passes 30 deg short of 12
+		Peak,    // as the lines' upward pull starts to ease: a rider who feels the lift
+		Late,    // as the kite passes 10 deg beyond 12
+		Hold,    // never: the button stays held and the kite tears the loaded edge free
+	};
+
+	/**
+	 * The jump a player does: ride, hold the jump button to load the edge, send the kite hard back
+	 * over the top, let go to pop as the kite reaches PopClockDeg on the riding side (or as it lifts
+	 * them), pull the bar in, and in the air leave the bar centred. With bLoop the bar is held hard
+	 * over the way the kite was sent from LoopAfterSeconds into the air, for a kite loop.
+	 */
+	inline FJump MeasureJump(FFeelRide& Ride, EPopTiming Timing = EPopTiming::Peak, bool bLoop = false, float LoopAfterSeconds = 0.6f, float SettleSeconds = 5.0f)
+	{
+		FJump Out;
+		const float Side = Ride.RidingSide();
+		for (float T = 0.0f; T < SettleSeconds; T += FrameSeconds)
+		{
+			Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
+			Ride.Frame();
+		}
+		const int32 LandingsBefore = Ride.Landings;
+		const int32 RiderCrashesBefore = Ride.RiderCrashes;
+		const int32 KiteCrashesBefore = Ride.KiteCrashes;
+		float TurnedDeg = 0.0f;
+		bool bLoopStarted = false;
+		bool bLoopDone = false;
+		Ride.Pawn->SetLoadHeld(true);
+		Ride.Pawn->SteerKite(-Side);
+		float T = 0.0f;
+		float PeakUpN = 0.0f;
+		for (; T < 4.0f; T += FrameSeconds)
+		{
+			Ride.Frame();
+			const float UpN = Ride.Kite->GetLineForce().Z / 100.0f;
+			const float Clock = Ride.Kite->GetClockDeg() * Side;
+			Out.PopUpPullBW = Ride.BodyWeights(UpN);
+			if (Ride.IsAirborne())
+			{
+				break;
+			}
+			PeakUpN = FMath::Max(PeakUpN, UpN);
+			const bool bEasing = Ride.BodyWeights(PeakUpN) >= 1.0f && UpN < 0.9f * PeakUpN;
+			if ((Timing == EPopTiming::Early && Clock <= 30.0f) || (Timing == EPopTiming::Peak && (bEasing || Clock <= -30.0f)) || (Timing == EPopTiming::Late && Clock <= -10.0f))
+			{
+				break;
+			}
+		}
+		Out.SendSeconds = T;
+		Out.bPopped = Ride.Pop(); // already in the air, this only lets the button go
+		Ride.Pawn->SheetKite(1.0f);
+		Ride.Pawn->SteerKite(0.0f);
+		float Air = 0.0f;
+		for (T = 0.0f; T < 30.0f; T += FrameSeconds)
+		{
+			Ride.Frame();
+			if (Ride.IsAirborne())
+			{
+				if (!Out.bLeftTheWater)
+				{
+					Out.TakeoffSpeedMS = 0.01f * Ride.Board->Velocity.Z;
+				}
+				Out.bLeftTheWater = true;
+				Air += FrameSeconds;
+				Out.ApexCm = FMath::Max(Out.ApexCm, Ride.Board->GetCurrentJumpHeight());
+				TurnedDeg = FMath::Max(TurnedDeg, FMath::Abs(Ride.Kite->GetTurnDeg()));
+				Out.PeakKiteSpeedMS = FMath::Max(Out.PeakKiteSpeedMS, 0.01f * ((Ride.Kite->GetKiteVelocity() - Ride.Board->Velocity).Size()));
+				if (bLoop)
+				{
+					// One loop, started as the climb runs out: the bar hard over the way the kite was sent
+					// until the nose has nearly gone round, then let go.
+					bLoopStarted |= Air >= LoopAfterSeconds && Ride.Board->Velocity.Z < 200.0f;
+					bLoopDone |= TurnedDeg >= 300.0f;
+					Ride.Pawn->SteerKite(bLoopStarted && !bLoopDone ? -Side : 0.0f);
+				}
+			}
+			else if (Out.bLeftTheWater || T > 1.0f)
+			{
+				break;
+			}
+		}
+		Ride.Pawn->SteerKite(0.0f);
+		Ride.Pawn->SheetKite(Ride.StartSheet);
+		Out.AirtimeSeconds = Air;
+		Out.DistanceCm = Ride.LastJumpDistanceCm;
+#if !FEEL_NO_LANDING_G
+		Out.LandingG = Ride.Landings > LandingsBefore ? Ride.Board->GetLastLandingG() : 0.0f;
+#endif
+		Ride.Simulate(3.0f);
+		Out.RideAwayKnots = Ride.SpeedKnots();
+		Out.bRidingAway = Ride.Board->IsPlaning() && !Ride.Board->IsFloating() && !Ride.IsAirborne();
+		Out.bCrashed = Ride.RiderCrashes > RiderCrashesBefore;
+		Out.bKiteCrashed = Ride.KiteCrashes > KiteCrashesBefore;
+		Out.Loops = FMath::FloorToInt(TurnedDeg / 360.0f);
+		return Out;
+	}
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

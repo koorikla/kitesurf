@@ -91,6 +91,7 @@ UBoardMovementComponent::UBoardMovementComponent()
 	NoseWeightDragSaving = 0.15f;
 	WeightShiftPitchDeg = 8.0f;
 	AirWeightShiftPitchDeg = 30.0f;
+	LiftoffWeightFactor = 1.5f;
 	LoadHoldBonus = 1.5f; // a crouched, loaded rider hangs on to 2.5 body weights of upward pull
 	LoadRatePerSec = 2.5f;        // a full crouch in 0.4 s
 	LoadReleaseRatePerSec = 6.0f;
@@ -123,7 +124,9 @@ UBoardMovementComponent::UBoardMovementComponent()
 
 	// Jump tunables (Spec defaults)
 	PopImpulseKgCmPerS = 21000.0f; // kg*cm/s: about 2.5 m/s from the legs alone; height comes from the kite
-	EdgeReleaseSeconds = 0.0f;      // s: 0 = physics only; the lines' pull lifts the rider as a force once the edge lets go
+	EdgeReleaseSeconds = 0.2f;
+	EdgeLoadMemorySeconds = 0.3f;
+	HeldUpwardPull = 0.0f;      // s: 0 = physics only; the lines' pull lifts the rider as a force once the edge lets go
 	JumpMinSpeedKnots = 8.0f;   // 8 kn
 	JumpMinEdgeInput = 0.4f;    // 0.4
 	MaxJumpHeight = 500000.0f;  // 5 km: the base of the level's clouds
@@ -294,6 +297,8 @@ EJumpRejectReason UBoardMovementComponent::Jump()
 			UpwardKiteForce = FMath::Max(0.0f, KiteComp->GetLineForce().Z);
 		}
 	}
+	// The edge lets go of what the lines have loaded it with: the hardest they pulled up in the last moment.
+	UpwardKiteForce = FMath::Max(UpwardKiteForce, HeldUpwardPull);
 
 	// The legs push off harder with the weight back and from a loaded crouch, and less from a
 	// board that is part sunk.
@@ -601,12 +606,16 @@ void UBoardMovementComponent::StepBoard(float StepSeconds)
 		// The kite lifts the rider off when it pulls up harder than they weigh: sending the kite
 		// overhead or looping it does this without a pop. Crouched and loaded, the rider hangs on to
 		// LoadHoldBonus body weights more until they let go (docs/physics/plan-2.md item 3).
-		const float LiftoffFactor = 1.0f + LoadHoldBonus * LoadAmount;
+		// What the lines have loaded the edge with: their upward pull, remembered for a moment after it eases.
+		HeldUpwardPull = bIsAirborne ? 0.0f : FMath::Max(StepExternalForce.Z, HeldUpwardPull * FMath::Exp(-DeltaTime / FMath::Max(EdgeLoadMemorySeconds, KINDA_SMALL_NUMBER)));
+		const float LiftoffFactor = FMath::Max(LiftoffWeightFactor, 1.0f) + LoadHoldBonus * LoadAmount;
 		if (!bIsAirborne && CurrentBoardState != EBoardState::Landing && TotalForce.Z > -GravityForceZ * (LiftoffFactor - 1.0f))
 		{
 			BeginAirborne(false);
 			bIsAirborne = true;
-			Velocity.Z = FMath::Max(Velocity.Z, 0.0f);
+			// A loaded edge that the lines tear free lets go as it does in a pop, without the legs.
+			Velocity.Z = FMath::Max(Velocity.Z, 0.0f) + EdgeReleaseSeconds * LoadAmount * FMath::Max(HeldUpwardPull, StepExternalForce.Z) / FMath::Max(MassKg, 1.0f);
+			LoadAmount = 0.0f;
 			UE_LOG(LogKiteSurf, Log, TEXT("Board lifted off by the kite: upward force %.0f N against %.0f N of weight"), KiteUnits::UnrealForceToN(TotalForce.Z - GravityForceZ), KiteUnits::UnrealForceToN(-GravityForceZ));
 		}
 
@@ -707,9 +716,9 @@ void UBoardMovementComponent::StepBoard(float StepSeconds)
 		// the lift-off rule (above) lets it go. LoadHoldHeightCm above its ride height the legs hold the
 		// board down with up to LoadHoldBonus * load * m g, and stop it rising there: its upward speed
 		// relative to the surface is taken out in the step, as the old 20 cm clamp did for every board.
-		if (!bIsAirborne && !bAbsorbing && !bHydrodynamicsDisabled && LoadAmount > 0.0f && -Submersion >= LoadHoldHeightCm)
+		if (!bIsAirborne && !bAbsorbing && !bHydrodynamicsDisabled && LiftoffFactor > 1.0f && -Submersion >= LoadHoldHeightCm)
 		{
-			const float HoldBudgetZ = FMath::Max(LoadHoldBonus, 0.0f) * LoadAmount * -GravityForceZ;
+			const float HoldBudgetZ = (LiftoffFactor - 1.0f) * -GravityForceZ;
 			const float StopRiseZ = MassKg * FMath::Max(Velocity.Z - SurfaceVerticalSpeed, 0.0f) / FMath::Max(DeltaTime, KINDA_SMALL_NUMBER);
 			SupportForceZ -= FMath::Clamp(TotalForce.Z + SupportForceZ, 0.0f, HoldBudgetZ) + StopRiseZ;
 		}

@@ -20,6 +20,7 @@ UKiteSurfGameInstance::UKiteSurfGameInstance()
 	, bMotionBar(false)
 	, MotionSheetMode(EMotionSheetMode::Tilt)
 	, TouchKiteMode(EKiteTouchKiteMode::Tilt)
+	, TouchPowerMode(EKiteTouchPowerMode::Stick)
 	, TiltSensitivity(1.0f)
 	, bBarReturnsToMiddle(true)
 	, bHaptics(true)
@@ -102,6 +103,7 @@ void UKiteSurfGameInstance::ApplySaveGame(const UKiteSurfSaveGame& SaveGame)
 	MotionSheetMode = SaveGame.MotionSheetModeIndex == static_cast<int32>(EMotionSheetMode::Move) ? EMotionSheetMode::Move : EMotionSheetMode::Tilt;
 	bBarReturnsToMiddle = SaveGame.bBarReturnsToMiddle;
 	SetTouchKiteMode(SaveGame.TouchKiteModeIndex == static_cast<int32>(EKiteTouchKiteMode::Drag) ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt);
+	SetTouchPowerMode(SaveGame.TouchPowerModeIndex == static_cast<int32>(EKiteTouchPowerMode::Tilt) ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick);
 	SetTiltSensitivity(SaveGame.TiltSensitivity);
 	bHaptics = SaveGame.bHaptics;
 	SetSpotFeatures(SaveGame.bSpotIslands, SaveGame.bSpotSandbars, SaveGame.bSpotSharks);
@@ -142,6 +144,7 @@ void UKiteSurfGameInstance::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
 	SaveGame.MotionSheetModeIndex = static_cast<int32>(MotionSheetMode);
 	SaveGame.bBarReturnsToMiddle = bBarReturnsToMiddle;
 	SaveGame.TouchKiteModeIndex = static_cast<int32>(TouchKiteMode);
+	SaveGame.TouchPowerModeIndex = static_cast<int32>(TouchPowerMode);
 	SaveGame.TiltSensitivity = TiltSensitivity;
 	SaveGame.bHaptics = bHaptics;
 	SaveGame.bSpotIslands = bSpotIslands;
@@ -270,6 +273,11 @@ void UKiteSurfGameInstance::SetBarReturnsToMiddle(bool bEnabled)
 void UKiteSurfGameInstance::SetTouchKiteMode(EKiteTouchKiteMode InMode)
 {
 	TouchKiteMode = InMode == EKiteTouchKiteMode::Drag ? EKiteTouchKiteMode::Drag : EKiteTouchKiteMode::Tilt;
+}
+
+void UKiteSurfGameInstance::SetTouchPowerMode(EKiteTouchPowerMode InMode)
+{
+	TouchPowerMode = InMode == EKiteTouchPowerMode::Tilt ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick;
 }
 
 TConstArrayView<float> UKiteSurfGameInstance::GetTiltSensitivitySteps()

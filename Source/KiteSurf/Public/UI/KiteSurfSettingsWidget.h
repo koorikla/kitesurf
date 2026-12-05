@@ -137,6 +137,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleTouchKiteMode();
 
+	/** Where the power comes from with touch controls: JUMP as a thumb stick (Stick) or the phone's pitch (Tilt). */
+	UPROPERTY(BlueprintReadOnly, Category = "Settings")
+	EKiteTouchPowerMode TouchPowerMode = EKiteTouchPowerMode::Stick;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ToggleTouchPowerMode();
+
 	/** How much a tilt of the phone does: steps through UKiteSurfGameInstance::GetTiltSensitivitySteps. */
 	UPROPERTY(BlueprintReadOnly, Category = "Settings")
 	float TiltSensitivity = 1.0f;
@@ -281,6 +288,8 @@ private:
 
 	TSharedPtr<SButton> SlateTouchKiteButton;
 	TSharedPtr<STextBlock> SlateTouchKiteText;
+	TSharedPtr<SButton> SlateTouchPowerButton;
+	TSharedPtr<STextBlock> SlateTouchPowerText;
 	TSharedPtr<SButton> SlateTiltSensitivityButton;
 	TSharedPtr<STextBlock> SlateTiltSensitivityText;
 

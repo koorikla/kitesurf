@@ -13,9 +13,11 @@ class SKiteSurfTouchOverlay;
 class FKiteInputDeviceTracker;
 
 /**
- * The phone's controls in a ride: the tilt bar (hold the phone like the bar: roll to steer, tip the
- * top edge towards you for power) and the on-screen controls (board stick under the left thumb,
- * JUMP under the right, pause and recentre at the top). They show on a touch screen until a gamepad
+ * The phone's controls in a ride: the tilt bar (hold the phone like the bar: roll to steer) and the
+ * on-screen controls (board stick under the left thumb, JUMP under the right, pause and recentre at the
+ * top). JUMP is the power stick (FKiteTouchModel::GetJumpStick): pulled down, the bar comes in and the
+ * pop loads; let go there, the rider pops; pushed up, the bar goes out. The phone's pitch is the power
+ * instead when the player picks it (Settings > TOUCH POWER: TILT; SetPowerMode). They show on a touch screen until a gamepad
  * is used, and hide while the game is paused.
  *
  * Nothing here moves the rider directly: every frame the controls' values are injected into the
@@ -73,6 +75,9 @@ public:
 
 	void SetKiteMode(EKiteTouchKiteMode Mode);
 	EKiteTouchKiteMode GetKiteMode() const { return Model.GetKiteMode(); }
+	/** Where the power comes from: JUMP as a stick (the default) or the phone's pitch (Settings > TOUCH POWER). */
+	void SetPowerMode(EKiteTouchPowerMode Mode);
+	EKiteTouchPowerMode GetPowerMode() const { return Model.GetPowerMode(); }
 	void SetTiltSensitivity(float Sensitivity);
 	float GetTiltSensitivity() const { return TiltBar.Sensitivity; }
 
@@ -84,7 +89,7 @@ public:
 
 	/** True while the tilt bar has a reading (the device's, or the simulated one) and is calibrated. */
 	bool IsTiltActive() const { return bTiltActive; }
-	/** What the tilt bar asked for last frame: steer and sheet, -1..1. */
+	/** What the tilt bar asked for last frame: steer and sheet, -1..1 (the sheet 0 unless the power is on the phone's pitch). */
 	FVector2D GetLastTiltOutput() const { return LastTiltOutput; }
 	/** The hold read last frame (deg): roll right, pitch towards the player. */
 	FVector2D GetLastTiltDeg() const { return LastTiltDeg; }
@@ -94,6 +99,9 @@ public:
 
 	/** What JUMP's charge ring shows, 0..1: the load building while it is held on the water, the tuck in the air. */
 	float GetJumpCharge() const { return JumpCharge; }
+
+	/** The rider's bar, 0 (out) to 1 (in), for the power mark on JUMP. */
+	float GetBarPosition() const { return BarPosition; }
 
 	/** Lays the controls out for the overlay's geometry: size in local units, pixels per local unit. */
 	void UpdateLayout(const FVector2D& LocalSize, float PixelsPerUnit);
@@ -132,6 +140,7 @@ private:
 	bool bTiltRecentrePending = true;
 	bool bRiderAirborne = false;
 	float JumpCharge = 0.0f;
+	float BarPosition = 0.5f;
 
 	bool bSettingsApplied = false;
 	FGeometry OverlayGeometry;
@@ -148,8 +157,12 @@ namespace KiteTouch
 	 * input, as InjectInputForAction does for the local player subsystem: the actions then fire on
 	 * the next input tick exactly as the gamepad's do. Held inputs must be injected every frame; one
 	 * that stops being injected is released (Completed), which is how letting go of JUMP pops.
+	 *
+	 * A frame with bJumpCancel lets the rider's load go first (AKiteRiderPawn::SetLoadHeld(false)), so the
+	 * release of IA_Jump that follows finds no load to pop from (AKiteRiderPawn::ReleaseLoadAndPop): the
+	 * JUMP stick eased back to the middle cancels the jump instead of popping.
 	 */
-	KITESURF_API void InjectFrame(UEnhancedPlayerInput& PlayerInput, const AKiteRiderPawn& Rider, const FKiteTouchFrame& Frame);
+	KITESURF_API void InjectFrame(UEnhancedPlayerInput& PlayerInput, AKiteRiderPawn& Rider, const FKiteTouchFrame& Frame);
 
 	/**
 	 * What the contextual buttons need from the rider: in the air or not, hooked in, the bar lost, and

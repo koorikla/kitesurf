@@ -111,6 +111,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void SetTouchKiteMode(EKiteTouchKiteMode InMode);
 
+	/** Where the power comes from with touch controls: JUMP as a thumb stick (Stick, the default) or the phone's pitch (Tilt) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	EKiteTouchPowerMode TouchPowerMode;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void SetTouchPowerMode(EKiteTouchPowerMode InMode);
+
 	/** How much a tilt of the phone does (1 by default; 2 needs half the angle) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	float TiltSensitivity;

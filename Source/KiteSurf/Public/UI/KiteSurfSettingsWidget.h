@@ -144,6 +144,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleTouchPowerMode();
 
+	/** The riding HUD's jump guide (BUILD, SEND, POP): on or off. Applies at once, the HUD reads the game instance. */
+	UPROPERTY(BlueprintReadOnly, Category = "Settings")
+	bool bJumpGuide = true;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ToggleJumpGuide();
+
 	/** How much a tilt of the phone does: steps through UKiteSurfGameInstance::GetTiltSensitivitySteps. */
 	UPROPERTY(BlueprintReadOnly, Category = "Settings")
 	float TiltSensitivity = 1.0f;
@@ -294,6 +301,8 @@ private:
 	TSharedPtr<STextBlock> SlateTouchKiteText;
 	TSharedPtr<SButton> SlateTouchPowerButton;
 	TSharedPtr<STextBlock> SlateTouchPowerText;
+	TSharedPtr<SButton> SlateJumpGuideButton;
+	TSharedPtr<STextBlock> SlateJumpGuideText;
 	TSharedPtr<SButton> SlateTiltSensitivityButton;
 	TSharedPtr<STextBlock> SlateTiltSensitivityText;
 

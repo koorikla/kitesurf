@@ -88,6 +88,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	float TiltSensitivity = 1.0f;
 
+	/** The riding HUD's jump guide: BUILD, SEND, POP (on by default; a save from before the setting loads with it on) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	bool bJumpGuide = true;
+
 	/** Controller vibration (on by default) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	bool bHaptics;

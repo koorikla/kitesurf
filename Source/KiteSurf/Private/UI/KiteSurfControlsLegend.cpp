@@ -16,7 +16,7 @@ namespace
 		{ TEXT("Motion bar: recentre, bar in the middle"), TEXT("Home"),                  TEXT("Right stick click") },
 		{ TEXT("Turn the board"),                  TEXT("A / D"),                     TEXT("Left stick left / right") },
 		{ TEXT("Weight on the nose / the tail"),   TEXT("W / S"),                     TEXT("Left stick up / down") },
-		{ TEXT("Hold to load the edge, let go to pop"), TEXT("Space"),                    TEXT("Bottom face button") },
+		{ TEXT("Hold to load the edge, let go to pop (the jump guide under the rider says when)"), TEXT("Space"),                    TEXT("Bottom face button") },
 		{ TEXT("Pre-wind: hold Shift / LT and a direction while loading"), TEXT("WASD + hold Space + Shift"), TEXT("Left stick + hold bottom face button + LT") },
 		{ TEXT("Air, with Shift / LT: towards your back: back roll; away: front roll; up-diagonal: spin; W / S: flip"), TEXT("A / D / W / S + Shift"), TEXT("Left stick + LT") },
 		{ TEXT("Hold jump in the air: tuck"),      TEXT("Space"),                     TEXT("Bottom face button") },
@@ -37,7 +37,7 @@ namespace
 	{
 		{ TEXT("Fly the kite"), TEXT("Steer the kite round the wind window with the touch steering. BOARD, under your left thumb, is also the bar: slide your thumb down to pull the bar in for power, up to ease it out. In the middle, or with your thumb off, the bar rests at riding power. The number over it is how far the bar is in. Your right thumb stays free to jump.") },
 		{ TEXT("Ride"), TEXT("BOARD, the ring under your left thumb, stays where it is: touch anywhere on the left half of the screen and it leans towards your thumb, further the further your thumb is from its middle. Sideways turns the board; down and up are the power. Keep the kite low and to one side to ride.") },
-		{ TEXT("Jump"), TEXT("Hold JUMP to load the edge (you lean back on the tail as you do), steer the kite up, and let go to pop. Keep your left thumb down for power through the jump. A quick tap is a small hop. Hold JUMP in the air to tuck. Bring the kite forward to land.") },
+		{ TEXT("Jump"), TEXT("Hold JUMP to load the edge (you lean back on the tail as you do), steer the kite up, and let go to pop. Keep your left thumb down for power through the jump. The jump guide under your rider says when: BUILD, SEND, POP (Settings: JUMP GUIDE). A quick tap is a small hop. Hold JUMP in the air to tuck. Bring the kite forward to land.") },
 		{ TEXT("Rotate"), TEXT("In the air, lift your left thumb and put it down again: BOARD lights up as TRICK and turns you. Towards your back: back roll; away: front roll; up and to the side: spin; straight up or down: flip. Put it down while you hold JUMP to wind the rotation up before the pop. A thumb kept down from the water through the pop keeps the jump straight.") },
 		{ TEXT("Grabs"), TEXT("In the air GRAB F and GRAB B appear round JUMP: hold one to grab with that hand, and slide your left thumb to pick the zone: nose, tail, toe edge or heel edge. 1 FOOT takes the back foot out while you hold it; let go before you land.") },
 		{ TEXT("Board-off"), TEXT("Press between the two grabs (BOTH), or roll your thumb from one grab on to the gap: both hands take the board off your feet. Your left thumb picks the style: up superman, down tic tac, sideways board pass. Lift your thumb, or roll back on to one grab, to catch the board before you land.") },

@@ -6,6 +6,7 @@
 #include "Tricks/TrickTypes.h"
 #include "School/LessonHUD.h"
 #include "UI/KiteSurfHUDStyle.h"
+#include "UI/KiteSurfJumpGuide.h"
 #include "KiteSurfHUD.generated.h"
 
 class AKiteRiderPawn;
@@ -181,6 +182,16 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "UI")
 	FString GetRotateCueText() const { return RotateCueText; }
+
+	/**
+	 * The jump guide (UI/KiteSurfJumpGuide.h): reads the ride and the JUMP GUIDE setting and works out the
+	 * cue for this frame. Hidden with no rider, in a lesson (bLesson: it has its own prompts), in the air and
+	 * when switched off.
+	 */
+	void UpdateJumpGuide(const AKiteRiderPawn* RiderPawn, bool bLesson);
+
+	/** What the jump guide shows this frame. */
+	const FJumpGuideView& GetJumpGuideView() const { return JumpGuideView; }
 
 	UFUNCTION(BlueprintPure, Category = "UI")
 	float GetPreWindMeterFraction() const { return PreWindMeterFraction; }
@@ -575,6 +586,7 @@ protected:
 
 	/** "ROTATE" while the modifier is held; see GetRotateCueText. */
 	FString RotateCueText;
+	FJumpGuideView JumpGuideView;
 	/** The pre-wind meter's fill, 0 to 1; see GetPreWindMeterFraction. */
 	float PreWindMeterFraction = 0.0f;
 
@@ -610,6 +622,8 @@ protected:
 	void DrawCentreStack(float ReadoutTop);
 	/** The notice, the landing card and the kite alert, stacked up from the layout's AlertBottomY. */
 	void DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime);
+	/** The jump guide's pill at the bottom of the alert stack; returns its top, or Bottom when nothing was drawn. */
+	float DrawJumpGuide(float Bottom);
 	/** The debug overlay's lines in a panel, when it is on. */
 	void DrawDebugOverlay();
 

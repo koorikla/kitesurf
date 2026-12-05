@@ -135,6 +135,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void SetBarReturnsToMiddle(bool bEnabled);
 
+	/** The riding HUD's jump guide (Settings > JUMP GUIDE; on by default): UI/KiteSurfJumpGuide.h */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	bool bJumpGuide = true;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void SetJumpGuide(bool bEnabled);
+
 	/** Controller vibration on pops, landings, crashes and hard pulls (on by default) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	bool bHaptics;

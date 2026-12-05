@@ -785,6 +785,9 @@ bool FKiteSurfSchoolResultCardButtons::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Esc on the card: the lesson menu"), LessonHUD::PauseOnCardOpensLessonMenu(Keys));
 	TestTrue(TEXT("Start on the card: the lesson menu"), LessonHUD::PauseOnCardOpensLessonMenu(Pad));
 	TestFalse(TEXT("II on the card: the pause menu"), LessonHUD::PauseOnCardOpensLessonMenu(Touch));
+	TestTrue(TEXT("F on a failed card: EASIER"), LessonHUD::HookOnCardIsEasier(Keys));
+	TestTrue(TEXT("Y on a failed card: EASIER"), LessonHUD::HookOnCardIsEasier(Pad));
+	TestFalse(TEXT("The touch HOOK button only hooks (the card has EASIER)"), LessonHUD::HookOnCardIsEasier(Touch));
 
 	// At least 44 pt tall where a point's size is known; the design height otherwise.
 	TestNearlyEqual(TEXT("Desktop: 52 design px at scale 1"), LessonHUD::CardButtonMinHeight(1.0f, 0.0f), 52.0f, 0.01f);

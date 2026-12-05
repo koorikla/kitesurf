@@ -313,6 +313,12 @@ namespace LessonHUD
 	KITESURF_API bool PauseOnCardOpensLessonMenu(const FKiteInputHintContext& Hints);
 
 	/**
+	 * Whether the hook input on a failed card is EASIER (F, Y): not on touch, where the touch controls' HOOK
+	 * button only hooks in or out and the card has its own EASIER button.
+	 */
+	KITESURF_API bool HookOnCardIsEasier(const FKiteInputHintContext& Hints);
+
+	/**
 	 * The hint for a held objective out of band: the feedback of the lesson's highest-priority fault
 	 * rule that reads the telemetry alone and matches now; otherwise a line from the objective and its
 	 * value ("Too slow: bar in").

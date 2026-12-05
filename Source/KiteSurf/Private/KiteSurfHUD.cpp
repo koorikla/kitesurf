@@ -2100,7 +2100,11 @@ void AKiteSurfHUD::OnLessonResetReleased()
 
 void AKiteSurfHUD::OnLessonHookInput()
 {
-	HandleLessonAction(ELessonHUDAction::Easier);
+	// Not the touch controls' HOOK button: on touch the card has its own EASIER button.
+	if (LessonHUD::HookOnCardIsEasier(KiteInputHints::Get(GetWorld())))
+	{
+		HandleLessonAction(ELessonHUDAction::Easier);
+	}
 }
 
 namespace KiteSurfHUDPrivate

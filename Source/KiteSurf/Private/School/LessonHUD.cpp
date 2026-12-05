@@ -508,6 +508,11 @@ bool LessonHUD::PauseOnCardOpensLessonMenu(const FKiteInputHintContext& Hints)
 	return !Hints.IsTouch();
 }
 
+bool LessonHUD::HookOnCardIsEasier(const FKiteInputHintContext& Hints)
+{
+	return !Hints.IsTouch();
+}
+
 FString LessonHUD::HeldHintLine(const TArray<FLessonFault>& Faults, const FLessonObjective& Objective, const FLessonTelemetry& Telemetry, float Value)
 {
 	using namespace LessonHUDPrivate;

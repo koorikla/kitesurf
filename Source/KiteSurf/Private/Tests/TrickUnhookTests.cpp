@@ -1,5 +1,4 @@
 #include "CoreMinimal.h"
-#include "LegacySteering.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
@@ -849,8 +848,6 @@ bool FKiteSurfTrickPassOnRide::RunTest(const FString& Parameters)
 			continue;
 		}
 		AKiteRiderPawn* Pawn = Ride.Pawn;
-		// Timed on the steering before the feel epic (LegacySteering.h); re-tuned with the tricks (workstream E).
-		KiteTestSteering::UsePreEpicSteering(Ride.Kite);
 		Ride.SimulateUntil(0.5f);
 		Ride.PressHook();
 		Ride.SimulateUntil(8.0f);

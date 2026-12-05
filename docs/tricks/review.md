@@ -606,9 +606,9 @@ whether a big air should need the dive to be Clean. The school's B3 teaches that
 
 **Acceptance tests:**
 
-- `KiteSurf.Trick.CrouchedBigAirLandsClean`: the 30 kn timed jump, crouched, no dive: Clean.
-- `KiteSurf.Trick.DivedBigAirStomps`: the dive in the last second, g ≤ 4: Stomped.
-- `KiteSurf.Trick.StormLandingStaysHot`: the 60 kn jump at 9.4 g stays Sketchy, TooHard.
+- `KiteSurf.Trick.CrouchedBigAirLandsClean`: the 30 kn timed jump, crouched, no dive: Clean (Stomped at 3.8 g since the feel epic's landing approach; Clean or better is asked for).
+- `KiteSurf.Trick.DivedBigAirStomps`: the dive in the last second, g ≤ 4: Stomped. Since the feel epic `KiteSurf.Trick.BigAirStompsDivedOrNot`: the centred bar stomps, the dive by hand lands Clean.
+- `KiteSurf.Trick.StormLandingStaysHot`: the 60 kn jump at 9.4 g stays Sketchy, TooHard (8.4 g with the kite kept at 12 by hand since the feel epic).
 - `KiteSurf.Trick.SinkAloneDoesNotGrade`: pure, the evaluator.
 
 **Risk: medium.**

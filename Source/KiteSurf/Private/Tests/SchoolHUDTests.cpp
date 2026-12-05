@@ -178,7 +178,7 @@ bool FKiteSurfHUDLessonFormatters::RunTest(const FString& Parameters)
 	const FString A3Band = FString::Printf(TEXT("%.1f - %.1f kn"), A3->Pass.Min / MSPerKnot, A3->Pass.Max / MSPerKnot);
 	TestEqual(TEXT("A3's speed band in knots (12 kn +-15%, tuned on rides)"), LessonHUD::FormatTarget(A3->Pass), A3Band);
 	TestTrue(TEXT("...about 10.2 to 13.8 kn"), FMath::IsNearlyEqual(A3->Pass.Min / MSPerKnot, 10.2f, 0.01f) && FMath::IsNearlyEqual(A3->Pass.Max / MSPerKnot, 13.8f, 0.01f));
-	TestEqual(TEXT("B2's jumps"), LessonHUD::FormatTarget(B2->Pass), FString(TEXT("1.0 - 2.0 m")));
+	TestEqual(TEXT("B2's jumps (1 to 4 m, tuned on rides)"), LessonHUD::FormatTarget(B2->Pass), FString(TEXT("1.0 - 4.0 m")));
 	TestEqual(TEXT("B2 step 1: the kite at the top, at least 75 deg"), LessonHUD::FormatTarget(B2->Steps[0].Objective), FString(TEXT("at least 75°")));
 	TestEqual(TEXT("A2 step 1: up within 6 s"), LessonHUD::FormatTarget(A2->Steps[0].Objective), FString(TEXT("0.0 - 6.0 s")));
 

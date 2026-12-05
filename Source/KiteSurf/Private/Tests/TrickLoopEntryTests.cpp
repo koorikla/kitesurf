@@ -1,7 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -223,10 +221,6 @@ namespace TrickLoopEntryTestsLocal
 				Pawn->bInterpolateRendering = false;
 				Kite->SetKiteModel(EKiteModel::Loop);
 				Kite->SetKiteSize(UKiteComponent::RecommendKiteSizeM2(WindKnots));
-				// The loop timings in a jump were measured in the 10.7 m timed jump of the take-off before the
-				// feel epic (LegacyPop.h); they are re-tuned with the airborne kite (workstream C).
-				KiteTestPop::UsePreEpicTakeoff(Board);
-				KiteTestAir::UsePreEpicAirKite(Kite); // and the kite in the air from before it (LegacyAirKite.h)
 			}
 		}
 
@@ -257,7 +251,11 @@ namespace TrickLoopEntryTestsLocal
 
 	/**
 	 * What a scripted air bar did in a real jump: the timed send and pop at 30 kn, the bar centred
-	 * once in the air, then from AirBarDelaySeconds after take-off each (bar, until) phase in turn.
+	 * once in the air, then from AirBarDelaySeconds after take-off, and once the rider climbs no faster
+	 * than MaxClimbCmS (0: from the apex), each (bar, until) phase in turn. The pop of the feel epic
+	 * takes the rider off at 12 m/s with the kite still 40 deg round; a loop begun in that climb goes
+	 * slack half way round, so the jump tests start theirs as the climb runs out, as KiteSurf.Feel's
+	 * loop jump does.
 	 */
 	struct FAirBarResult
 	{
@@ -279,7 +277,7 @@ namespace TrickLoopEntryTestsLocal
 		TFunction<bool(const UKiteComponent*)> Done;
 	};
 
-	FAirBarResult RunAirBar(FEntryRideFixture& Ride, const TArray<FAirBarPhase>& Phases, float AirBarDelaySeconds = 0.5f)
+	FAirBarResult RunAirBar(FEntryRideFixture& Ride, const TArray<FAirBarPhase>& Phases, float AirBarDelaySeconds = 0.5f, float MaxClimbCmS = UE_BIG_NUMBER)
 	{
 		FAirBarResult Out;
 		Ride.Simulate(8.0f);
@@ -318,7 +316,7 @@ namespace TrickLoopEntryTestsLocal
 				AirSeconds += EntryDeltaTime;
 				Out.ApexCm = FMath::Max(Out.ApexCm, Ride.Board->GetCurrentJumpHeight());
 			}
-			if (Out.bTookOff && AirSeconds >= AirBarDelaySeconds && Phase < Phases.Num())
+			if (Out.bTookOff && AirSeconds >= AirBarDelaySeconds && (Phase >= 0 || Ride.Board->Velocity.Z <= MaxClimbCmS) && Phase < Phases.Num())
 			{
 				if (Phase < 0 || (Phases[Phase].Done && Phases[Phase].Done(Ride.Kite)))
 				{
@@ -559,8 +557,10 @@ bool FKiteSurfKiteAirReverseMakesSLoop::RunTest(const FString& Parameters)
 		TestEqual(Which + TEXT(": ClassifyLoops names an S-loop"), KindsOf(Kinds), FString(TEXT("SLoop")));
 	}
 
-	// The same in a real jump: the timed send and pop at 30 kn riding right, then in the air half a
-	// loop one way and half the other. The jump's record names it.
+	// The same in a real jump: the timed send and pop at 30 kn riding right, then on the way down
+	// (sinking 2 m/s, just past the apex of a 16 m jump) half a loop one way and half the other. The
+	// jump's record names it. Begun on the way up the first half goes slack and the S is never drawn.
+	const float SLoopMaxClimbCmS = -200.0f;
 	for (const float First : { 1.0f, -1.0f })
 	{
 		FEntryRideFixture Ride(30.0f, 1.0f);
@@ -578,7 +578,7 @@ bool FKiteSurfKiteAirReverseMakesSLoop::RunTest(const FString& Parameters)
 		};
 		const FAirBarResult Run = RunAirBar(Ride, {
 			FAirBarPhase{ First, OpenTurnAtLeast(static_cast<int32>(First), ReverseAtDeg) },
-			FAirBarPhase{ -First, OpenTurnAtLeast(static_cast<int32>(-First), ReleaseAtDeg) } }, 0.3f);
+			FAirBarPhase{ -First, OpenTurnAtLeast(static_cast<int32>(-First), ReleaseAtDeg) } }, 0.3f, SLoopMaxClimbCmS);
 		FString Text;
 		NewJumpLoops(Ride.Kite, Run.FirstRecordIndex, Text);
 		const TArray<FTrickLoop> Kinds = TrickRecognition::ClassifyLoops(Run.Jump.Loops);
@@ -717,7 +717,7 @@ bool FKiteSurfKiteAirContraLoopIsContra::RunTest(const FString& Parameters)
 			int32 Direction = 0;
 			return FirstNewCompleted(Kite, PhaseFirstIndex, Direction) != INDEX_NONE;
 		};
-		const FAirBarResult Run = RunAirBar(Ride, { FAirBarPhase{ Bar, LoopDone } });
+		const FAirBarResult Run = RunAirBar(Ride, { FAirBarPhase{ Bar, LoopDone } }, 0.5f, 0.0f); // from the apex
 
 		FString Text;
 		const TArray<FJumpLoop> Loops = NewJumpLoops(Ride.Kite, Run.FirstRecordIndex, Text);
@@ -747,8 +747,15 @@ bool FKiteSurfKiteAirContraLoopIsContra::RunTest(const FString& Parameters)
 		// The jump's own record has the loop (it overlaps the flight), and the classifier agrees.
 		TestTrue(Which + TEXT(": the jump was recorded and landed"), Run.bHasJump && Run.bLanded);
 		const TArray<FTrickLoop> Kinds = TrickRecognition::ClassifyLoops(Run.Jump.Loops);
-		const FString Expected = Bar < 0.0f ? TEXT("Kiteloop(contra)") : TEXT("Kiteloop");
-		TestEqual(FString::Printf(TEXT("%s: the jump record's loops classify as %s ('%s')"), *Which, *Expected, *Run.Jump.TrickName), KindsOf(Kinds), Expected);
+		// One loop, contra or not by the bar. From the apex the kite is over the rider and the loop stays
+		// high, so its kind is the heli loop (the loop from 12 that went low, 0.5 s into the climb of the
+		// old 10.7 m jump, was a kiteloop).
+		TestEqual(FString::Printf(TEXT("%s: the jump record has one loop ('%s': %s)"), *Which, *Run.Jump.TrickName, *KindsOf(Kinds)), Kinds.Num(), 1);
+		if (Kinds.Num() == 1)
+		{
+			TestEqual(FString::Printf(TEXT("%s: the classifier calls it contra or not as IsContraLoop does (%s)"), *Which, *KindsOf(Kinds)), Kinds[0].bContra, Bar < 0.0f);
+			TestTrue(FString::Printf(TEXT("%s: a whole loop, not half of an S (%s)"), *Which, *KindsOf(Kinds)), Kinds[0].Kind == ETrickLoopKind::Kiteloop || Kinds[0].Kind == ETrickLoopKind::HeliLoop || Kinds[0].Kind == ETrickLoopKind::Megaloop);
+		}
 	}
 	return true;
 }

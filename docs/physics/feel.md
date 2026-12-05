@@ -229,15 +229,9 @@ What it moved elsewhere, not aimed at:
   it for them, except after a landing.
 - The 12 kn water loop on the 17 m^2 still puts the kite in the water.
 
-Four scripted rides that were calibrated on the old steering and are about something else fly it
-still (`Tests/LegacySteering.h`): `KiteSurf.School.DirectorPassesB2`, `RideA7` (the good ride),
-`RideB5` (the bad ride) and `KiteSurf.Trick.PassOnRide`. They are re-tuned with the lessons and
-tricks: workstream E.
-
-Older tests that were calibrated on the 10.7 m timed jump or on the kite lifting a standing rider
-fly the take-off from before this change (`Tests/LegacyPop.h`): the kite school's scripted lessons,
-the raley, the loop timings and landing grades in a jump, the kite's own lift-off. The lessons and
-tricks themselves have not been re-tuned to the new pop: workstream E.
+The scripted rides that were calibrated on the old steering, on the 10.7 m timed jump or on the
+kite lifting a standing rider flew the old physics through `Tests/Legacy*.h` until workstream E
+re-tuned them (below); those pins are gone.
 
 ## Progress: big air and air loops (workstream C)
 
@@ -301,18 +295,16 @@ What it does not reach, and why:
   come back up to the cruise with nobody steering it.
 - **18 kn and the 17 m^2 in 12 kn do not complete the loop** (the jumps there are 2.4 and 2.2 s
   long), and the 35 kn jump on a 5 m^2 lands at 7.9 g.
-- **Storm winds.** In 60 and 90 kn (`KiteSurf.Wind.StormIsRideable`) the jump ends in a crash
-  landing at 50 kn over the water either way; with the approach's kite low in front of that crash
-  the kite goes into the water too. That test flies the kite of before this change
-  (`Tests/LegacyAirKite.h`).
+- **Storm winds.** In 60 and 90 kn (`KiteSurf.Wind.StormIsRideable`) the jump with the bar centred
+  ends in a crash landing at 50 kn over the water (60 kn: 10.8 g), and with the approach's kite
+  low in front of that crash the kite goes into the water too. A rider who keeps the kite at 12 by
+  hand through the last 12 m lands the same jumps at 5 to 7 g and rides away, which is what that
+  test now flies (workstream E, below). The approach itself is not fixed for storm winds.
 
-Tests that fly the kite in the air as it was before this change (`Tests/LegacyAirKite.h`, beside
-`Tests/LegacyPop.h` wherever that is used): the kite school's scripted lessons, the landing grades
-and loop timings of the trick tests, the raley, the tracker's loop naming, the storm jump, and
-`KiteSurf.Kite.ComesDownToRideAfterALanding` (the landing that finds the kite still at 12).
 `KiteSurf.Trick.HookedPopFloatsMore` no longer asks the hooked kite to drift up through a hop, and
 `KiteSurf.Physics.AirborneLoopYanks` holds the 30 kn loop's 1.6 body weights (0.9 before). The
-lessons and tricks themselves are workstream E's.
+tests that flew the kite in the air as it was before this change (`Tests/LegacyAirKite.h`) were
+re-tuned by workstream E.
 ## Progress: constant pull, upwind as a skill (workstream D)
 
 What changed (`UBoardMovementComponent`, `docs/movement.md`):
@@ -384,7 +376,71 @@ What is not reached, and why:
   no kite, and only its speed (22 kn) would change it. The floor is unchanged at 1.7 m.
 - The kite school rides with the stance off (`ALessonDirector::ApplySetup`): the lessons were
   written for a board that holds its course, and the upwind lesson (A4) should teach the held edge.
-  Workstream E.
+  Workstream E, part 2.
+
+## Progress: lessons and tricks on the new physics (workstream E, part 1)
+
+Every test now flies the physics the game ships: `Tests/LegacySteering.h`, `LegacyPop.h` and
+`LegacyAirKite.h` are deleted. Each pinned test was run without its pin and then either its script
+was re-timed, or the lesson's or trick's threshold was re-tuned, where a competent ride on the
+current physics could no longer meet it. No kite or board tunable changed and the floors of
+`KiteSurf.Feel.*` are untouched. All under `-nullrhi`.
+
+Thresholds re-tuned (lesson and trick code):
+
+| Threshold | Before | Now | Why |
+| --- | --- | --- | --- |
+| B2 "Small jump", jump height (`LessonCatalog.cpp`, `B2MaxHeightM`) | 1 to 2 m | 1 to 4 m | The slow send popped at the top lands 2.8 to 3.2 m in 14 kn (1.6 to 1.7 m before the pop of workstream B): 17 competent jumps in 200 s and none counted. Now five in a row at 66 s |
+| Raley, body tilt from upright (`FRaleyRecognizerSettings::RaleyMinTiltDeg`) | 60 deg | 45 deg | The arms-out unhooked pop swings to 50 deg in 16 kn on a 12 m^2 and 53 deg in 20 kn on the 9 m^2 (62 deg before): the harder pop leaves the lines less to swing the body with. Hooked in it is 12 to 14 deg, unhooked with the bar at the middle 19 deg |
+| Unhooked grip limit (`FBarTunables::GripLimitBW`) | 1.3 BW for 0.15 s | 1.6 BW for 0.15 s | The low-parked kite catches an unhooked rider in the last 0.2 s of a 2.4 m pop in 20 kn with 1.44 BW, over 1.3 for 0.154 s: the pass on a ride lost the bar 26 cm above the water at 60 frames a second and kept it at 30 |
+
+Scripts re-timed (tests only):
+
+- **The timed jump in 30 kn** (send, release 0.6 s after the kite answers) now leaves the water at
+  12.7 m/s with the kite still 41 deg round on the riding side, and is 16.2 m and 6.4 s where it was
+  10.7 m and 3.3 s. A loop begun 0.5 s into that climb goes slack half way round (the rider out-climbs
+  the kite) and never completes. The loop tests (`KiteSurf.Kite.AirContraLoopIsContra`,
+  `KiteSurf.Trick.TrackerNamesKiteLoop`) start theirs as the climb runs out, as this benchmark's
+  loop jump does: both ways round complete in 1.2 to 1.3 s and land at 5.0 to 5.5 g. From the apex
+  the kite is over the rider and the loop stays high, so the contra test's loops are heli loops, and
+  it checks the contra flag and not the kind. The S-loop (`AirReverseMakesSLoop`) starts sinking
+  2 m/s: begun at the apex or before, one of its two orders crashes at 14 g.
+- **Landing grades.** The 30 kn jump crouched with the bar centred is Stomped at 3.8 g (the landing
+  approach), where it was Clean at 4.8 g. The dive by hand that used to soften it (B3's dive on a
+  big jump) takes the kite off the approach and lands at 4.6 g, Clean:
+  `KiteSurf.Trick.DivedBigAirStomps` is now `BigAirStompsDivedOrNot` and asks for a stomp with the
+  bar centred and a clean landing dived.
+- **Storm.** `KiteSurf.Wind.StormIsRideable` and `KiteSurf.Trick.StormLandingStaysHot` keep the
+  kite at 12 by hand on the way down (a bar that is not centred is the rider's, so there is no
+  approach): 60 kn lands at 6.0 g and 90 kn at 4.9 g and both ride away, which the storm test now
+  asserts; held up from the apex the 60 kn landing is 8.4 g, Sketchy and too hard, the trick test's
+  case. With the bar centred the same jumps are still 10.8 and 11.7 g crashes.
+- **Flying is asked for with the button.** `KiteSurf.Ride.KiteLiftsRiderOff` and the lift-off half
+  of `KiteSurf.Trick.TakeoffEventsCountAndPop` sent the kite with the bar alone and expected it to
+  pluck a standing rider off. It no longer does (workstream B). They now check that it does not,
+  and that the same send with the jump button held lifts the rider (8.2 m in 26 kn, landed at
+  2.2 g; in 30 kn the loaded edge is torn free, a take-off that is not a pop).
+- **`KiteSurf.Kite.ComesDownToRideAfterALanding`**: a second in the air leaves the kite at clock
+  24, the hold's 25 deg forward, and not at 12 (limits 30 and, with the landing clock off, 45).
+- **Kite school mistake rides.** B5's "Pop harder to kill your speed" is a hard send popped at
+  once (33 deg): held to 45 deg the send now takes the board down to 2.1 m/s first, under B5's
+  2.5. A7's "The kite left the power too soon" is the kite flown across with a third of the bar
+  (2.5 s ahead of the board): with 0.6 of the bar it now leads by 0.3 to 1.3 s, inside A7's 1.5.
+  `DirectorPassesB2`, `RideA7`'s good ride and the other lessons needed nothing.
+
+What it found and did not fix (part 2, or the physics):
+
+- **A7 is still not passable**, though closer: the carving transitions are off the plane for 0.6
+  to 3.5 s of the 4 s round the tack change (2.6 to 3.9 s before the epic) and the pass allows
+  0.1 s. The best steady ride found (a full bar across, the board carved hard) is 1.3 s every
+  turn. The threshold is the owner's to move.
+- **The landing approach in storm winds** (60 kn and over) puts the kite low in front of a
+  50 kn touchdown: a crash with the bar centred, and at 60 kn the kite in the water.
+- **A loop begun in the climb of a big jump** goes slack and stalls half way round. Megaloops are
+  thrown on the way up; this one is the kite's (lines slack while the rider out-climbs it).
+- **An overpowered unhooked pop** (30 kn on the 9 m^2) still loses the bar: 85 deg of swing, a
+  crash. In 14 kn on a 12 m^2 the swing is 24 deg and there is no raley.
+- B2 still asks for five in a row, and the lessons still ride with the relaxed stance off (A4).
 
 ## Tightening the floors
 

@@ -81,9 +81,14 @@ struct FBarTunables
 {
 	GENERATED_BODY()
 
-	/** Unhooked, tension over this many body weights... */
+	/**
+	 * Unhooked, tension over this many body weights... Re-tuned from 1.3 on the feel epic's kite
+	 * (docs/movement.md): the low-parked kite catches an unhooked rider in the last 0.2 s of a 2 m pop
+	 * in 20 kn on the 9 m^2 with 1.44 body weights, over 1.3 for 0.15 s, so every unhooked trick on the
+	 * default rig ended with the bar pulled from the hands a hand's width above the water.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")
-	float GripLimitBW = 1.3f;
+	float GripLimitBW = 1.6f;
 
 	/** ...for longer than this pulls the bar from the hands (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")

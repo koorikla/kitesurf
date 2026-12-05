@@ -1,8 +1,5 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
-#include "LegacySteering.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
@@ -46,9 +43,6 @@ namespace SchoolDirectorTest
 			if (Pawn)
 			{
 				Pawn->bInterpolateRendering = false;
-				// The lesson scripts were written for the take-off before the feel epic (LegacyPop.h); the lessons are re-tuned to the new pop by its workstream E.
-				KiteTestPop::UsePreEpicTakeoff(Pawn->GetBoardMovement());
-				KiteTestAir::UsePreEpicAirKite(Pawn->GetKite()); // and the kite in the air from before it (LegacyAirKite.h)
 				if (UWindComponent* Wind = Pawn->GetWind())
 				{
 					Wind->BaseWind = FVector(KiteUnits::KnotsToCmS(20.0f), 0.0f, 0.0f);
@@ -270,8 +264,6 @@ bool FKiteSurfSchoolDirectorPassesB2::RunTest(const FString& Parameters)
 	TestTrue(TEXT("B2 begins on the rider"), Fx.Director->BeginLesson(*B2, Fx.Pawn));
 	TestEqual(TEXT("B2 is the lesson"), Fx.Director->GetLessonId(), FName(TEXT("B2")));
 
-	// Calibrated on the steering before the feel epic (LegacySteering.h); re-tuned with the lessons (workstream E).
-	KiteTestSteering::UsePreEpicSteering(Fx.Pawn->GetKite());
 	FJumpRider Rider;
 	Rider.WaitOnFirstStep = Fx.Director;
 	const bool bFirstStep = RideUntil(Fx, Rider, 40.0f, [&] { return Fx.Director->GetStepIndex() == 1; });

@@ -6,8 +6,14 @@
 /** Thresholds of FRaleyRecognizer (docs/tricks/T3.md T3.2). Estimates. */
 struct FRaleyRecognizerSettings
 {
-	/** The body's Up has to tilt further than this from world up for a raley (deg). docs/tricks.md: over 60. */
-	float RaleyMinTiltDeg = 60.0f;
+	/**
+	 * The body's Up has to tilt further than this from world up for a raley (deg). docs/tricks.md's
+	 * estimate was over 60. Re-tuned on rides since the feel epic's pop (docs/jumping.md): the loaded
+	 * pop takes the rider up harder and leaves the lines less to swing the body out with, and the
+	 * arms-out unhooked pop reaches 50 deg in 16 kn and 53 deg in 20 kn (68 deg in 25 kn), against
+	 * 12 to 14 deg hooked in and 19 deg unhooked with the bar at the middle.
+	 */
+	float RaleyMinTiltDeg = 45.0f;
 
 	/**
 	 * At the most tilted step, Up's lean on the water has to point within this of the kite's direction

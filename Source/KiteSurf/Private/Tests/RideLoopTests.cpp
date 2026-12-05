@@ -3,8 +3,6 @@
 #include "Engine/SkeletalMesh.h"
 #include "AnimationRuntime.h"
 #include "Misc/AutomationTest.h"
-#include "LegacyPop.h"
-#include "LegacyAirKite.h"
 #include "KiteSurfHUD.h"
 #include "KiteGear.h"
 #include "RiderRig.h"
@@ -984,73 +982,84 @@ bool FKiteSurfRideWeightShiftChangesLeeway::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Sending the kite up overhead and sheeting in as it gets there lifts the rider off the water, and they come down riding.
+// Flying is asked for with the jump button. Sending the kite up overhead with the bar alone and
+// sheeting in as it gets there leaves a standing rider on the water: the edge holds them
+// (KiteSurf.Jump.LiftoffNeedsAHighHardPull). The same send with the jump button held and let go as
+// the kite comes overhead lifts the rider off, and they come down riding.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfRideKiteLiftsRiderOff, "KiteSurf.Ride.KiteLiftsRiderOff", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfRideKiteLiftsRiderOff::RunTest(const FString& Parameters)
 {
-	FRideFixture Ride(26.0f);
-	TestTrue(TEXT("Ride fixture created"), Ride.IsValid());
-	if (!Ride.IsValid())
+	for (const bool bButton : { false, true })
 	{
-		return false;
-	}
-
-	// The kite's own lift-off, the flight under it and the landing, on the take-off before the feel
-	// epic (LegacyPop.h): with the edge's hold of the defaults this send no longer lifts a standing
-	// rider (KiteSurf.Jump.LiftoffNeedsAHighHardPull, KiteSurf.Jump.TimedReleaseBeatsPop).
-	KiteTestPop::UsePreEpicTakeoff(Ride.Board);
-	KiteTestAir::UsePreEpicAirKite(Ride.Kite); // and the kite in the air from before it (LegacyAirKite.h)
-	Ride.Pawn->SheetKite(0.5f);
-	Ride.Simulate(5.0f);
-	TestTrue(TEXT("On the water before the kite is sent"), Ride.Board->GetBoardState() == EBoardState::Planing);
-
-	// Send it: steer the kite up towards the zenith, then pull the bar in as it comes overhead.
-	Ride.Pawn->SteerKite(-1.0f);
-	// Coming down, the rider crouches for the landing (the jump button held): since plan-2 item 4 the
-	// sink is taken out over the absorb distance, and plucked off with the kite low the rider drops at
-	// about 9 m/s: standing that is 14 g, a crash; crouched 7.5 g, hot but landed.
-	bool bLiftedOff = false;
-	bool bLanded = false;
-	float PeakHeightCm = 0.0f;
-	auto Frame = [&Ride, &bLanded]()
-	{
-		const bool bAir = Ride.Board->GetBoardState() == EBoardState::Airborne;
-		Ride.Pawn->SetLoadHeld(bAir && Ride.Board->Velocity.Z < 0.0f);
-		Ride.Simulate(RideDeltaTime);
-		bLanded |= bAir && Ride.Board->GetBoardState() != EBoardState::Airborne;
-	};
-	for (float Elapsed = 0.0f; Elapsed < 7.0f; Elapsed += RideDeltaTime)
-	{
-		Frame();
-		if (Ride.Kite->GetClockDeg() < 30.0f)
+		FRideFixture Ride(26.0f);
+		TestTrue(TEXT("Ride fixture created"), Ride.IsValid());
+		if (!Ride.IsValid())
 		{
-			Ride.Pawn->SheetKite(1.0f);
+			return false;
 		}
-		if (Ride.Kite->GetClockDeg() < 0.0f)
+		const TCHAR* Which = bButton ? TEXT("Jump button held") : TEXT("Bar alone");
+		Ride.Pawn->SheetKite(0.5f);
+		Ride.Simulate(5.0f);
+		TestTrue(TEXT("On the water before the kite is sent"), Ride.Board->GetBoardState() == EBoardState::Planing);
+
+		// Send it: steer the kite up towards the zenith, then pull the bar in as it comes overhead.
+		Ride.Pawn->SteerKite(-1.0f);
+		// Coming down, the rider crouches for the landing (the jump button held): the sink is taken
+		// out over the absorb distance.
+		bool bLiftedOff = false;
+		bool bLanded = false;
+		bool bLoading = bButton;
+		float PeakHeightCm = 0.0f;
+		auto Frame = [&Ride, &bLanded, &bLoading]()
 		{
-			Ride.Pawn->SteerKite(0.0f); // keep the kite overhead
+			const bool bAir = Ride.Board->GetBoardState() == EBoardState::Airborne;
+			Ride.Pawn->SetLoadHeld(bLoading || (bAir && Ride.Board->Velocity.Z < 0.0f));
+			Ride.Simulate(RideDeltaTime);
+			bLanded |= bAir && Ride.Board->GetBoardState() != EBoardState::Airborne;
+		};
+		for (float Elapsed = 0.0f; Elapsed < 7.0f; Elapsed += RideDeltaTime)
+		{
+			Frame();
+			if (Ride.Kite->GetClockDeg() < 30.0f)
+			{
+				Ride.Pawn->SheetKite(1.0f);
+				if (bLoading)
+				{
+					// The kite is coming overhead: let go of the button. A pop from the water, or a late
+					// one if the lines have just torn the loaded edge free.
+					bLoading = false;
+					Ride.Pawn->ReleaseLoadAndPop();
+				}
+			}
+			if (Ride.Kite->GetClockDeg() < 0.0f || Ride.Board->GetBoardState() == EBoardState::Airborne)
+			{
+				Ride.Pawn->SteerKite(0.0f); // the send is over: the centred bar keeps the kite over the rider
+			}
+			bLiftedOff |= Ride.Board->GetBoardState() == EBoardState::Airborne;
+			PeakHeightCm = FMath::Max(PeakHeightCm, Ride.Board->GetCurrentJumpHeight());
 		}
-		bLiftedOff |= Ride.Board->GetBoardState() == EBoardState::Airborne;
-		PeakHeightCm = FMath::Max(PeakHeightCm, Ride.Board->GetCurrentJumpHeight());
+		UE_LOG(LogKiteSurf, Log, TEXT("KiteLiftsRiderOff (%s): lifted %d, peak height %.0f cm, state %d, crashing %d"), Which, bLiftedOff, PeakHeightCm, (int32)Ride.Board->GetBoardState(), Ride.Board->IsCrashing());
+
+		if (!bButton)
+		{
+			TestFalse(TEXT("Bar alone: the send does not take a standing rider off the water"), bLiftedOff);
+			TestTrue(TEXT("Bar alone: still riding"), Ride.Board->GetBoardState() == EBoardState::Planing && !Ride.Board->IsCrashing());
+			continue;
+		}
+		TestTrue(TEXT("Jump button held: the send lifted the rider off the water"), bLiftedOff);
+		TestTrue(FString::Printf(TEXT("Jump button held: the kite carried the rider at least 1 m up (%.0f cm)"), PeakHeightCm), PeakHeightCm >= 100.0f);
+
+		// Come down under the kite.
+		for (float Elapsed = 0.0f; Elapsed < 8.0f; Elapsed += RideDeltaTime)
+		{
+			Frame();
+		}
+		UE_LOG(LogKiteSurf, Log, TEXT("KiteLiftsRiderOff: landed %d at %.2f m/s, %.2f g over %.0f cm, hot %d, clean %d"), bLanded, Ride.Board->GetLastLandingSinkMS(), Ride.Board->GetLastLandingG(), Ride.Board->GetLastLandingAbsorbCm(), Ride.Board->WasLastLandingHot(), Ride.Board->WasLastLandingClean());
+
+		TestTrue(TEXT("Back on the water"), Ride.Board->GetBoardState() != EBoardState::Airborne && bLanded);
+		TestTrue(TEXT("The rider landed without a crash"), Ride.Board->WasLastLandingClean() && !Ride.Board->IsCrashing());
 	}
-	UE_LOG(LogKiteSurf, Log, TEXT("KiteLiftsRiderOff: lifted %d, peak height %.0f cm, state %d, crashing %d"), bLiftedOff, PeakHeightCm, (int32)Ride.Board->GetBoardState(), Ride.Board->IsCrashing());
-
-	TestTrue(TEXT("The kite lifted the rider off the water without a pop"), bLiftedOff);
-	// Without a pop the kite only plucks the rider up: once they are off the water nothing stops
-	// them being pulled downwind, which takes the wind out of the kite.
-	TestTrue(FString::Printf(TEXT("The kite alone carried the rider at least 40 cm up (%.0f cm)"), PeakHeightCm), PeakHeightCm >= 40.0f);
-
-	// Sheet out and come down.
-	Ride.Pawn->SheetKite(0.3f);
-	for (float Elapsed = 0.0f; Elapsed < 8.0f; Elapsed += RideDeltaTime)
-	{
-		Frame();
-	}
-	UE_LOG(LogKiteSurf, Log, TEXT("KiteLiftsRiderOff: landed %d at %.2f m/s, %.2f g over %.0f cm, hot %d, clean %d"), bLanded, Ride.Board->GetLastLandingSinkMS(), Ride.Board->GetLastLandingG(), Ride.Board->GetLastLandingAbsorbCm(), Ride.Board->WasLastLandingHot(), Ride.Board->WasLastLandingClean());
-
-	TestTrue(TEXT("Back on the water"), Ride.Board->GetBoardState() != EBoardState::Airborne && bLanded);
-	TestTrue(TEXT("The rider landed without a crash"), Ride.Board->WasLastLandingClean() && !Ride.Board->IsCrashing());
 	return true;
 }
 
@@ -1821,11 +1830,13 @@ namespace
 	 * and crouches for the landing (plan-2 item 4: the crouch lengthens the absorb distance), and lets go
 	 * of it at touchdown. With KiteDownSteer the rider brings the kite down from the apex instead: the
 	 * bar that way until the kite is under KiteDownElevationDeg, then centred, with the airborne
-	 * assist's overhead hold off (AirborneZenithGain 0) so that it stays there.
+	 * assist's overhead hold off (AirborneZenithGain 0) so that it stays there. With KiteUpBelowCm the
+	 * rider steers the kite to 12 by hand once they are that close to the water on the way down, where
+	 * a centred bar would have the landing approach bring it forward and down.
 	 */
 	constexpr float KiteDownElevationDeg = 35.0f;
 	FJumpResult RunJump(bool bSend, bool bHoldEdge, float ReleaseSeconds, EKiteModel Model = EKiteModel::Loop, float TraceHz = 0.0f, float LoopAtApexSteer = 0.0f, float KiteDownSteer = 0.0f,
-		float WindKnots = 30.0f, float KiteSizeM2 = 0.0f, AKiteSurfHUD* HUD = nullptr, bool bPreEpicTakeoff = false, bool bPreEpicAirKite = false)
+		float WindKnots = 30.0f, float KiteSizeM2 = 0.0f, AKiteSurfHUD* HUD = nullptr, float KiteUpBelowCm = 0.0f)
 	{
 		FJumpResult Result;
 		FRideFixture Ride(WindKnots);
@@ -1835,17 +1846,6 @@ namespace
 		}
 		Ride.Kite->SetKiteModel(Model);
 		Ride.Kite->SetKiteSize(KiteSizeM2 > 0.0f ? KiteSizeM2 : UKiteComponent::RecommendKiteSizeM2(WindKnots));
-		if (bPreEpicAirKite)
-		{
-			KiteTestAir::UsePreEpicAirKite(Ride.Kite);
-		}
-		if (bPreEpicTakeoff)
-		{
-			// The 10.7 m timed jump of the take-off before the feel epic (LegacyPop.h), for the tests of
-			// the kite in the air and the landing that were measured on it.
-			KiteTestPop::UsePreEpicTakeoff(Ride.Board);
-			KiteTestAir::UsePreEpicAirKite(Ride.Kite); // and the kite in the air from before it (LegacyAirKite.h)
-		}
 		Result.RiderWeightN = Ride.Board->MassKg * KiteUnits::GravityMS2;
 		Result.StallAngleDeg = Ride.Kite->StallAngleDeg;
 		Ride.Simulate(8.0f);
@@ -1925,6 +1925,17 @@ namespace
 					Ride.Kite->SetLoopHeld(false);
 					Ride.Pawn->SteerKite(0.0f);
 				}
+			}
+			else if (bAir && KiteUpBelowCm > 0.0f && Ride.Board->Velocity.Z < 0.0f && Ride.Board->GetCurrentJumpHeight() < KiteUpBelowCm)
+			{
+				// Coming down, close to the water: the rider keeps the kite at 12 by hand. A bar that is
+				// not centred is the rider's, so the landing approach does not take the kite down.
+				float KeepUpBar = FMath::Clamp(-Ride.Kite->GetClockDeg() / 40.0f, -0.6f, 0.6f);
+				if (FMath::Abs(KeepUpBar) < 0.12f)
+				{
+					KeepUpBar = KeepUpBar < 0.0f ? -0.12f : 0.12f;
+				}
+				Ride.Pawn->SteerKite(KeepUpBar);
 			}
 			else if (bAir || Ride.Kite->GetClockDeg() < 0.0f)
 			{
@@ -2065,11 +2076,12 @@ bool FKiteSurfPhysicsGoodLandingIsThreeToSixG::RunTest(const FString& Parameters
 {
 	const float MinG = 3.0f;          // research
 	const float MaxG = 6.0f;
-	// On the take-off before the feel epic (10.7 m): with its edge release the same send goes 17 m and
-	// comes down at 8.2 g, sketchy. The descent from the bigger jump is the epic's workstream C.
-	const FJumpResult Overhead = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, 30.0f, 0.0f, nullptr, true);
+	// The 16.2 m timed jump of the feel epic's pop, with the bar centred: the landing approach brings
+	// the kite forward and it touches down sinking 7.0 m/s at 3.8 g (before the epic's airborne kite the
+	// same jump came down at 8.2 g; the 10.7 m jump of the old pop at 4.8 g).
+	const FJumpResult Overhead = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, 30.0f, 0.0f);
 	// A bar of 0.8 brings the kite down: in the air a full bar (AirLoopFullBarThreshold, 0.85) loops it.
-	const FJumpResult KiteLow = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, 0.0f, 0.0f, 0.8f, 30.0f, 0.0f, nullptr, true);
+	const FJumpResult KiteLow = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, 0.0f, 0.0f, 0.8f, 30.0f, 0.0f);
 	for (const FJumpResult* Jump : { &Overhead, &KiteLow })
 	{
 		UE_LOG(LogKiteSurf, Log, TEXT("GoodLandingIsThreeToSixG: %s: %.1f m, %.2f s in the air; touched down sinking %.2f m/s with the kite %.1f deg up, over %.0f cm: %.2f g, hot %d, clean %d, rode away %d"),
@@ -2186,9 +2198,9 @@ bool FKiteSurfPhysicsKiteOverheadInTheAir::RunTest(const FString& Parameters)
 	const float HeldUntilBeforeTouchdownSeconds = 1.0f;
 	const float MinMeanLineUpBodyWeights = 0.55f;
 	const float MaxMeanLineUpBodyWeights = 0.9f;
-	// On the take-off before the feel epic (10.7 m, 5 s): from the 17 m jump of the new pop the kite
-	// is above 60 deg after 2.7 s, not 2.5. The kite in the air is the epic's workstream C.
-	const FJumpResult Jump = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, EveryFrameHz, 0.0f, 0.0f, 30.0f, 0.0f, nullptr, true);
+	// The 16.2 m, 6.4 s timed jump of the feel epic's pop: it takes off with the kite 41 deg round, and
+	// the hold has it above 60 deg after 2.45 s (the limit is 2.5 s) and holds up 0.70 body weights.
+	const FJumpResult Jump = RunJump(true, true, TimedReleaseSeconds, EKiteModel::Loop, EveryFrameHz, 0.0f, 0.0f, 30.0f, 0.0f);
 	TestTrue(TEXT("The jump was traced"), Jump.Trace.Num() > 60);
 	if (Jump.Trace.Num() == 0)
 	{
@@ -3061,12 +3073,13 @@ bool FKiteSurfStormIsRideable::RunTest(const FString& Parameters)
 		// In a storm the kite loads up at once: the moment to let go is 0.2 s after it answers. From
 		// 0.25 s (60 kn: 0.3 s) the lines out-pull the loaded rider's hold (plan-2 item 3) and pluck
 		// them off first, lower.
-		// With the kite in the air as it was before the feel epic's landing approach (LegacyAirKite.h):
-		// in 60 and 90 kn the jump ends in a crash landing at 50 kn over the water either way, and with
-		// the approach's kite low in front of that crash it ends in the water (60 kn: 10.8 g and the
-		// kite down). A known gap of the approach in storm winds, left with the storm re-tune
-		// (workstream E); the winds the game starts with are covered by KiteSurf.Jump.*.
-		const FJumpResult Storm = RunJump(true, true, 0.2f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, Knots, 0.0f, nullptr, false, true);
+		// The rider keeps the kite at 12 by hand through the last 12 m of the fall. With the bar centred
+		// the landing approach brings the kite forward and down, which lands the jumps of 20 to 35 kn
+		// softly and riding (KiteSurf.Jump.*, KiteSurf.Feel.*); at 50 kn over the water it leaves the
+		// kite low in front of a 10.8 g crash and in the water (60 kn), a known gap of the approach in
+		// storm winds (docs/physics/feel.md). Kept up by hand the same jumps land at 5 to 7 g and ride away.
+		const float KeepKiteUpBelowCm = 1200.0f;
+		const FJumpResult Storm = RunJump(true, true, 0.2f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, Knots, 0.0f, nullptr, KeepKiteUpBelowCm);
 		const FString What = FString::Printf(TEXT("%.0f kn on a %.0f m kite: riding at %.0f kn, a jump of %.1f m and %.0f m in %.1f s, top speed %.0f kn, landing at %.1f g (sink %.1f m/s%s)"),
 			Knots, UKiteComponent::RecommendKiteSizeM2(Knots), Storm.RideSpeedKnots, Storm.PeakCm / 100.0f, Storm.DistanceCm / 100.0f, Storm.AirSeconds, Storm.MaxSpeedKnots,
 			Storm.LandingG, Storm.LandingSinkMS, Storm.bLandingClean ? TEXT("") : TEXT(", a crash"));
@@ -3077,6 +3090,7 @@ bool FKiteSurfStormIsRideable::RunTest(const FString& Parameters)
 		TestTrue(What + TEXT(": the jump is higher and much further than in 30 kn"), Storm.PeakCm > Breeze.PeakCm + 200.0f && Storm.DistanceCm > 1.5f * Breeze.DistanceCm); // 17.0 m in 30 kn since the feel epic's pop (10.7 m before); it goes over 80 m with the quicker kite, so "much further" is half as far again (163 m in 60 kn), where it was twice
 		TestTrue(What + TEXT(": the rider comes down again"), Storm.bCameDown && Storm.AirSeconds < 20.0f);
 		TestTrue(What + TEXT(": the kite stays in the air"), !Storm.bKiteDown);
+		TestTrue(What + TEXT(": landed, not crashed, and riding away"), Storm.bLandingClean && !Storm.bCrashed && Storm.bRodeAway);
 		TestTrue(What + TEXT(": carried downwind in the air faster than a board goes, held back by the air"), Storm.MaxSpeedKnots > 36.0f && Storm.MaxSpeedKnots < 1.5f * Knots);
 	}
 

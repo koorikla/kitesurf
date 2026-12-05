@@ -198,14 +198,31 @@ measured rides on the physics of 2026-10-03. The tables above keep the original 
 | A3 | — | ±15% of 15 kn → **±15% of 12 kn** for 20 s, kite 35-55° | Held 6.2 m/s; passed at 32 s with two stars (higher bar met) | Kite parked high: never past step 1; the HUD hint reads "Kite too high: fly it at 45°" |
 | A4 | — | 50 m upwind on each tack (unchanged) | 25° above the beam, about 2.2 m/s upwind; passed at 99 s, no failed legs | Carved 55° up at once: speed gone, leg lost → "Ease the edge" |
 | A5 | 12 kn → **14 kn** | 3 turns keeping 70% of the speed (unchanged) | Kept 0.78, 0.94 and 0.78 | Kite steered slowly through the turn → "Steer the kite faster through the turn" |
-| A7 | No assists → **auto-edge** | At most 0.1 s off the plane (unchanged) | **Not passable**: off the plane for 2.6 to 3.9 s of the 4 s round the tack change, with the kite's lead in A7's band (0.5 to 1.6 s) | Kite across long before the board → "The kite left the power too soon" |
+| A7 | No assists → **auto-edge** | At most 0.1 s off the plane (unchanged) | **Not passable**: off the plane for 0.6 to 3.5 s of the 4 s round the tack change (2.6 to 3.9 s before the feel epic), with the kite's lead in A7's band (0.3 to 0.8 s) | Kite flown across with a third of the bar, 2.5 s before the board turns → "The kite left the power too soon" |
 | B1 | — | 0.5 m popped, kite moving under 10° (unchanged) | Pops of 1.0 to 1.1 m, the kite moving 1.5 to 4.3° | A fast send popped at 45°, a kite jump (the kite rises 11 to 14°) → "You lifted the kite: pop with the board" |
-| B2 | — | Step 1 kite over 80° → **75°**; jumps 1 to 2 m Clean, five in a row, **with the bar kept out while the kite climbed** | Five jumps of 1.6 to 1.7 m Stomped (two stars); five sheet-ins graded Perfect | Bar in at 45° while the kite climbs → "Bar out while it climbs, in at 12" |
+| B2 | — | Step 1 kite over 80° → **75°**; jumps 1 to 2 m → **1 to 4 m** (2026-12-05, below) Clean, five in a row, **with the bar kept out while the kite climbed** | Five jumps of 2.8 to 3.2 m Clean or Stomped, passed at 66 s; five sheet-ins graded Perfect | Bar in at 45° while the kite climbs → "Bar out while it climbs, in at 12" |
 | B3 | — | 3 to 5 m → **1.5 to 5 m**, Clean, dive 0.15 to 1 s before touchdown | 1.85 m Stomped, dive 0.56 to 0.60 s before touchdown | Hard, flat send: the kite still climbing at touchdown → "Dived late: no pull, you sank" |
-| B5 | — | Heading ≥ 120°, Clean (unchanged); too fast 10 → **2.5 m/s** | 174° Stomped on the first jump, from a take-off at about 0.5 m/s | Hard send popped at speed → "Pop harder to kill your speed" |
+| B5 | — | Heading ≥ 120°, Clean (unchanged); too fast 10 → **2.5 m/s** | 139° Stomped on the first jump, from a take-off at under 1 m/s | Hard send popped at once, at speed (the kite 33° up) → "Pop harder to kill your speed" |
 | B6 | 10 kn on the Boost → **14 kn on the loop kite** | A completed loop round a tack change, no fall (unchanged) | Passed at 19 s, on the second tack change; the first came before its loop finished | Let go mid-loop → "Keep steering until the kite climbs" |
 
-What the rides showed:
+**Re-tuned to the feel epic's physics (2026-12-05, `docs/physics/feel.md` workstream E).** The rides
+above were measured on the physics of 2026-10-03 and the lessons' tests flew that physics, pinned,
+until now. On today's kite and pop every lesson's competent ride passes as it did except B2, and
+A7 is still not passable:
+
+- **B2's jumps are 1 to 4 m** (`B2MaxHeightM`, from 2 m). The loaded pop gives more, and the slow
+  send popped at the top lands 2.8 to 3.2 m in 14 kn. In the 1 to 2 m window 17 competent jumps
+  in 200 s counted for nothing.
+- **B1's pops are 1.5 m** (1.0 to 1.1 m), B3's jump is 3.0 m (1.85 m), both inside their windows.
+- **B5's mistake ride pops at once.** A hard send held until the kite is 45° up now takes the
+  board's speed down to 2.1 m/s, under B5's 2.5, so that ride was no longer too fast; popped as
+  the kite starts to climb it takes off at about 4 m/s and gets the line.
+- **A7's mistake ride flies the kite across with a third of the bar**, 2.5 s ahead of the board.
+  With 0.6 of the bar the quicker kite leads by 0.3 to 1.3 s, inside A7's 1.5 s.
+- The numbers in the table for A1 to A5, B3 and B6 are those of 2026-10-03; the rides pass in 57,
+  28, 32, 81, 42, 21 and 41 s today.
+
+What the rides showed (2026-10-03):
 
 - **The kite is slow.** Over a floating or slow rider the kite at 12 moves 5 to 10° a second. A2's
   water start still planes in 3.8 s in 12 kn, but A1's dive needs about 8 s in 14 kn and 10 to 13 s in
@@ -236,7 +253,8 @@ What the rides showed:
 Left for the user:
 
 - **A7 is not passable on today's physics.** Measured on the best carving transition found: 2.6 to
-  3.9 s off the plane in the 4 s round the tack change (the pass allows 0.1 s). Crossing the kite over
+  3.9 s off the plane in the 4 s round the tack change (the pass allows 0.1 s); since the feel epic
+  0.6 to 3.5 s, and 1.3 s on every turn with a full bar across and a hard carve. Crossing the kite over
   the top takes 2 to 3 s in 14 kn. Carving downwind at about the wind's speed leaves the kite with no
   apparent wind, so its lines go slack and the board drops off the plane; it planes again about 1 s
   after the change. The threshold is unchanged. `KiteSurf.School.RideA7` rides the transition and

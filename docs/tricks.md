@@ -812,7 +812,7 @@ named and scored, and crash an under-rotation.
 | ID | Task | Acceptance (tests) | Size |
 | --- | --- | --- | --- |
 | T3.1 | Unhook and hook in; line force at the hands; grip limit; low-park kite assist | `KiteSurf.Trick.UnhookedOverpowerLosesBar`; `KiteSurf.Trick.UnhookedPopIsBallistic` (1 to 4 m, `8h/t²` within 30% of g) | M |
-| T3.2 | Raley from line torque, S-bend from an added spin | `KiteSurf.Trick.RaleyFromUnhookedPop` (body over 60° from upright with no inversion) | M |
+| T3.2 | Raley from line torque, S-bend from an added spin | `KiteSurf.Trick.RaleyFromUnhookedPop` (body over 45° from upright with no inversion; 60° until the feel epic) | M |
 | T3.3 | Flips (tantrum, front flip) on the Y axis while unhooked | `KiteSurf.Trick.TantrumIsBackFlip` | S |
 | T3.4 | Handle pass: bar states, slack window, flick assist, air or surface pass | `KiteSurf.Trick.PassNeedsSlack`; `KiteSurf.Trick.NamesKgbFromRide` | M |
 | T3.5 | Landing stances: toeside and blind held after landing, then ride away or slide round | `KiteSurf.Trick.LandsBlindAfterBackToBlind` | M |
@@ -861,7 +861,7 @@ Every value is an **estimate** unless tagged otherwise.
 | Landing grades | Section 6.7 table | No game publishes its thresholds |
 | Grab minimum hold | 0.3 s | |
 | Board-off re-catch | 0.3 s, with 0.12 s of grace | OlliOlli-style early forgiveness |
-| Unhooked grip limit | 1.3 body weights for 0.15 s | |
+| Unhooked grip limit | 1.6 body weights for 0.15 s | 1.3 until the feel epic (`docs/physics/feel.md`, workstream E) |
 | Pass slack and duration | Tension under 0.3 body weights for 0.25 s | Pass window 0.2 to 0.4 s (**typical** timing) |
 | Megaloop | Rider at 8 m or more, kite at 20° or less, tension 3 body weights or more | `research.md` C6 |
 | Air loop full bar | 0.85 of the bar, at the kite after the dead time | In the air a bar this far over loops the kite from any clock (`AirLoopFullBarThreshold`); less still flies it across, for the redirect |

@@ -45,6 +45,13 @@ namespace TouchTest
 	const EKiteTouchButton AllButtons[] = { EKiteTouchButton::Jump, EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook, EKiteTouchButton::Pause, EKiteTouchButton::Recentre };
 	const EKiteTouchButton TrickButtons[] = { EKiteTouchButton::GrabFront, EKiteTouchButton::GrabBack, EKiteTouchButton::OneFoot, EKiteTouchButton::Pass, EKiteTouchButton::Hook };
 
+	/** The shortest distance from a point to a box (0 inside). */
+	double DistanceToBox(const FVector2D& Point, const FBox2D& Box)
+	{
+		const FVector2D Nearest(FMath::Clamp(Point.X, Box.Min.X, Box.Max.X), FMath::Clamp(Point.Y, Box.Min.Y, Box.Max.Y));
+		return FVector2D::Distance(Point, Nearest);
+	}
+
 	/** HOOK is for the water, the grabs and the one-footer for the air: they never show together, so HOOK may take the one-footer's place. */
 	bool NeverShownTogether(EKiteTouchButton A, EKiteTouchButton B)
 	{
@@ -171,10 +178,35 @@ bool FKiteSurfTouchLayoutSafeArea::RunTest(const FString& Parameters)
 		for (const EKiteTouchButton Top : { EKiteTouchButton::Pause, EKiteTouchButton::Recentre })
 		{
 			const FVector2D C = L.Centre(Top);
-			TestTrue(*FString::Printf(TEXT("%s: pause and recentre sit at the top edge, in the middle"), *Name), FMath::Abs(C.X - 0.5 * View.X) < 0.15 * View.X && C.Y < 0.3 * View.Y);
+			TestTrue(*FString::Printf(TEXT("%s: pause and recentre are small round icons in the top left corner (%.2f, %.2f of the view)"), *Name, C.X / View.X, C.Y / View.Y),
+				C.X < 0.2 * View.X && C.Y < 0.35 * View.Y && 2.0f * L.Radius(Top) / U < 8.0f);
 		}
-		TestTrue(*FString::Printf(TEXT("%s: the board stick's home is under the left thumb, its ring inside the safe area"), *Name),
-			L.BoardStickHome.X - L.StickRadius >= L.Safe.Min.X && L.BoardStickHome.X < 0.35 * View.X && L.BoardStickHome.Y + L.StickRadius <= L.Safe.Max.Y);
+		TestTrue(*FString::Printf(TEXT("%s: LEVEL is stacked under II"), *Name),
+			FMath::IsNearlyEqual(L.Centre(EKiteTouchButton::Recentre).X, L.Centre(EKiteTouchButton::Pause).X, 1e-3) && L.Centre(EKiteTouchButton::Recentre).Y > L.Centre(EKiteTouchButton::Pause).Y);
+		TestTrue(*FString::Printf(TEXT("%s: the system buttons are inside the safe area"), *Name), L.Safe.IsInsideOrOn(L.SystemRect().Min) && L.Safe.IsInsideOrOn(L.SystemRect().Max));
+
+		// The thumbs' corners, where the thumbs rest holding the device in landscape: a couple of centimetres in
+		// from the side and the bottom, level with each other.
+		const FVector2D Board = L.BoardStickHome;
+		const float IdleR = L.StickIdleRadius;
+		const float BoardSideMm = static_cast<float>(Board.X) / U;
+		const float BoardBottomMm = static_cast<float>(View.Y - Board.Y) / U;
+		TestTrue(*FString::Printf(TEXT("%s: the idle board stick is in the bottom left thumb corner (%.1f mm from the side, %.1f mm up)"), *Name, BoardSideMm, BoardBottomMm),
+			BoardSideMm >= 15.0f && BoardSideMm <= 30.0f && BoardBottomMm >= 12.0f && BoardBottomMm <= 25.0f);
+		TestTrue(*FString::Printf(TEXT("%s: its idle ring is inside the safe area"), *Name),
+			Board.X - IdleR >= L.Safe.Min.X - 1e-3 && Board.Y + IdleR <= L.Safe.Max.Y + 1e-3);
+		TestTrue(*FString::Printf(TEXT("%s: and drawn smaller than the stick's throw (%.1f < %.1f mm)"), *Name, IdleR / U, L.StickRadius / U), IdleR < 0.7f * L.StickRadius);
+		const float JumpSideMm = static_cast<float>(View.X - Jump.X) / U;
+		const float JumpBottomMm = static_cast<float>(View.Y - Jump.Y) / U;
+		TestTrue(*FString::Printf(TEXT("%s: JUMP is in the bottom right thumb corner (%.1f mm from the side, %.1f mm up)"), *Name, JumpSideMm, JumpBottomMm),
+			JumpSideMm >= 15.0f && JumpSideMm <= 32.0f && JumpBottomMm >= 12.0f && JumpBottomMm <= 25.0f);
+		TestTrue(*FString::Printf(TEXT("%s: BOARD and JUMP are level"), *Name), FMath::IsNearlyEqual(Board.Y, Jump.Y, 1e-3));
+		const FBox2D JumpRect = L.JumpRect();
+		TestTrue(*FString::Printf(TEXT("%s: JumpRect is JUMP's drawn square"), *Name),
+			JumpRect.GetCenter().Equals(Jump, 1e-3) && FMath::IsNearlyEqual(JumpRect.GetSize().X, 2.0 * L.Radius(EKiteTouchButton::Jump), 1e-3));
+		const FBox2D Cluster = L.RightThumbRect();
+		TestTrue(*FString::Printf(TEXT("%s: JUMP and its trick buttons fit inside the safe area"), *Name),
+			L.Safe.IsInsideOrOn(Cluster.Min) && L.Safe.IsInsideOrOn(Cluster.Max) && Cluster.IsInsideOrOn(JumpRect.Min) && Cluster.IsInsideOrOn(JumpRect.Max));
 		TestTrue(*FString::Printf(TEXT("%s: the thumb zones split the screen below the top buttons"), *Name),
 			L.LeftZone.Max.X == L.RightZone.Min.X && L.LeftZone.Min.Y > L.Centre(EKiteTouchButton::Pause).Y + L.Radius(EKiteTouchButton::Pause));
 	}
@@ -189,7 +221,8 @@ bool FKiteSurfTouchLayoutPhysical::RunTest(const FString& Parameters)
 	const FKiteTouchLayout Phone = PhoneLayout();
 	const FKiteTouchLayout Tablet = KiteTouch::ComputeLayout(TabletView, TabletInsets, TabletUnitsPerMm);
 	TestTrue(TEXT("A point is a different size on the two screens"), FMath::Abs(PhoneUnitsPerMm - TabletUnitsPerMm) > 0.5f);
-	TestNearlyEqual(TEXT("JUMP is 18 mm across on the phone"), 2.0f * Phone.Radius(EKiteTouchButton::Jump) / PhoneUnitsPerMm, 2.0f * KiteTouchSizes::JumpRadiusMm, 0.01f);
+	TestNearlyEqual(TEXT("JUMP is 20 mm across on the phone"),
+ 2.0f * Phone.Radius(EKiteTouchButton::Jump) / PhoneUnitsPerMm, 2.0f * KiteTouchSizes::JumpRadiusMm, 0.01f);
 	TestNearlyEqual(TEXT("and on the tablet"), 2.0f * Tablet.Radius(EKiteTouchButton::Jump) / TabletUnitsPerMm, 2.0f * KiteTouchSizes::JumpRadiusMm, 0.01f);
 	TestNearlyEqual(TEXT("The stick's throw is the same on both (mm)"), Phone.StickRadius / PhoneUnitsPerMm, Tablet.StickRadius / TabletUnitsPerMm, 0.01f);
 	TestNearlyEqual(TEXT("and the hit slop (mm)"), Phone.HitSlop / PhoneUnitsPerMm, Tablet.HitSlop / TabletUnitsPerMm, 0.01f);
@@ -598,8 +631,9 @@ bool FKiteSurfTouchClearsHUD::RunTest(const FString& Parameters)
 	using namespace TouchTest;
 	// The riding HUD's touch layout is drawn on the Canvas in pixels, which on a phone or tablet the
 	// engine shrinks to the platform's safe zone; the touch controls are laid out in Slate units over the
-	// whole view. Pause and recentre go on the top edge between the HUD's corner gauges, and no button
-	// may sit on the speed readout, the wind dial, the wind window or the power ring.
+	// whole view. II and LEVEL go in the HUD's top left corner and the HUD's left cluster starts right of
+	// them; the gauges keep clear of every button that can show (the trick buttons too, shown or not) and
+	// of the idle board stick, and they share one top edge.
 	struct FCase { const TCHAR* Name; FVector2D View; FVector4f Insets; float UnitsPerMm; float PixelsPerUnit; bool bPlatformSafeZone; };
 	const FCase Cases[] = {
 		{ TEXT("phone, island left"), PhoneView, PhoneInsets, PhoneUnitsPerMm, PhonePixelsPerUnit, true },
@@ -614,25 +648,55 @@ bool FKiteSurfTouchClearsHUD::RunTest(const FString& Parameters)
 		const FVector4f& In = Case.Insets;
 		const FMargin SafePx = Case.bPlatformSafeZone ? FMargin(In.X * P, In.Y * P, In.Z * P, In.W * P) : FMargin(0.0f);
 		const FVector2D Canvas = Case.View * P - FVector2D(SafePx.Left + SafePx.Right, SafePx.Top + SafePx.Bottom);
-		const FKiteHUDLayout HUD = FKiteHUDLayout::Compute(Canvas, SafePx, true);
+		// As the game does it: the touch controls read the HUD's last layout for its top left corner, then
+		// the HUD lays out round what the controls draw (UKiteSurfTouchControls::GetHUDKeepOutBoxes).
+		const FKiteHUDLayout First = FKiteHUDLayout::Compute(Canvas, SafePx, true);
 		auto ToView = [&](const FVector2D& CanvasPoint) { return KiteTouch::HUDCanvasToView(CanvasPoint, Canvas, Case.View, In, P); };
+		auto ToCanvas = [&](const FVector2D& ViewPoint) { return KiteTouch::ViewToHUDCanvas(ViewPoint, Canvas, Case.View, In, P); };
+		const FVector2D Corner = ToView(First.Safe.Min);
+		FKiteTouchModel Model;
+		Model.SetLayout(KiteTouch::ComputeLayout(Case.View, In, Case.UnitsPerMm, Corner));
+		const FKiteTouchLayout& L = Model.GetLayout();
+		TArray<FBox2D> KeepOut;
+		for (const FBox2D& Box : KiteTouch::GaugeKeepOutBoxes(Model))
+		{
+			KeepOut.Add(FBox2D(ToCanvas(Box.Min), ToCanvas(Box.Max)));
+		}
+		const FKiteHUDLayout HUD = FKiteHUDLayout::Compute(Canvas, SafePx, true, 1.0f, KeepOut);
+		TestTrue(*FString::Printf(TEXT("%s: the HUD's safe area does not depend on the controls"), Case.Name), HUD.Safe.Min.Equals(First.Safe.Min, 1e-3) && HUD.Safe.Max.Equals(First.Safe.Max, 1e-3));
 
-		const FVector2D Band(ToView(FVector2D(HUD.CentreLeft, 0.0)).X, ToView(FVector2D(HUD.CentreRight, 0.0)).X);
-		const FKiteTouchLayout L = KiteTouch::ComputeLayout(Case.View, In, Case.UnitsPerMm, Band);
-		const FVector2D Pause = L.Centre(EKiteTouchButton::Pause);
-		const FVector2D Level = L.Centre(EKiteTouchButton::Recentre);
-		const float TopR = L.Radius(EKiteTouchButton::Pause);
-		TestTrue(*FString::Printf(TEXT("%s: pause and recentre are inside the HUD's top band (%.0f..%.0f; %.0f, %.0f)"), Case.Name, Band.X, Band.Y, Pause.X, Level.X),
-			Pause.X - TopR >= Band.X - 1e-3 && Level.X + TopR <= Band.Y + 1e-3);
-		const double Middle = 0.5 * (Band.X + Band.Y);
-		const double Quarter = 0.25 * (Band.Y - Band.X);
-		TestTrue(*FString::Printf(TEXT("%s: the middle half of the band stays free for the HUD's centred cards"), Case.Name),
-			Pause.X + TopR <= Middle - Quarter + 1e-3 && Level.X - TopR >= Middle + Quarter - 1e-3);
+		// II in the HUD's top left corner (or as near as the device's safe area lets it), LEVEL under it, and
+		// the speed card to their right.
+		const FBox2D System = L.SystemRect();
+		TestTrue(*FString::Printf(TEXT("%s: II sits in the HUD's top left corner (%.1f, %.1f; corner %.1f, %.1f)"), Case.Name, System.Min.X, System.Min.Y, Corner.X, Corner.Y),
+			FMath::IsNearlyEqual(System.Min.Y, FMath::Max(Corner.Y, L.Safe.Min.Y), 1e-3) && FMath::IsNearlyEqual(System.Min.X, FMath::Max(Corner.X, L.Safe.Min.X), 1e-3));
+		const FBox2D Speed(ToView(HUD.SpeedBox.Min), ToView(HUD.SpeedBox.Max));
+		TestTrue(*FString::Printf(TEXT("%s: the speed card starts right of II and LEVEL"), Case.Name), Speed.Min.X > System.Max.X);
+
+		// One top edge for the top row and the power ring; the speed card and the wind dial's glass are the same height.
+		const float Top = static_cast<float>(HUD.Safe.Min.Y);
+		const float DialGlass = HUD.CompassRadius + HUD.Px(8.0f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the speed card is on the top edge"), Case.Name), static_cast<float>(HUD.SpeedBox.Min.Y), Top, 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the wind dial is on the top edge"), Case.Name), static_cast<float>(HUD.CompassCentre.Y) - DialGlass, Top, 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: and as tall as the speed card"), Case.Name), 2.0f * DialGlass, static_cast<float>(HUD.SpeedBox.GetSize().Y), 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the power ring is on the top edge"), Case.Name), static_cast<float>(HUD.PowerBox.Min.Y), Top, 0.01f);
+		TestTrue(*FString::Printf(TEXT("%s: the wind window is under the speed card, on its left edge"), Case.Name),
+			HUD.WindowBox.Min.Y >= HUD.SpeedBox.Max.Y && FMath::IsNearlyEqual(HUD.WindowBox.Min.X, HUD.SpeedBox.Min.X, 0.01));
 
 		const TCHAR* GaugeNames[] = { TEXT("speed"), TEXT("wind dial"), TEXT("wind window"), TEXT("power ring") };
 		const TArray<FBox2D> Gauges = HUD.GetGaugeBoxes();
+		for (int32 G = 0; G < Gauges.Num(); ++G)
+		{
+			for (int32 H = G + 1; H < Gauges.Num(); ++H)
+			{
+				TestFalse(*FString::Printf(TEXT("%s: the %s and the %s do not overlap"), Case.Name, GaugeNames[G], GaugeNames[H]), Gauges[G].Intersect(Gauges[H]) && Gauges[G].Overlap(Gauges[H]).GetArea() > 1.0);
+			}
+			const FBox2D Box(ToView(Gauges[G].Min), ToView(Gauges[G].Max));
+			TestTrue(*FString::Printf(TEXT("%s: the %s is clear of the idle board stick"), Case.Name, GaugeNames[G]), DistanceToBox(L.BoardStickHome, Box) >= L.StickIdleRadius);
+		}
 		for (int32 A = 0; A < UE_ARRAY_COUNT(AllButtons); ++A)
 		{
+
 			const FVector2D C = L.Centre(AllButtons[A]);
 			const float R = L.Radius(AllButtons[A]);
 			for (int32 G = 0; G < Gauges.Num(); ++G)

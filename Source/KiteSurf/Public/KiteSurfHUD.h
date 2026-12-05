@@ -531,7 +531,7 @@ protected:
 	/** Draws GetSessionLines: the panel as one row at the top centre, above the jump readout and trick card; the results card in the middle. */
 	void DrawSession(float ScreenW, float ScreenH);
 
-	/** Draws GetHeatLines: the row at the top centre (where the session's row goes; they never run together), the counting list at the right under the wind flag, the results card in the middle. */
+	/** Draws GetHeatLines: the row at the top centre (where the session's row goes; they never run together), the counting list at the right (under the power ring in the touch layout), the results card in the middle. */
 	void DrawHeat(float ScreenW, float ScreenH);
 
 	/** The heat notice serial last shown (UpdateHeatNotice). */
@@ -604,7 +604,7 @@ protected:
 	void DrawPowerGauge(AKiteRiderPawn* RiderPawn);
 	/** The bar, its lines and the hook inside the power ring, and the steer track across the ring's opening. */
 	void DrawControlBar(AKiteRiderPawn* RiderPawn);
-	/** The ROTATE chip above the power ring and, under it, the pre-wind meter when it has a fill (review batch E). */
+	/** The pre-wind meter under the power ring's chip row when it has a fill (review batch E); the ROTATE chip itself leads that row (DrawPowerGauge). */
 	void DrawRotateCue();
 	/** The jump readout, the trick ticker or card, NEW TRICK and NEW BEST, from ReadoutTop down. */
 	void DrawCentreStack(float ReadoutTop);

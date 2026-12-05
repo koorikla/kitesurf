@@ -43,8 +43,10 @@ namespace SchoolTouchLayoutTest
 		{ TEXT("tablet"), TabletView, FVector4f(0.0f, 24.0f, 0.0f, 20.0f), TabletUnitsPerMm, 2.0f, true, true },
 		// kitesurf.HUD.TouchLayout 1 at 1311x603 with kitesurf.Touch.ScreenWidthMm 145, SafeInsetsMm "10 0 10 3.5".
 		{ TEXT("desktop preview 1311x603"), FVector2D(1311.0, 603.0), FVector4f(90.0f, 0.0f, 90.0f, 32.0f), 1311.0f / 145.0f, 1.0f, false, true },
-		// A desktop with mouse-as-touch and the desktop HUD.
-		{ TEXT("desktop 1600x900, touch controls"), FVector2D(1600.0, 900.0), FVector4f(0.0f, 0.0f, 0.0f, 0.0f), 1600.0f / 345.0f, 1.0f, false, false },
+		// A desktop with mouse-as-touch: the HUD takes the touch layout while the controls show (AKiteSurfHUD::UseTouchLayout).
+		{ TEXT("desktop 1600x900, touch controls"), FVector2D(1600.0, 900.0), FVector4f(0.0f, 0.0f, 0.0f, 0.0f), 1600.0f / 345.0f, 1.0f, false, true },
+		// The same with the desktop HUD forced (kitesurf.HUD.TouchLayout 0): the cards still keep clear of the buttons.
+		{ TEXT("desktop 1600x900, touch controls, desktop HUD"), FVector2D(1600.0, 900.0), FVector4f(0.0f, 0.0f, 0.0f, 0.0f), 1600.0f / 345.0f, 1.0f, false, false },
 	};
 
 	/** The lesson card's text measured without a Canvas: a generous estimate is enough, the placement uses the height it gets. */
@@ -90,14 +92,21 @@ namespace SchoolTouchLayoutTest
 		const FVector4f& In = Case.Insets;
 		const FMargin SafePx = Case.bPlatformSafeZone ? FMargin(In.X * P, In.Y * P, In.Z * P, In.W * P) : FMargin(0.0f);
 		S.Canvas = Case.View * P - FVector2D(SafePx.Left + SafePx.Right, SafePx.Top + SafePx.Bottom);
-		S.HUD = FKiteHUDLayout::Compute(S.Canvas, SafePx, Case.bTouchLayout);
-		// As UKiteSurfTouchControls::UpdateLayout: the top buttons go at the ends of the HUD's band.
-		const FVector2D Band(
-			KiteTouch::HUDCanvasToView(FVector2D(S.HUD.CentreLeft, 0.0), S.Canvas, Case.View, In, P).X,
-			KiteTouch::HUDCanvasToView(FVector2D(S.HUD.CentreRight, 0.0), S.Canvas, Case.View, In, P).X);
+		const FKiteHUDLayout First = FKiteHUDLayout::Compute(S.Canvas, SafePx, Case.bTouchLayout);
+		// As UKiteSurfTouchControls::UpdateLayout: II and LEVEL go in the HUD's top left corner.
 		S.Touch.SetKiteMode(Mode);
-		S.Touch.SetLayout(KiteTouch::ComputeLayout(Case.View, In, Case.UnitsPerMm, Band));
+		S.Touch.SetLayout(KiteTouch::ComputeLayout(Case.View, In, Case.UnitsPerMm, KiteTouch::HUDCanvasToView(First.Safe.Min, S.Canvas, Case.View, In, P)));
+		// As AKiteSurfHUD::ComputeLayout: the gauges keep clear of what the controls can draw.
+		TArray<FBox2D> KeepOut;
+		for (const FBox2D& Box : KiteTouch::GaugeKeepOutBoxes(S.Touch))
+		{
+			KeepOut.Add(FBox2D(
+				KiteTouch::ViewToHUDCanvas(Box.Min, S.Canvas, Case.View, In, P),
+				KiteTouch::ViewToHUDCanvas(Box.Max, S.Canvas, Case.View, In, P)));
+		}
+		S.HUD = FKiteHUDLayout::Compute(S.Canvas, SafePx, Case.bTouchLayout, 1.0f, KeepOut);
 		// As UKiteSurfTouchControls::GetHUDReservedBoxes, which AKiteSurfHUD puts in the layout.
+
 		for (const FBox2D& Box : KiteTouch::ReservedBoxes(S.Touch))
 		{
 			S.HUD.Reserved.Add(FBox2D(
@@ -151,10 +160,10 @@ bool FKiteSurfSchoolCardsClearTouchButtons::RunTest(const FString& Parameters)
 					TestTrue(FString::Printf(TEXT("%s: the %s is clear of the %s button (%.1f from its centre, radius %.1f)"), *Where, *What, ButtonNames[B], DistanceToBox(C, Box), R),
 						DistanceToBox(C, Box) >= R);
 				}
-				TestTrue(FString::Printf(TEXT("%s: the %s is clear of the BOARD stick"), *Where, *What), DistanceToBox(S.Touch.GetLayout().BoardStickHome, Box) >= S.Touch.GetLayout().StickRadius);
+				TestTrue(FString::Printf(TEXT("%s: the %s is clear of the BOARD stick"), *Where, *What), DistanceToBox(S.Touch.GetLayout().BoardStickHome, Box) >= S.Touch.GetLayout().StickIdleRadius);
 				if (Mode == EKiteTouchKiteMode::Drag)
 				{
-					TestTrue(FString::Printf(TEXT("%s: the %s is clear of the KITE stick"), *Where, *What), DistanceToBox(S.Touch.GetLayout().KiteStickHome, Box) >= S.Touch.GetLayout().StickRadius);
+					TestTrue(FString::Printf(TEXT("%s: the %s is clear of the KITE stick"), *Where, *What), DistanceToBox(S.Touch.GetLayout().KiteStickHome, Box) >= S.Touch.GetLayout().StickIdleRadius);
 				}
 				TestFalse(FString::Printf(TEXT("%s: the %s overlaps no reserved box"), *Where, *What), L.OverlapsReserved(CanvasBox));
 				const TArray<FBox2D> Gauges = L.GetGaugeBoxes();

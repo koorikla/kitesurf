@@ -3,7 +3,7 @@
 #include "KiteRiderPawn.h"
 #include "KiteComponent.h"
 #include "KiteGear.h"
-#include "CableComponent.h"
+#include "KiteLinesComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -169,16 +169,18 @@ bool FKiteSurfKiteLinesMeetTheKite::RunTest(const FString& Parameters)
 		return false;
 	}
 	Pawn->DispatchBeginPlay();
-	TestTrue(TEXT("The kite draws its mesh, four lines and the chicken loop"), Kite->GetKiteMesh() && Kite->GetLeftLine() && Kite->GetRightLine()
-		&& Kite->GetLeftCenterLine() && Kite->GetRightCenterLine() && Kite->GetChickenLoopMesh() && Kite->GetChickenLoopMesh()->GetStaticMesh());
-
-	// Where the cable puts its far end: EndLocation in the frame of the component it is held on.
-	auto LineEnd = [](const UCableComponent* Line)
+	UKiteLinesComponent* Lines = Kite->GetLines();
+	TestTrue(TEXT("The kite draws its mesh, its lines and the chicken loop"), Kite->GetKiteMesh() && Lines && Kite->GetChickenLoopMesh() && Kite->GetChickenLoopMesh()->GetStaticMesh());
+	if (!Lines)
 	{
-		const USceneComponent* EndComponent = Line->GetAttachedComponent();
-		return (EndComponent ? EndComponent : Line)->GetComponentTransform().TransformPosition(Line->EndLocation);
-	};
+		World->DestroyWorld(false);
+		return false;
+	}
+
 	const FVector LeftBar(0.0f, -25.0f, 100.0f), RightBar(0.0f, 25.0f, 100.0f);
+	const TPair<EKiteLine, const TCHAR*> Ends[] = {
+		{ EKiteLine::SteerLeft, TEXT("LineBackLeft") }, { EKiteLine::SteerRight, TEXT("LineBackRight") },
+		{ EKiteLine::PowerLeft, TEXT("LineFrontLeft") }, { EKiteLine::PowerRight, TEXT("LineFrontRight") } };
 	for (int32 Index = 0; Index < static_cast<int32>(EKiteModel::Count) && Kite->GetKiteMesh(); ++Index)
 	{
 		const EKiteModel Model = static_cast<EKiteModel>(Index);
@@ -188,53 +190,42 @@ bool FKiteSurfKiteLinesMeetTheKite::RunTest(const FString& Parameters)
 		Kite->SetBarEnds(LeftBar, RightBar);
 		Kite->SetChickenLoop(FVector(-40.0f, 0.0f, 90.0f), true);
 		Kite->UpdateVisuals();
+		Lines->Advance(1.0f / 30.0f);
 		const UStaticMeshComponent* Mesh = Kite->GetKiteMesh();
 		TestTrue(FString::Printf(TEXT("%s: the kite shows its own mesh"), *Name), Mesh->GetStaticMesh() == LoadObject<UStaticMesh>(nullptr, KiteGear::GetMeshPath(Model)));
 
-		// Each line ends on its socket on the drawn (scaled) kite and starts at the bar or the chicken loop.
-		const TPair<const UCableComponent*, const TCHAR*> Ends[] = {
-			{ Kite->GetLeftLine(), TEXT("LineBackLeft") }, { Kite->GetRightLine(), TEXT("LineBackRight") },
-			{ Kite->GetLeftCenterLine(), TEXT("LineFrontLeft") }, { Kite->GetRightCenterLine(), TEXT("LineFrontRight") } };
-		for (const TPair<const UCableComponent*, const TCHAR*>& End : Ends)
+		// Each line, as it is drawn, ends on its socket on the drawn (scaled) kite and starts at the bar or the chicken loop.
+		for (const TPair<EKiteLine, const TCHAR*>& End : Ends)
 		{
-			const FVector Socket = Mesh->GetSocketLocation(End.Value);
-			TestTrue(FString::Printf(TEXT("%s: the line to %s ends on it (%.2f cm off)"), *Name, End.Value, FVector::Dist(LineEnd(End.Key), Socket)), FVector::Dist(LineEnd(End.Key), Socket) < 1.0f);
-		}
-		// And the simulated lines, as they are drawn, run from the bar to the socket.
-		for (const TPair<const UCableComponent*, const TCHAR*>& End : Ends)
-		{
-			UCableComponent* Line = const_cast<UCableComponent*>(End.Key);
-			Line->TickComponent(1.0f / 30.0f, LEVELTICK_All, nullptr);
 			TArray<FVector> Points;
-			Line->GetCableParticleLocations(Points);
+			Lines->GetLinePoints(End.Key, Points);
 			const FVector Socket = Mesh->GetSocketLocation(End.Value);
-			const bool bSimulated = Points.Num() > Line->NumSegments;
-			const double EndOff = bSimulated ? FVector::Dist(Points[Line->NumSegments], Socket) : -1.0;
-			const double StartOff = bSimulated ? FVector::Dist(Points[0], Line->GetComponentLocation()) : -1.0;
-			TestTrue(FString::Printf(TEXT("%s: the simulated line runs from the bar to %s (%.2f cm off at the kite, %.2f at the bar)"), *Name, End.Value, EndOff, StartOff),
-				bSimulated && EndOff < 1.0 && StartOff < 1.0);
+			const double EndOff = FVector::Dist(Points.Last(), Socket);
+			const double StartOff = FVector::Dist(Points[0], Lines->GetLineStart(End.Key));
+			TestTrue(FString::Printf(TEXT("%s: the drawn line runs from its start to %s (%.2f cm off at the kite, %.2f at the bar)"), *Name, End.Value, EndOff, StartOff),
+				EndOff < 1.0 && StartOff < 0.01);
 		}
 		TestTrue(FString::Printf(TEXT("%s: the steering lines start at the bar ends"), *Name),
-			Kite->GetLeftLine()->GetComponentLocation().Equals(LeftBar, 0.01) && Kite->GetRightLine()->GetComponentLocation().Equals(RightBar, 0.01));
+			Lines->GetLineStart(EKiteLine::SteerLeft).Equals(LeftBar, 0.01) && Lines->GetLineStart(EKiteLine::SteerRight).Equals(RightBar, 0.01));
 
 		// Hooked in: the chicken loop is on the hook and the power lines leave it up the lines.
 		const FVector Hook(-40.0f, 0.0f, 90.0f);
 		const FVector Up = (Kite->GetKiteWorldPosition() - Hook).GetSafeNormal();
 		TestTrue(FString::Printf(TEXT("%s: the chicken loop hangs on the harness hook"), *Name), Kite->GetChickenLoopMesh()->GetComponentLocation().Equals(Hook, 0.01));
 		TestTrue(FString::Printf(TEXT("%s: the power lines leave the top of the chicken loop"), *Name),
-			Kite->GetLeftCenterLine()->GetComponentLocation().Equals(Hook + Up * UKiteComponent::ChickenLoopLengthCm, 1.0));
+			Lines->GetLineStart(EKiteLine::PowerLeft).Equals(Hook + Up * UKiteComponent::ChickenLoopLengthCm, 1.0)
+			&& Lines->GetLineStart(EKiteLine::PowerRight).Equals(Lines->GetLineStart(EKiteLine::PowerLeft), 0.01));
 	}
 
-	// The rider's root moves and turns with the board on every wave; the lines' far ends must stay on the kite.
+	// The rider's root moves and turns with the board on every wave; the lines are drawn in the world, so their far ends stay on the kite.
 	{
 		const FVector SocketBefore = Kite->GetKiteMesh()->GetSocketLocation(TEXT("LineBackLeft"));
 		Pawn->SetActorLocationAndRotation(Pawn->GetActorLocation() + FVector(300.0f, -200.0f, 50.0f), Pawn->GetActorRotation() + FRotator(6.0f, 20.0f, -4.0f));
-		UCableComponent* Line = Kite->GetLeftLine();
-		Line->TickComponent(1.0f / 30.0f, LEVELTICK_All, nullptr);
+		Lines->Advance(1.0f / 30.0f);
 		TArray<FVector> Points;
-		Line->GetCableParticleLocations(Points);
-		const double Off = Points.Num() > Line->NumSegments ? FVector::Dist(Points[Line->NumSegments], SocketBefore) : -1.0;
-		TestTrue(FString::Printf(TEXT("The steering line stays on the wingtip when the rider's root moves and turns (%.1f cm off)"), Off), Off >= 0.0 && Off < 1.0);
+		Lines->GetLinePoints(EKiteLine::SteerLeft, Points);
+		const double Off = FVector::Dist(Points.Last(), SocketBefore);
+		TestTrue(FString::Printf(TEXT("The steering line stays on the wingtip when the rider's root moves and turns (%.1f cm off)"), Off), Off < 1.0);
 		Kite->UpdateVisuals();
 	}
 
@@ -242,10 +233,18 @@ bool FKiteSurfKiteLinesMeetTheKite::RunTest(const FString& Parameters)
 	Kite->SetChickenLoop(FVector(-40.0f, 0.0f, 90.0f), false);
 	Kite->UpdateVisuals();
 	const FVector BarCentre = (LeftBar + RightBar) * 0.5f;
-	TestTrue(TEXT("Unhooked, the power lines run from the bar's middle"), Kite->GetLeftCenterLine()->GetComponentLocation().Equals(BarCentre, 0.01));
+	TestTrue(TEXT("Unhooked, the power lines run from the bar's middle"), Lines->GetLineStart(EKiteLine::PowerLeft).Equals(BarCentre, 0.01));
 	TestTrue(TEXT("and the chicken loop hangs below the bar, away from the kite"),
 		FVector::DotProduct(Kite->GetChickenLoopMesh()->GetComponentLocation() - BarCentre, Kite->GetKiteWorldPosition() - BarCentre) < 0.0f);
-	TestNearlyEqual(TEXT("The lines are drawn thin; the material widens them on screen"), Kite->GetLeftLine()->CableWidth, static_cast<float>(UKiteComponent::LineWidthCm), 0.001f);
+
+	// With the bar let go the power lines run from where the leash meets the rider.
+	const FVector LeashAnchor(-30.0f, 10.0f, 95.0f);
+	Kite->SetLeashAnchor(LeashAnchor);
+	Kite->SetLeashed(true);
+	Kite->UpdateVisuals();
+	TestTrue(TEXT("On the leash, the power lines run from the leash's anchor"),
+		Lines->GetLineStart(EKiteLine::PowerLeft).Equals(LeashAnchor, 0.01) && Lines->GetLineStart(EKiteLine::PowerRight).Equals(LeashAnchor, 0.01));
+	Kite->SetLeashed(false);
 
 	World->DestroyWorld(false);
 	return true;

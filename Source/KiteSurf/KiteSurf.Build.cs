@@ -15,7 +15,7 @@ public class KiteSurf : ModuleRules
 			"EnhancedInput",
 			"PhysicsCore",
 			"Water",
-			"CableComponent",
+			"ProceduralMeshComponent",
 			"UMG",
 			"Slate",
 			"SlateCore",

@@ -8,7 +8,7 @@
 
 class UWindComponent;
 class UStaticMeshComponent;
-class UCableComponent;
+class UKiteLinesComponent;
 
 /** What the air did to the kite in its last fixed step, for debug drawing and telemetry. Winds in cm/s, forces in N, world frame. */
 struct FKiteStepDebug
@@ -370,16 +370,12 @@ public:
 	static constexpr float ChickenLoopLengthCm = 20.0f;
 	/** How far below the bar the chicken loop hangs while unhooked (cm). */
 	static constexpr float UnhookedChickenLoopDropCm = 45.0f;
-	/** The lines' own thickness (cm); their material widens them to a couple of pixels further away. */
-	static constexpr float LineWidthCm = 1.2f;
 
 	// Visual Components
 	UStaticMeshComponent* GetKiteMesh() const { return KiteMesh; }
 	UStaticMeshComponent* GetChickenLoopMesh() const { return ChickenLoopMesh; }
-	UCableComponent* GetLeftLine() const { return LeftLine; }
-	UCableComponent* GetRightLine() const { return RightLine; }
-	UCableComponent* GetLeftCenterLine() const { return LeftCenterLine; }
-	UCableComponent* GetRightCenterLine() const { return RightCenterLine; }
+	/** The four flying lines (UKiteLinesComponent): UpdateVisuals gives it their ends and the kite's tension. */
+	UKiteLinesComponent* GetLines() const { return Lines; }
 
 	/** Derived from the kite's position each update; use the setters to place the kite. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Kite|State")
@@ -858,16 +854,7 @@ protected:
 	TObjectPtr<UStaticMeshComponent> ChickenLoopMesh;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UCableComponent> LeftLine;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UCableComponent> RightLine;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UCableComponent> LeftCenterLine;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UCableComponent> RightCenterLine;
+	TObjectPtr<UKiteLinesComponent> Lines;
 
 	void SetupVisuals();
 

@@ -25,7 +25,7 @@
 			"Enabled": true
 		},
 		{
-			"Name": "CableComponent",
+			"Name": "ProceduralMeshComponent",
 			"Enabled": true
 		},
 		{

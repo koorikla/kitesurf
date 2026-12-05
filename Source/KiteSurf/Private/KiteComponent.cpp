@@ -4,7 +4,7 @@
 #include "KiteSurf.h"
 #include "GameFramework/Actor.h"
 #include "Components/StaticMeshComponent.h"
-#include "CableComponent.h"
+#include "KiteLinesComponent.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
@@ -155,8 +155,7 @@ UKiteComponent::UKiteComponent()
 
 	KiteMesh = nullptr;
 	ChickenLoopMesh = nullptr;
-	LeftLine = nullptr;
-	RightLine = nullptr;
+	Lines = nullptr;
 }
 
 void UKiteComponent::BeginPlay()
@@ -218,98 +217,16 @@ void UKiteComponent::SetupVisuals()
 		}
 	}
 
-	// 2. Left and Right Kite Line Cables
-	if (!LeftLine)
+	// 2. The four flying lines: one component draws them from the ends UpdateVisuals gives it.
+	if (!Lines)
 	{
-		LeftLine = NewObject<UCableComponent>(Owner, TEXT("KiteLineLeft"));
-		if (LeftLine)
+		Lines = NewObject<UKiteLinesComponent>(Owner, TEXT("KiteLines"));
+		if (Lines)
 		{
-			LeftLine->CableWidth = LineWidthCm;
-			LeftLine->NumSegments = 10;
-			LeftLine->SolverIterations = 1;
-			LeftLine->bEnableStiffness = true;
-			LeftLine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			LeftLine->RegisterComponent();
-			UMaterialInterface* LineMat = Cast<UMaterialInterface>(StaticLoadObject(UMaterialInterface::StaticClass(), nullptr, TEXT("/Game/Materials/M_KiteLines")));
-			if (LineMat)
-			{
-				LeftLine->SetMaterial(0, LineMat);
-			}
-		}
-	}
-
-	if (!RightLine)
-	{
-		RightLine = NewObject<UCableComponent>(Owner, TEXT("KiteLineRight"));
-		if (RightLine)
-		{
-			RightLine->CableWidth = LineWidthCm;
-			RightLine->NumSegments = 10;
-			RightLine->SolverIterations = 1;
-			RightLine->bEnableStiffness = true;
-			RightLine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			RightLine->RegisterComponent();
-			UMaterialInterface* LineMat = Cast<UMaterialInterface>(StaticLoadObject(UMaterialInterface::StaticClass(), nullptr, TEXT("/Game/Materials/M_KiteLines")));
-			if (LineMat)
-			{
-				RightLine->SetMaterial(0, LineMat);
-			}
-		}
-	}
-
-	if (!LeftCenterLine)
-	{
-		LeftCenterLine = NewObject<UCableComponent>(Owner, TEXT("KiteLineCenterLeft"));
-		if (LeftCenterLine)
-		{
-			LeftCenterLine->CableWidth = LineWidthCm;
-			LeftCenterLine->NumSegments = 1;
-			LeftCenterLine->SolverIterations = 1;
-			LeftCenterLine->bEnableStiffness = false;
-			LeftCenterLine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			LeftCenterLine->RegisterComponent();
-			UMaterialInterface* LineMat = Cast<UMaterialInterface>(StaticLoadObject(UMaterialInterface::StaticClass(), nullptr, TEXT("/Game/Materials/M_KiteLines")));
-			if (LineMat)
-			{
-				LeftCenterLine->SetMaterial(0, LineMat);
-			}
-		}
-	}
-
-	if (!RightCenterLine)
-	{
-		RightCenterLine = NewObject<UCableComponent>(Owner, TEXT("KiteLineCenterRight"));
-		if (RightCenterLine)
-		{
-			RightCenterLine->CableWidth = LineWidthCm;
-			RightCenterLine->NumSegments = 1;
-			RightCenterLine->SolverIterations = 1;
-			RightCenterLine->bEnableStiffness = false;
-			RightCenterLine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			RightCenterLine->RegisterComponent();
-			UMaterialInterface* LineMat = Cast<UMaterialInterface>(StaticLoadObject(UMaterialInterface::StaticClass(), nullptr, TEXT("/Game/Materials/M_KiteLines")));
-			if (LineMat)
-			{
-				RightCenterLine->SetMaterial(0, LineMat);
-			}
-		}
-	}
-
-	for (UCableComponent* Line : { LeftLine.Get(), RightLine.Get(), LeftCenterLine.Get(), RightCenterLine.Get() })
-	{
-		if (Line)
-		{
-			// The far end is held on the kite mesh, so EndLocation is a point in the kite's own frame and the
-			// line meets the canopy where it is drawn. Left empty, the cable measures EndLocation from the
-			// owner's root instead: the rider, whose turns and the bar's offset from it put the end off the kite.
-			// UpdateVisuals places the near end, at the bar, in world space.
-			if (KiteMesh)
-			{
-				Line->SetAttachEndToComponent(KiteMesh);
-			}
-			// Simulated after the pawn's tick has placed the kite and the bar this frame, not a frame behind.
-			Line->AddTickPrerequisiteActor(Owner);
-			Line->AddTickPrerequisiteComponent(this);
+			Lines->RegisterComponent();
+			// Drawn after the pawn's tick has placed the kite and the bar this frame, not a frame behind.
+			Lines->AddTickPrerequisiteActor(Owner);
+			Lines->AddTickPrerequisiteComponent(this);
 		}
 	}
 
@@ -349,20 +266,6 @@ void UKiteComponent::UpdateVisuals(float Alpha)
 	const FVector LeftTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.BackLeft * SizeScale);
 	const FVector RightTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.BackRight * SizeScale);
 
-	// Each line starts at Start (world) and ends at KitePoint on the kite (the mesh's frame, unscaled).
-	auto PlaceLine = [this](UCableComponent* Line, const FVector& Start, const FVector& KitePoint, const FVector& KitePointWorld)
-	{
-		if (!Line)
-		{
-			return;
-		}
-		Line->SetWorldLocation(Start);
-		Line->EndLocation = Line->GetAttachedComponent() == KiteMesh ? KitePoint : Line->GetComponentTransform().InverseTransformPosition(KitePointWorld);
-		Line->CableLength = (KitePointWorld - Start).Size() * 0.98f;
-	};
-	PlaceLine(LeftLine, LeftBarPos, Attach.BackLeft, LeftTipPos);
-	PlaceLine(RightLine, RightBarPos, Attach.BackRight, RightTipPos);
-
 	// The chicken loop: on the harness hook when hooked in, otherwise hanging below the bar on the depower line.
 	const FVector BarCentre = (LeftBarPos + RightBarPos) * 0.5f;
 	const FVector UpTheLines = (DrawPosition - (bChickenLoopHooked ? ChickenLoopHook : BarCentre)).GetSafeNormal();
@@ -388,8 +291,24 @@ void UKiteComponent::UpdateVisuals(float Alpha)
 	const FVector LeftCenterTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.FrontLeft * SizeScale);
 	const FVector RightCenterTipPos = DrawPosition + KiteWorldRotation.RotateVector(Attach.FrontRight * SizeScale);
 
-	PlaceLine(LeftCenterLine, CenterBarPos, Attach.FrontLeft, LeftCenterTipPos);
-	PlaceLine(RightCenterLine, CenterBarPos, Attach.FrontRight, RightCenterTipPos);
+	if (Lines)
+	{
+		// The lines only read: their ends, the rig's line length, how far the kite is, the tension and the air across them.
+		FKiteLinesInput LinesInput;
+		LinesInput.Start[static_cast<int32>(EKiteLine::SteerLeft)] = LeftBarPos;
+		LinesInput.End[static_cast<int32>(EKiteLine::SteerLeft)] = LeftTipPos;
+		LinesInput.Start[static_cast<int32>(EKiteLine::SteerRight)] = RightBarPos;
+		LinesInput.End[static_cast<int32>(EKiteLine::SteerRight)] = RightTipPos;
+		LinesInput.Start[static_cast<int32>(EKiteLine::PowerLeft)] = CenterBarPos;
+		LinesInput.End[static_cast<int32>(EKiteLine::PowerLeft)] = LeftCenterTipPos;
+		LinesInput.Start[static_cast<int32>(EKiteLine::PowerRight)] = CenterBarPos;
+		LinesInput.End[static_cast<int32>(EKiteLine::PowerRight)] = RightCenterTipPos;
+		LinesInput.LineLengthCm = LineLengthCm;
+		LinesInput.KiteDistanceCm = FVector::Dist(DrawPosition, GetRiderPosition());
+		LinesInput.TensionN = LineTensionN;
+		LinesInput.AirVelocity = GetWindAt((CenterBarPos + DrawPosition) * 0.5f) - (KiteVelocity + GetRiderVelocity()) * 0.5f;
+		Lines->SetInput(LinesInput);
+	}
 }
 
 void UKiteComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

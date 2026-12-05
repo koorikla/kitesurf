@@ -136,7 +136,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfAssetsRiderMeshes, "KiteSurf.Assets.Ri
 
 bool FKiteSurfAssetsRiderMeshes::RunTest(const FString& Parameters)
 {
-	constexpr int32 MaxRiderTriangles = 15000;
+	constexpr int32 MaxRiderTriangles = 12000;   // the phone budget of every mesh (KiteSurf.Assets.NoNaniteOnMobileMeshes)
 	constexpr int32 MinRiderTriangles = 4000;
 	constexpr int32 MaxRiderMaterials = 4;
 	const TSet<FString> RiderMaterials = { TEXT("M_RiderSkin"), TEXT("M_RiderCloth"), TEXT("M_RiderGloss"), TEXT("M_RiderGlow") };

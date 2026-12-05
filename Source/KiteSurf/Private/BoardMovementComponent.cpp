@@ -126,6 +126,12 @@ UBoardMovementComponent::UBoardMovementComponent()
 	HarnessLeanHeelDeg = 20.0f;      // the lean back drives the edge in, like the load
 	HarnessYawRateDegPerS = 90.0f;   // a heading the pull has left behind comes back in well under a second
 
+	// The relaxed stance (docs/physics/feel.md): left alone, the board is dragged round to a broad reach.
+	bRelaxedStance = false;              // a player's ride switches it on (AKiteSurfGameMode::InitializePlayerRide)
+	RelaxedBearAwayRateDegPerS = 6.0f;   // from a beam reach to the relaxed course in 2.5 s
+	RelaxedCourseBelowBeamDeg = 15.0f;   // about 1.7 m/s downwind at 15 kn: 100 m a minute. At 25 the ride loses a fifth of its pull
+	RelaxedBearAwayFullStick = 0.5f;
+
 	// Jump tunables (Spec defaults)
 	PopImpulseKgCmPerS = 21000.0f; // kg*cm/s: about 2.5 m/s from the legs alone; height comes from the kite
 	EdgeReleaseSeconds = 0.2f;      // s of the edge's load given as an impulse when it lets go; 0 = physics only
@@ -955,6 +961,28 @@ void UBoardMovementComponent::StepBoard(float StepSeconds)
 			}
 		}
 
+		// The relaxed stance: a rider who is not holding an edge (no stick, no load) is dragged round by
+		// the kite until the board runs off on a broad reach. Only planing in the harness: off the plane
+		// the board is lined up for the water start (above), and in the air or floating nothing drags it
+		// round. It is a turn towards the kite, which the harness never limits.
+		if (bRelaxedStance && bHarnessActive && bPlaning && !bSwitchedEnds && CurrentBoardState != EBoardState::Landing && RelaxedBearAwayRateDegPerS > 0.0f)
+		{
+			const float Held = FMath::Max(FMath::Abs(SmoothedCarveInput) / FMath::Max(RelaxedBearAwayFullStick, 0.01f), LoadAmount);
+			const float Relaxed = FMath::Clamp(1.0f - Held, 0.0f, 1.0f);
+			const FVector Downwind = HarnessKite->GetDownwindDir();
+			const FVector HeadingNow = FRotator(0.0f, TargetRotation.Yaw, 0.0f).Vector();
+			const float AboveBeamDeg = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-FVector::DotProduct(HeadingNow, Downwind), -1.0f, 1.0f)));
+			const float ToGoDeg = AboveBeamDeg + RelaxedCourseBelowBeamDeg;
+			if (Relaxed > 0.0f && ToGoDeg > 0.0f)
+			{
+				// Towards the downwind direction, the short way round.
+				const float TowardsDownwind = FVector::CrossProduct(HeadingNow, Downwind).Z >= 0.0f ? 1.0f : -1.0f;
+				const float StepDeg = FMath::Min(RelaxedBearAwayRateDegPerS * Relaxed * DeltaTime, ToGoDeg);
+				TargetRotation.Yaw = FRotator::NormalizeAxis(TargetRotation.Yaw + TowardsDownwind * StepDeg);
+				LastStepDebug.RelaxedBearAwayDegPerS = DeltaTime > KINDA_SMALL_NUMBER ? StepDeg / DeltaTime : 0.0f;
+			}
+		}
+
 		// The harness holds whatever turned the board this step within the limit (a twin-tip swapping
 		// ends keeps the end it travels on, so it is left alone); the carve input pushed against it
 		// becomes the rider's lean back against the hook, which builds up to the input's size and lets
@@ -1112,6 +1140,17 @@ void UBoardMovementComponent::StepBoard(float StepSeconds)
 
 		UpdateComponentVelocity();
 	}
+}
+
+float UBoardMovementComponent::GetHeadingAboveBeamDeg() const
+{
+	const UKiteComponent* KiteComp = GetOwner() ? GetOwner()->FindComponentByClass<UKiteComponent>() : nullptr;
+	if (!KiteComp || !UpdatedComponent)
+	{
+		return 0.0f;
+	}
+	const FVector Heading = FRotator(0.0f, UpdatedComponent->GetComponentRotation().Yaw, 0.0f).Vector();
+	return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-FVector::DotProduct(Heading, KiteComp->GetDownwindDir()), -1.0f, 1.0f)));
 }
 
 float UBoardMovementComponent::UpwindOfBeamForHeading(float HeadingYawDeg, float PullYawDeg)

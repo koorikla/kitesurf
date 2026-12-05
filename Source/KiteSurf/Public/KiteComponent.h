@@ -493,6 +493,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Aerodynamics")
 	float TrimSheetedInDeg;
 
+	/**
+	 * Canopy trim angle with the bar at the middle of its throw (deg): where a player's bar rests
+	 * (AKiteRiderPawn::BarNeutralSheet), so this is the power the ride has with the bar left alone. The
+	 * trim runs in two straight pieces, out to middle and middle to in. Half way between the other two
+	 * (-5.9 with their defaults) is the single straight line the bar had before the feel epic, on
+	 * which the middle of the bar was a little over half the bar-in pull and a rider standing on the
+	 * board was dragged with under 0.6 body weights; -5.2 is 54% of the throw. Estimate
+	 * (docs/physics/feel.md).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Aerodynamics")
+	float TrimHalfBarDeg;
+
+	/** The bar's canopy trim at a sheet position (deg): TrimSheetedOutDeg at 0, TrimHalfBarDeg at 0.5, TrimSheetedInDeg at 1, straight between. Without the leash's or a flick's offset (GetTrimOffsetDeg). */
+	UFUNCTION(BlueprintPure, Category = "Kite")
+	float GetBarTrimDeg(float SheetAmount) const
+	{
+		const float S = FMath::Clamp(SheetAmount, 0.0f, 1.0f);
+		return S <= 0.5f ? FMath::Lerp(TrimSheetedOutDeg, TrimHalfBarDeg, 2.0f * S) : FMath::Lerp(TrimHalfBarDeg, TrimSheetedInDeg, 2.0f * S - 1.0f);
+	}
+
 	/** Radius of the tightest turn, at full steering (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning")
 	float MinTurnRadiusCm;

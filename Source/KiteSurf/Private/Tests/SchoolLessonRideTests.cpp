@@ -655,7 +655,11 @@ bool FKiteSurfSchoolRideA4::RunTest(const FString& Parameters)
 	{
 		FLessonRun Run(TEXT("A4"), TEXT("A4bad"));
 		FTacker Tacker;
-		Tacker.CourseDeg = 55.0f;
+		// 75 deg up rather than 55: with a little more trim at the bar's 0.85 (UKiteComponent::
+		// TrimHalfBarDeg) the 55 deg carve lost its speed just slowly enough, 2.5 m/s in a little over
+		// the fault's 4 s, that the board had been off the plane for 5 s first and the lesson said
+		// "Plane first, then carve upwind". Straight up into the harness is the carve this run is for.
+		Tacker.CourseDeg = 75.0f;
 		const ELessonOutcome Outcome = Run.Ride(60.0f, true, [&](FLessonRun& R) { Tacker.Step(R); });
 		TestEqual(TEXT("Carving straight up loses the leg"), Outcome, ELessonOutcome::AttemptFailed);
 		TestEqual(TEXT("with the line"), Run.Director()->GetLastFaultLine().ToString(), FString(TEXT("Ease the edge")));

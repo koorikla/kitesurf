@@ -164,10 +164,26 @@ namespace KiteFeel
 			}
 			Kite->SetKiteModel(Model);
 			Kite->SetKiteSize(KiteAreaM2 > 0.0f ? KiteAreaM2 : UKiteComponent::RecommendKiteSizeM2(WindKnots));
+			// WSD-TUNE-BEGIN temporary command-line overrides for sweeping tunables
+			{
+				float V = 0.0f;
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdTrimHalf="), V)) { Kite->TrimHalfBarDeg = V; }
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdBearRate="), V)) { Board->RelaxedBearAwayRateDegPerS = V; }
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdRelaxCourse="), V)) { Board->RelaxedCourseBelowBeamDeg = V; }
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdFloatRise="), V)) { Board->FloatRiseTensionN = V; }
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdFloatDrag="), V)) { Board->FloatingDragAreaM2 = V; }
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdFloatResp="), V)) { Board->FloatResponse = V; }
+				if (FParse::Value(FCommandLine::Get(), TEXT("WsdPar="), V)) { Kite->ProjectedAreaRatio = V; }
+			}
+			// WSD-TUNE-END
 			AKiteSurfGameMode::InitializeRide(Pawn, KnotsToCmS(12.0f), TackSide);
 #if !FEEL_NO_NEUTRAL
 			// As AKiteSurfGameMode::InitializePlayerRide leaves a player's bar: at the middle.
 			StartSheet = Pawn->BarNeutralSheet;
+#endif
+#if !FEEL_LEGACY
+			// And a player's rider: relaxed on the board until the stick is held.
+			Board->bRelaxedStance = true;
 #endif
 			Pawn->SheetKite(StartSheet);
 		}
@@ -514,36 +530,73 @@ namespace KiteFeel
 		int32 RiderCrashes = 0;
 		float MaxHeightCm = 0.0f;
 		float MaxTensionBW = 0.0f;
+		float MeanPullBW = 0.0f;         // the lines' pull over the ride: what the rider leans against
+		float LowPullBW = 0.0f;          // the pull is above this nine tenths of the time
+		float HighPullBW = 0.0f;         // and below this nine tenths of the time
+		float SlackShare = 0.0f;         // share of the ride with under a quarter of a body weight in the lines: nothing dragging the rider
+		float EndHeadingAboveBeamDeg = 0.0f; // where the board points at the end, upwind of a beam reach
+		float MeanStick = 0.0f;          // how much of the carve stick the edge took, mean (0 left alone, 1 held hard over)
+	};
+
+	/** How the board is ridden on a cruise. */
+	enum class ECruiseEdge : uint8
+	{
+		Relaxed, // the board is pointed and the stick left alone: a rider standing on it
+		Hard,    // the stick held upwind as far as it takes to keep the course: a rider driving the edge in
 	};
 
 	/**
-	 * Ordinary riding: the kite kept between 35 and 60 deg on the riding side, or left alone with
-	 * bHandsOff, and the board pointed AboveBeamDeg upwind of a beam reach (negative bears away).
+	 * Ordinary riding: the kite kept between LowClockDeg and HighClockDeg on the riding side with
+	 * BarAmount of the bar, or left alone with bHandsOff, and the board pointed AboveBeamDeg upwind of
+	 * a beam reach (negative bears away). With ECruiseEdge::Hard the script keeps that course with the
+	 * carve stick, as a player holding an edge does; relaxed, it points the board once and lets it be.
 	 */
-	inline FCruise MeasureCruise(FFeelRide& Ride, float RideSeconds, bool bHandsOff = false, float AboveBeamDeg = 0.0f)
+	inline FCruise MeasureCruise(FFeelRide& Ride, float RideSeconds, bool bHandsOff = false, float AboveBeamDeg = 0.0f, ECruiseEdge Edge = ECruiseEdge::Relaxed, float LowClockDeg = 35.0f, float HighClockDeg = 60.0f, float BarAmount = 1.0f)
 	{
 		FCruise Out;
+		const float Side = Ride.RidingSide();
+		const float BeamYaw = Ride.Pawn->GetActorRotation().Yaw;
 		if (AboveBeamDeg != 0.0f)
 		{
-			const FRotator BeamReach = Ride.Pawn->GetActorRotation();
-			const FRotator Heading(0.0f, BeamReach.Yaw + AboveBeamDeg * Ride.RidingSide(), 0.0f);
+			const FRotator Heading(0.0f, BeamYaw + AboveBeamDeg * Side, 0.0f);
 			Ride.Pawn->SetActorRotation(Heading);
 			Ride.Board->Velocity = Heading.Vector() * Ride.Board->Velocity.Size2D();
 		}
-		const float Side = Ride.RidingSide();
+		const auto HeadingAboveBeam = [&]() { return Side * FRotator::NormalizeAxis(Ride.Pawn->GetActorRotation().Yaw - BeamYaw); };
 		const FVector Start = Ride.Pawn->GetActorLocation();
 		const float PlaningBefore = Ride.PlaningSeconds;
 		double SpeedSum = 0.0;
+		double PullSum = 0.0;
+		double StickSum = 0.0;
+		TArray<float> Pulls;
 		int32 Frames = 0;
+		int32 SlackFrames = 0;
 		for (float T = 0.0f; T < RideSeconds; T += FrameSeconds)
 		{
 			if (!bHandsOff)
 			{
-				Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+				Ride.HoldKiteBetween(Side, LowClockDeg, HighClockDeg, BarAmount);
+			}
+			if (Edge == ECruiseEdge::Hard)
+			{
+				// The stick towards the wind while the board points below the course, eased off over the
+				// last 5 deg; positive carve input turns the board to its left, which is upwind on this tack
+				// when Side is +1.
+				const float Stick = FMath::Clamp((AboveBeamDeg - HeadingAboveBeam()) / 5.0f, -1.0f, 1.0f);
+				Ride.Pawn->EdgeBoard(Side * Stick);
+				StickSum += FMath::Abs(Stick);
 			}
 			Ride.Frame();
 			SpeedSum += Ride.SpeedKnots();
+			const float PullBW = Ride.BodyWeights(Ride.Kite->GetLineTensionN());
+			PullSum += PullBW;
+			Pulls.Add(PullBW);
+			SlackFrames += PullBW < 0.25f ? 1 : 0;
 			++Frames;
+		}
+		if (Edge == ECruiseEdge::Hard)
+		{
+			Ride.Pawn->EdgeBoard(0.0f);
 		}
 		Out.PlaningShare = (Ride.PlaningSeconds - PlaningBefore) / RideSeconds;
 		Out.MeanSpeedKnots = Frames > 0 ? static_cast<float>(SpeedSum / Frames) : 0.0f;
@@ -553,6 +606,16 @@ namespace KiteFeel
 		Out.RiderCrashes = Ride.RiderCrashes;
 		Out.MaxHeightCm = Ride.MaxHeightCm;
 		Out.MaxTensionBW = Ride.BodyWeights(Ride.MaxTensionN);
+		if (Frames > 0)
+		{
+			Pulls.Sort();
+			Out.MeanPullBW = static_cast<float>(PullSum / Frames);
+			Out.LowPullBW = Pulls[FMath::Clamp(Frames / 10, 0, Frames - 1)];
+			Out.HighPullBW = Pulls[FMath::Clamp(Frames - 1 - Frames / 10, 0, Frames - 1)];
+			Out.SlackShare = static_cast<float>(SlackFrames) / Frames;
+			Out.MeanStick = static_cast<float>(StickSum / Frames);
+		}
+		Out.EndHeadingAboveBeamDeg = HeadingAboveBeam();
 		return Out;
 	}
 

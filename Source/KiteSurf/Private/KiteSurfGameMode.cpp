@@ -107,6 +107,13 @@ void AKiteSurfGameMode::InitializePlayerRide(AKiteRiderPawn* RiderPawn, float In
 	}
 	InitializeRide(RiderPawn, InitialSpeedCmPerSec, TackSide);
 
+	// A player's rider stands relaxed on the board until the stick says otherwise: left alone they
+	// are dragged round to a broad reach, and upwind takes the edge held (docs/physics/feel.md).
+	if (UBoardMovementComponent* BoardComp = RiderPawn->GetBoardMovement())
+	{
+		BoardComp->bRelaxedStance = true;
+	}
+
 	bool bBarReturnsToMiddle = RiderPawn->GetBarReturnsToMiddle();
 	if (const UWorld* World = RiderPawn->GetWorld())
 	{

@@ -78,6 +78,10 @@ UKiteComponent::UKiteComponent()
 	// margin, for a bar throw of 19 deg of angle of attack (docs/physics/plan-2.md item 1).
 	TrimSheetedOutDeg = -15.4f;
 	TrimSheetedInDeg = 3.6f;
+	// The middle of the bar, where a player's bar rests: 54% of the throw's trim rather than half of
+	// it, so the ride with the bar left alone pulls 0.6 body weights and more (docs/physics/feel.md).
+	TrimHalfBarDeg = -5.2f;
+	FParse::Value(FCommandLine::Get(), TEXT("WsdTrimHalfAll="), TrimHalfBarDeg); // WSD-TUNE temporary
 
 	MinTurnRadiusCm = 420.0f;
 	TurnResponse = 14.0f;
@@ -982,7 +986,7 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 	const float PlaneFlowSpeed = FMath::Sqrt(FMath::Square(ChordFlow) + FMath::Square(NormalFlow));
 
 	// The bar sets the trim; the leash or a flick offsets it (GetTrimOffsetDeg).
-	const float TrimDeg = FMath::Lerp(TrimSheetedOutDeg, TrimSheetedInDeg, FMath::Clamp(Sheet, 0.0f, 1.0f)) + TrimOffsetDeg;
+	const float TrimDeg = GetBarTrimDeg(Sheet) + TrimOffsetDeg;
 	const float AlphaDeg = PlaneFlowSpeed > 0.05f ? FMath::RadiansToDegrees(FMath::Atan2(NormalFlow, ChordFlow)) + TrimDeg : 0.0f;
 
 	float LiftCoefficient = 0.0f;

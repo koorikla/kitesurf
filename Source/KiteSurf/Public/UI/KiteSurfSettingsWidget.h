@@ -237,6 +237,10 @@ protected:
 public:
 	FKiteMenuNavigator& GetNavigator();
 
+	/** The scrolling list of rows, and whether it is laid out in two columns (a phone in landscape). */
+	TSharedPtr<class SScrollBox> GetScrollBox() const { return ScrollBox; }
+	bool UsesTwoColumns() const { return bTwoColumns; }
+
 private:
 	void BuildNavigation();
 	FKiteMenuNavigator Navigator;
@@ -309,6 +313,8 @@ private:
 	TSharedPtr<SButton> SlateBackButton;
 	/** The rows, which scroll on a short screen. */
 	TSharedPtr<class SScrollBox> ScrollBox;
+	/** The rows are laid out in two columns (a phone in landscape). */
+	bool bTwoColumns = false;
 	/** The menu art behind the screen when it is opened from the main menu rather than over the paused game. */
 	UPROPERTY(Transient)
 	TObjectPtr<class UTexture2D> BackgroundTexture;

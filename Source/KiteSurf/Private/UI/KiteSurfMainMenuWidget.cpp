@@ -154,8 +154,10 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 	// (HOW TO PLAY on a touch screen) rather than under the menu, where they ran off short screens.
 	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
 	bTouchLayout = Layout.bTouch;
-	const int32 ButtonFont = Layout.bTouch ? 20 : 18;
-	const float ButtonGap = Layout.bTouch ? 6.0f : 8.0f;
+	// On a touch screen the buttons are as tall as a thumb needs and no more, and the column is
+	// kept tight so all of it shows at once on a phone (the pause menu's sizes).
+	const int32 ButtonFont = 18;
+	const float ButtonGap = Layout.bTouch ? 4.0f : 8.0f;
 
 	auto MakeMenuButton = [&Layout, ButtonFont](TSharedPtr<SButton>& OutButton, EKiteButtonKind Kind, EKiteMenuIcon Icon, const FText& Label, TFunction<void()> OnClicked) -> TSharedRef<SWidget>
 	{
@@ -166,14 +168,14 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 		// Title: big, bold and warm, with the subtitle on a little pill under it.
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, Layout.bTouch ? 10.0f : 26.0f, 20.0f, Layout.bTouch ? 4.0f : 8.0f)
+		.Padding(20.0f, Layout.bTouch ? 6.0f : 26.0f, 20.0f, Layout.bTouch ? 2.0f : 8.0f)
 		.HAlign(HAlign_Center)
 		[
-			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("KITESURF")), Layout.bTouch ? 40 : 44)
+			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("KITESURF")), Layout.bTouch ? 34 : 44)
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 12.0f : 24.0f)
+		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 8.0f : 24.0f)
 		.HAlign(HAlign_Center)
 		[
 			KiteSurfMenuStyle::MakeChip(FText::FromString(TEXT("koorikla big air")), Layout.bTouch ? 12 : 11, KiteHUDPalette::Ink, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.30f))
@@ -232,7 +234,7 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 	Column->AddSlot()
 	.AutoHeight()
 	[
-		SNew(SSpacer).Size(FVector2D(1.0f, Layout.bTouch ? 10.0f : 22.0f))
+		SNew(SSpacer).Size(FVector2D(1.0f, Layout.bTouch ? 6.0f : 22.0f))
 	];
 
 	// Down the left, clear of the kite and rider in the art. A list that scrolls if the window

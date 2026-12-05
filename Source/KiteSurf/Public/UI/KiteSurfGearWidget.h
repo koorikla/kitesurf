@@ -42,8 +42,12 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "Gear")
 	bool bDuringRide = false;
 
-	/** The least content width (local units) for the gear, spot and preview panels side by side. */
-	static constexpr float SideBySideMinWidth = 1400.0f;
+	/**
+	 * The least content width (local units) for the gear, spot and preview panels side by side:
+	 * 46 + 520 + 18 + 400 + 18 + 448 across. (At 1400 a 13 inch iPad, 1406 wide, chose this layout
+	 * and the preview's right arrow ran off the screen.)
+	 */
+	static constexpr float SideBySideMinWidth = 1460.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Gear")
 	ERiderCharacter CurrentRider = ERiderCharacter::Santa;

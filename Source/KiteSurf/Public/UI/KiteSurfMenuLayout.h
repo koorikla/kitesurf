@@ -79,6 +79,8 @@ namespace KiteSurfMenuLayout
 	constexpr float NominalTabletHeightPoints = 820.0f;
 	/** Touch screens at least this wide for their height are phones. */
 	constexpr float PhoneMinAspect = 1.7f;
+	/** Points per inch: an Apple point is 1/163 inch on a phone. */
+	constexpr float PointsPerInch = 163.0f;
 	/** Margin kept inside the safe area: points on a touch screen, local units on a desktop. */
 	constexpr float TouchGutterPoints = 16.0f;
 	constexpr float DesktopGutter = 24.0f;
@@ -90,6 +92,25 @@ namespace KiteSurfMenuLayout
 
 	/** The current screen as the game sees it: the game viewport, the DPI curve, touch, the safe area. */
 	KITESURF_API FKiteMenuLayoutInput GatherInput();
+
+	/**
+	 * A view's height in points from the density FPlatformApplicationMisc::ComputePhysicalScreenDensity
+	 * reports for it. On iOS, for a device whose profile sets ios.PhysicalScreenDensity (DeviceDensity,
+	 * every recent iPhone and iPad), the engine reports that density DIVIDED by the view's content scale
+	 * factor (r.MobileContentScaleFactor): 460 / 1.5 = 306 on an iPhone 17 Pro, whose 1311x603 view is
+	 * really 230 pixels per inch. Reading 306 as pixels per inch made the 603 px view 321 pt tall rather
+	 * than 402, and every menu a quarter too big. The ratio of the two densities is the content scale
+	 * factor, which is exactly pixels per point. With no device density (0) the engine reports
+	 * 163 x the content scale factor, and Android the density of the view's own pixels: then a point is
+	 * 1/163 inch of them.
+	 */
+	KITESURF_API float HeightPointsFromDensity(float HeightPixels, int32 ReportedDensity, int32 DeviceDensity);
+
+	/**
+	 * Lays the menus out for a given screen rather than the real one, until cleared with an unset
+	 * value: for tests, which have no game viewport. IsTouchUI follows it too.
+	 */
+	KITESURF_API void SetInputOverride(const TOptional<FKiteMenuLayoutInput>& Input);
 
 	/** Compute(GatherInput()). */
 	KITESURF_API FKiteMenuLayout GetCurrent();
@@ -118,6 +139,15 @@ namespace KiteSurfMenuLayout
 	/** How many columns a list of Items of ItemHeight (spacing included) needs to fit in AvailableHeight. At least 1. */
 	KITESURF_API int32 ColumnsToFit(int32 Items, float ItemHeight, float AvailableHeight);
 
+	/** How many of Wanted columns, each ColumnWidth wide with Gap between them, fit across AvailableWidth. At least 1. */
+	KITESURF_API int32 ColumnsThatFit(int32 Wanted, float ColumnWidth, float Gap, float AvailableWidth);
+
+	/**
+	 * Whether the Settings rows go in two columns: on a screen too short for them in one and wide
+	 * enough for two (a phone in landscape).
+	 */
+	KITESURF_API bool SettingsUseTwoColumns(const FKiteMenuLayout& Layout);
+
 	/**
 	 * A full-screen menu frame: Content scaled by the current ContentScale and kept inside the
 	 * safe area plus a margin. Both follow the window live, so resizing or rotating keeps them right.
@@ -129,6 +159,22 @@ namespace KiteSurfMenuLayout
 
 	/** A vertical list that scrolls by drag on touch, by the wheel on a desktop, with a bar only when it overflows. */
 	KITESURF_API TSharedRef<SScrollBox> MakeScrollBox();
+
+	/**
+	 * For the content of a list that scrolls: makes every button in it (a drop-down's too) a "precise
+	 * tap" for touch. A Slate button otherwise captures the finger that lands on it, so a drag that
+	 * starts on a button (most of a Settings row) never reaches the list and nothing scrolls. With
+	 * this the button is pressed only by a tap that stays put (within Slate's drag distance, about
+	 * 1 mm); a finger that moves on scrolls the list and presses nothing. The mouse is not affected.
+	 */
+	KITESURF_API void ButtonsTapNotDrag(const TSharedRef<SWidget>& ListContent);
+
+	/**
+	 * Lets go of every pressed button under a widget without clicking it. A list made by MakeScrollBox
+	 * does this on a touch screen whenever it is scrolled, so the button the finger began on does not
+	 * stay drawn pressed.
+	 */
+	KITESURF_API void ReleasePressedButtons(const TSharedRef<SWidget>& ListContent);
 
 	/**
 	 * Pads a button built for the desktop so it is at least MinTarget tall on a touch screen.

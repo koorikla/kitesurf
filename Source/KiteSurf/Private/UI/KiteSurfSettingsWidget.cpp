@@ -830,15 +830,71 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 				]
 				;
 
+	// A phone in landscape is short and wide: a single column of thumb-sized rows shows five of the
+	// sixteen, so the rows go in two columns there, the first half on the left (the keys and the
+	// D-pad still walk them in order). A row keeps the note under it.
+	bTwoColumns = KiteSurfMenuLayout::SettingsUseTwoColumns(Layout);
+	TSharedRef<SWidget> List = Rows;
+	if (bTwoColumns)
+	{
+		struct FRow
+		{
+			TSharedRef<SWidget> Widget;
+			bool bNote;
+		};
+		TArray<FRow> Shown;
+		int32 NumRows = 0;
+		FChildren* Children = Rows->GetChildren();
+		for (int32 Index = 0; Children && Index < Children->Num(); ++Index)
+		{
+			const TSharedRef<SWidget> Child = Children->GetChildAt(Index);
+			if (Child->GetVisibility() == EVisibility::Collapsed)
+			{
+				continue;
+			}
+			const bool bNote = Child->GetType() == FName(TEXT("STextBlock"));
+			NumRows += bNote ? 0 : 1;
+			Shown.Add({ Child, bNote });
+		}
+		Rows->ClearChildren();
+
+		const TSharedRef<SVerticalBox> Left = SNew(SVerticalBox);
+		const TSharedRef<SVerticalBox> Right = SNew(SVerticalBox);
+		const int32 RowsOnLeft = FMath::DivideAndRoundUp(NumRows, 2);
+		int32 RowsSeen = 0;
+		for (const FRow& Row : Shown)
+		{
+			RowsSeen += Row.bNote ? 0 : 1;
+			(RowsSeen <= RowsOnLeft ? Left : Right)->AddSlot()
+			.AutoHeight()
+			.Padding(Row.bNote ? FMargin(200.0f, 0.0f, 20.0f, 6.0f) : FMargin(20.0f, 6.0f))
+			[
+				Row.Widget
+			];
+		}
+		List = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				Left
+			]
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				Right
+			];
+	}
+
 	ScrollBox = KiteSurfMenuLayout::MakeScrollBox();
 	ScrollBox->AddSlot()
 	.Padding(FMargin(0.0f, 4.0f, 0.0f, 14.0f))
 	[
-		Rows
+		List
 	];
+	KiteSurfMenuLayout::ButtonsTapNotDrag(List); // a finger on a pill drags the list
 	Navigator.AddScrollBox(ScrollBox);
 
-	const float PanelWidth = FMath::Min(Layout.bTouch ? 680.0f : 540.0f, static_cast<float>(Layout.ContentSize.X));
+	const float PanelWidth = FMath::Min(bTwoColumns ? 1120.0f : (Layout.bTouch ? 680.0f : 540.0f), static_cast<float>(Layout.ContentSize.X));
 	// The panel as tall as its rows, centred, and scrolling once the screen is shorter.
 	const TSharedRef<SWidget> Screen = SNew(SBox)
 		.HAlign(HAlign_Center)
@@ -888,7 +944,8 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 		{
 			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
 		}
-		const float ComboPad = FMath::Max(3.0f, (Layout.MinTarget - 28.0f) * 0.5f);
+		// A drop-down's 14 pt label is about 22 units tall: the padding makes up the touch target.
+		const float ComboPad = FMath::Max(3.0f, (Layout.MinTarget - 20.0f) * 0.5f);
 		if (SlateResolutionCombo.IsValid())
 		{
 			SlateResolutionCombo->SetButtonContentPadding(FMargin(10.0f, ComboPad));

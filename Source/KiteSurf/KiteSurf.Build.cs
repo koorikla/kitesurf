@@ -30,8 +30,8 @@ public class KiteSurf : ModuleRules
 			"MediaAssets",
 			"MoviePlayer",
 			"Projects",
-			"RHI",
-			"RenderCore"
+			"RenderCore", // GGameThreadTime and friends for the frame capture (KiteSurfPerf); the Mac linker needs it named
+			"RHI"
 		});
 
 		// KiteSurf.Assets.KiteModelsAreInflatables measures the kite canopies from their source meshes.

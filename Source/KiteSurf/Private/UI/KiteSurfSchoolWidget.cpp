@@ -1045,7 +1045,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 	// A little bigger on a touch screen, where a tile is tapped and its title read at arm's length.
 	const bool bTouch = KiteSurfMenuLayout::IsTouchUI();
 	return SNew(SBox)
-		.WidthOverride(bTouch ? 118.0f : 104.0f)
+		.WidthOverride(bTouch ? 126.0f : 104.0f) // wide enough for the COMING SOON badge at the touch size
 		.HeightOverride(bTouch ? 98.0f : 86.0f)
 		[
 			// The outline: the HUD's cyan on the tile in focus while its row is selected.
@@ -1133,7 +1133,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildTile(FName LessonId, FName Chapt
 						[
 							SNew(STextBlock)
 							.Text_Lambda([this, LessonId]() { return GetTileBadge(LessonId); })
-							.Font(FCoreStyle::GetDefaultFontStyle("Bold", bTouch ? 9 : 8))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", bTouch ? 11 : 8))
 							.ColorAndOpacity_Lambda([this, LessonId]()
 							{
 								const FLessonListItem* Tile = FindTile(LessonId);
@@ -1157,7 +1157,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildChapter(const FSchoolChapterInfo
 	{
 		Content = SNew(STextBlock)
 			.Text(LOCTEXT("ChapterSoon", "Lessons coming soon"))
-			.Font(FCoreStyle::GetDefaultFontStyle("Italic", 10))
+			.Font(FCoreStyle::GetDefaultFontStyle("Italic", KiteSurfMenuLayout::IsTouchUI() ? 11 : 10))
 			.ColorAndOpacity(SchoolDimColor);
 	}
 	else
@@ -1203,7 +1203,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildChapter(const FSchoolChapterInfo
 			[
 				SNew(STextBlock)
 				.Text(Chapter.Wind)
-				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+				.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 11 : 10))
 				.ColorAndOpacity(SchoolHintColor)
 			]
 			+ SHorizontalBox::Slot()
@@ -1298,6 +1298,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildMapPanel()
 
 	MapScroll = KiteSurfMenuLayout::MakeScrollBox();
 	MapScroll->AddSlot()[Box];
+	KiteSurfMenuLayout::ButtonsTapNotDrag(Box); // a finger on CONTINUE or RESET PROGRESS drags the list
 	Navigator.AddScrollBox(MapScroll);
 
 	return SNew(SVerticalBox)
@@ -1430,6 +1431,7 @@ TSharedRef<SWidget> UKiteSurfSchoolWidget::BuildDetailPanel()
 
 	DetailScroll = KiteSurfMenuLayout::MakeScrollBox();
 	DetailScroll->AddSlot()[Details];
+	KiteSurfMenuLayout::ButtonsTapNotDrag(Details);
 	Navigator.AddScrollBox(DetailScroll);
 
 	// START stays at the bottom, in reach, whatever the details' length.

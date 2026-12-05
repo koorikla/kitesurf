@@ -34,6 +34,9 @@
 
 namespace KiteSurfHUDPrivate
 {
+	/** Where the chip row under the power ring starts, below the ring (design px). */
+	constexpr float PowerChipRowOffset = 18.0f;
+
 	TAutoConsoleVariable<int32> CVarHUDDebug(
 		TEXT("kitesurf.HUD.Debug"),
 		0,
@@ -486,16 +489,11 @@ void AKiteSurfHUD::DrawRotateCue()
 	{
 		return;
 	}
-	// Above the power ring, where the eye already is for the bar.
+	// Under the power ring, where the eye already is for the bar: the ROTATE chip leads the ring's chip row
+	// (DrawPowerGauge), the pre-wind meter goes under that row.
 	const FKiteHUDLayout& L = Layout;
 	const float CentreX = L.PowerCentre.X;
-	const float Top = L.PowerBox.Min.Y;
-	float MeterTop = Top + L.Px(4.0f);
-	if (!RotateCueText.IsEmpty())
-	{
-		const FBox2D Chip = KiteHUDDraw::Chip(Canvas, RotateCueText, CentreX, Top, L.Px(KiteHUDType::Caption), FLinearColor(0.0f, 0.06f, 0.1f), Fade(Accent, 0.92f), L.Scale);
-		MeterTop = Chip.Max.Y + L.Px(4.0f);
-	}
+	const float MeterTop = L.PowerCentre.Y + L.PowerRadius + L.Px(KiteSurfHUDPrivate::PowerChipRowOffset) + KiteHUDDraw::TextSize(TEXT("ROTATE"), L.Px(KiteHUDType::Caption), EKiteHUDFont::Bold).Y + L.Px(10.0f);
 	if (PreWindMeterFraction > 0.0f)
 	{
 		const float HalfW = L.Px(60.0f);
@@ -549,10 +547,10 @@ void AKiteSurfHUD::DrawHUD()
 		DrawWindFlag(RiderPawn);
 		// The kite in the wind window: the rider is at the middle of its base.
 		DrawWindWindowArc(RiderPawn);
-		// The power ring with the bar inside it, and above it the rotate modifier and its pre-wind meter
+		// The power ring with the bar inside it, and under it the rotate modifier and its pre-wind meter
 		// (review batch E, "show and teach the rotation").
-		DrawPowerGauge(RiderPawn);
 		UpdateRotateHUD(RiderPawn);
+		DrawPowerGauge(RiderPawn);
 		DrawRotateCue();
 		UpdateLandingCard(RiderPawn->GetBoardMovement(), DeltaTime);
 	}
@@ -838,7 +836,7 @@ void AKiteSurfHUD::SetDebugOverlayEnabled(bool bEnabled)
 	KiteSurfHUDPrivate::CVarHUDDebug->Set(bEnabled ? 1 : 0, ECVF_SetByCode);
 }
 
-bool AKiteSurfHUD::UseTouchLayout()
+bool AKiteSurfHUD::UseTouchLayout(bool bTouchControlsShown)
 {
 	const int32 Mode = KiteSurfHUDPrivate::CVarHUDTouchLayout.GetValueOnGameThread();
 	if (Mode >= 0)
@@ -848,7 +846,8 @@ bool AKiteSurfHUD::UseTouchLayout()
 #if PLATFORM_IOS || PLATFORM_ANDROID
 	return true;
 #else
-	return false;
+	// A desktop showing the touch controls (mouse as touch) needs the thumbs' corners free too.
+	return bTouchControlsShown;
 #endif
 }
 
@@ -865,7 +864,11 @@ FKiteHUDLayout AKiteSurfHUD::ComputeLayout(float ScreenW, float ScreenH) const
 		const float SY = FullH / Canvas->CachedDisplayHeight;
 		Applied = FMargin(Canvas->SafeZonePadX * SX, Canvas->SafeZonePadY * SY, Canvas->SafeZonePadEX * SX, Canvas->SafeZonePadEY * SY);
 	}
-	return FKiteHUDLayout::Compute(FVector2D(ScreenW, ScreenH), Applied, UseTouchLayout(), KiteSurfHUDPrivate::CVarHUDScale.GetValueOnGameThread());
+	// What the touch controls draw over the HUD: the gauges keep clear of it.
+	const UKiteSurfTouchControls* TouchControls = UKiteSurfTouchControls::Find(GetWorld());
+	const bool bControlsShown = TouchControls && TouchControls->AreControlsShown();
+	const TArray<FBox2D> KeepOut = bControlsShown ? TouchControls->GetHUDKeepOutBoxes(FVector2D(ScreenW, ScreenH)) : TArray<FBox2D>();
+	return FKiteHUDLayout::Compute(FVector2D(ScreenW, ScreenH), Applied, UseTouchLayout(bControlsShown), KiteSurfHUDPrivate::CVarHUDScale.GetValueOnGameThread(), KeepOut);
 }
 
 FString AKiteSurfHUD::FormatKiteAlert(bool bCrashed, bool bLinesTaut, bool bStalled, float RelaunchSeconds, int32 Loops, FLinearColor* OutColor)
@@ -1058,7 +1061,7 @@ void AKiteSurfHUD::DrawDebugOverlay()
 		W = FMath::Max(W, KiteHUDDraw::TextSize(Line, Size).X);
 	}
 	const float Pad = L.Px(10.0f);
-	const FVector2D Origin(L.Safe.Min.X, L.SpeedBox.Max.Y + L.Px(12.0f));
+	const FVector2D Origin(L.SpeedBox.Min.X, FMath::Max(L.SpeedBox.Max.Y, L.CompassBox.Max.Y) + L.Px(KiteHUDGrid::Gap));
 	KiteHUDDraw::Panel(Canvas, FBox2D(Origin, Origin + FVector2D(W + 2.0f * Pad, LineH * Lines.Num() + 2.0f * Pad)), L.Scale, KiteHUDPalette::GlassStrong, KiteHUDPalette::Gold);
 	float Y = Origin.Y + Pad;
 	for (int32 Index = 0; Index < Lines.Num(); ++Index)
@@ -1075,7 +1078,7 @@ void AKiteSurfHUD::DrawSpeed(AKiteRiderPawn* RiderPawn)
 	const FBox2D Box = L.SpeedBox;
 	KiteHUDDraw::Panel(Canvas, Box, L.Scale);
 	const float PadX = L.Px(18.0f);
-	const FVector2D Caption(Box.Min.X + PadX, Box.Min.Y + L.Px(12.0f));
+	const FVector2D Caption(Box.Min.X + PadX, Box.Min.Y + L.Px(20.0f));
 	KiteHUDDraw::Text(Canvas, TEXT("SPEED"), Caption, L.Px(KiteHUDType::Caption), EKiteHUDFont::Bold, InkDim);
 	// Whole knots: tenths would flicker, and a glance needs only the number.
 	const FString Number = FString::Printf(TEXT("%.0f"), Gauges.SpeedKnots);
@@ -1146,7 +1149,8 @@ void AKiteSurfHUD::DrawWindFlag(AKiteRiderPawn* RiderPawn)
 	// Gusts and lulls are what the rider sheets and steers for: called out under the dial.
 	if (bGust || bLull)
 	{
-		KiteHUDDraw::Chip(Canvas, bGust ? TEXT("GUST") : TEXT("LULL"), C.X, C.Y + R + L.Px(12.0f), L.Px(KiteHUDType::Caption),
+		// On the dial's bottom rim, half over the glass.
+		KiteHUDDraw::Chip(Canvas, bGust ? TEXT("GUST") : TEXT("LULL"), C.X, C.Y + R - L.Px(4.0f), L.Px(KiteHUDType::Caption),
 			bGust ? FLinearColor(0.08f, 0.04f, 0.0f) : InkDim, bGust ? Fade(Warn, 0.92f) : GlassStrong, L.Scale);
 	}
 }
@@ -1291,6 +1295,10 @@ void AKiteSurfHUD::DrawPowerGauge(AKiteRiderPawn* RiderPawn)
 
 	// Under the ring: what the rider must know about the bar and the kite right now.
 	TArray<TPair<FString, FLinearColor>> Chips;
+	if (!RotateCueText.IsEmpty())
+	{
+		Chips.Emplace(RotateCueText, Accent);
+	}
 	if (RiderPawn->IsBarLost())
 	{
 		Chips.Emplace(TEXT("BAR LOST"), Danger);
@@ -1322,7 +1330,7 @@ void AKiteSurfHUD::DrawPowerGauge(AKiteRiderPawn* RiderPawn)
 		float X = C.X - Total * 0.5f;
 		for (int32 Index = 0; Index < Chips.Num(); ++Index)
 		{
-			KiteHUDDraw::Chip(Canvas, Chips[Index].Key, X + Widths[Index] * 0.5f, C.Y + R + L.Px(18.0f), Size, Chips[Index].Value, GlassStrong, L.Scale);
+			KiteHUDDraw::Chip(Canvas, Chips[Index].Key, X + Widths[Index] * 0.5f, C.Y + R + L.Px(KiteSurfHUDPrivate::PowerChipRowOffset), Size, Chips[Index].Value, GlassStrong, L.Scale);
 			X += Widths[Index] + Gap;
 		}
 	}
@@ -1890,8 +1898,9 @@ void AKiteSurfHUD::DrawHeat(float ScreenW, float ScreenH)
 		}
 		const float ListPad = 12.0f * UiScale;
 		const float Left = Layout.Safe.Max.X - ListW - 2.0f * ListPad;
-		// Under the right column's top gauge: the wind dial on a desktop, the power ring on a touch screen.
-		const float Top = (Layout.bTouch ? Layout.PowerBox.Max.Y : Layout.CompassBox.Max.Y) + 12.0f * Layout.Scale;
+		// The top right corner on a desktop (the power ring is at the bottom); under the power ring on a touch screen.
+		const float Top = Layout.bTouch ? Layout.PowerBox.Max.Y + Layout.Px(KiteHUDGrid::Gap) : Layout.Safe.Min.Y;
+
 		KiteHUDDraw::Panel(Canvas, FBox2D(FVector2D(Left, Top), FVector2D(Left + ListW + 2.0f * ListPad, Top + ListH + 2.0f * ListPad)), UiScale, KiteHUDPalette::GlassStrong);
 		float LineY = Top + ListPad;
 		for (int32 Index = 0; Index < List.Num(); ++Index)

@@ -254,6 +254,52 @@ bool FKiteSurfHUDLayoutFitsScreens::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The HUD's zones on one grid: the left cluster (speed card and wind dial in one row on the top edge, the
+// same height), the power ring on the right, the centre band between them. On a desktop the wind window and
+// the power ring stand on the bottom edge in the corners; on a touch screen they move up (the window under
+// the speed card, the power ring top right) so the bottom corners stay for the thumbs.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfHUDZonesOnOneGrid, "KiteSurf.HUD.ZonesOnOneGrid", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfHUDZonesOnOneGrid::RunTest(const FString& Parameters)
+{
+	struct FCase { FVector2D Size; bool bTouch; const TCHAR* Name; };
+	const FCase Cases[] = {
+		{ FVector2D(1920, 1080), false, TEXT("1080p") },
+		{ FVector2D(1600, 900), false, TEXT("1600x900 window") },
+		{ FVector2D(3440, 1440), false, TEXT("ultrawide") },
+		{ FVector2D(1311, 603), true, TEXT("iPhone preview") },
+		{ FVector2D(1180, 820), true, TEXT("iPad preview") },
+	};
+	for (const FCase& Case : Cases)
+	{
+		const FKiteHUDLayout L = FKiteHUDLayout::Compute(Case.Size, FMargin(0), Case.bTouch);
+		const float Top = static_cast<float>(L.Safe.Min.Y);
+		const float Glass = L.CompassRadius + L.Px(8.0f);
+		const float Gap = L.Px(KiteHUDGrid::Gap);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the speed card is on the top edge"), Case.Name), static_cast<float>(L.SpeedBox.Min.Y), Top, 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the wind dial's glass is on the top edge"), Case.Name), static_cast<float>(L.CompassCentre.Y) - Glass, Top, 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: and as tall as the speed card"), Case.Name), 2.0f * Glass, static_cast<float>(L.SpeedBox.GetSize().Y), 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: one grid gap from the speed card to the dial"), Case.Name), static_cast<float>(L.CompassCentre.X) - Glass - static_cast<float>(L.SpeedBox.Max.X), Gap, 0.01f);
+		TestNearlyEqual(*FString::Printf(TEXT("%s: the left cluster starts at the safe area's left edge with no touch controls"), Case.Name), L.ClusterLeft, static_cast<float>(L.Safe.Min.X), 0.01f);
+		TestTrue(*FString::Printf(TEXT("%s: the power ring is on the right"), Case.Name), FMath::IsNearlyEqual(L.PowerBox.Max.X, L.Safe.Max.X, 0.01));
+		TestTrue(*FString::Printf(TEXT("%s: the centre band runs between the left cluster and the power ring"), Case.Name),
+			L.CentreLeft > L.CompassBox.Max.X && L.CentreLeft > L.SpeedBox.Max.X && L.CentreRight < L.PowerBox.Min.X && L.CentreRight - L.CentreLeft >= 0.25f * Case.Size.X);
+		if (Case.bTouch)
+		{
+			TestNearlyEqual(*FString::Printf(TEXT("%s: the power ring shares the top edge"), Case.Name), static_cast<float>(L.PowerBox.Min.Y), Top, 0.01f);
+			TestTrue(*FString::Printf(TEXT("%s: the wind window is one gap under the speed card, on its left edge"), Case.Name),
+				FMath::IsNearlyEqual(L.WindowBox.Min.X, L.SpeedBox.Min.X, 0.01) && FMath::IsNearlyEqual(L.WindowBox.Min.Y, FMath::Max(L.SpeedBox.Max.Y, L.CompassBox.Max.Y) + Gap, 0.01));
+		}
+		else
+		{
+			TestTrue(*FString::Printf(TEXT("%s: the wind window stands on the bottom edge on the left"), Case.Name),
+				FMath::IsNearlyEqual(L.WindowBox.Max.Y, L.Safe.Max.Y, 0.01) && FMath::IsNearlyEqual(L.WindowBox.Min.X, L.Safe.Min.X, 0.01));
+			TestTrue(*FString::Printf(TEXT("%s: the power ring stands on the bottom edge"), Case.Name), FMath::IsNearlyEqual(L.PowerBox.Max.Y, L.Safe.Max.Y, 0.01));
+		}
+	}
+	return true;
+}
+
 // The kite alert under the rider names the one thing that matters most.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfHUDKiteAlertPriority, "KiteSurf.HUD.KiteAlertPriority", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

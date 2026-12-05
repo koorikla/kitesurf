@@ -64,6 +64,13 @@ public:
 	 */
 	TArray<FBox2D> GetHUDReservedBoxes(const FVector2D& CanvasSize) const;
 
+	/**
+	 * What the riding HUD's gauges keep clear of, on its Canvas (pixels): KiteTouch::GaugeKeepOutBoxes (II and
+	 * LEVEL, the idle sticks, JUMP and every trick button that can show round it) in the Canvas's units. Steady
+	 * while riding. Empty while the controls are hidden. AKiteSurfHUD passes them to FKiteHUDLayout::Compute.
+	 */
+	TArray<FBox2D> GetHUDKeepOutBoxes(const FVector2D& CanvasSize) const;
+
 	void SetKiteMode(EKiteTouchKiteMode Mode);
 	EKiteTouchKiteMode GetKiteMode() const { return Model.GetKiteMode(); }
 	void SetTiltSensitivity(float Sensitivity);
@@ -84,6 +91,9 @@ public:
 
 	/** Whether the rider is in the air, for the JUMP button's label (TUCK). */
 	bool IsRiderAirborne() const { return bRiderAirborne; }
+
+	/** What JUMP's charge ring shows, 0..1: the load building while it is held on the water, the tuck in the air. */
+	float GetJumpCharge() const { return JumpCharge; }
 
 	/** Lays the controls out for the overlay's geometry: size in local units, pixels per local unit. */
 	void UpdateLayout(const FVector2D& LocalSize, float PixelsPerUnit);
@@ -121,6 +131,8 @@ private:
 	bool bTiltActive = false;
 	bool bTiltRecentrePending = true;
 	bool bRiderAirborne = false;
+	float JumpCharge = 0.0f;
+
 	bool bSettingsApplied = false;
 	FGeometry OverlayGeometry;
 	bool bHaveOverlayGeometry = false;

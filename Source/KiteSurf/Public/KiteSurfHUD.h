@@ -95,8 +95,11 @@ public:
 	/** What the debug overlay shows now: BuildDebugLines for the owning rider while it is on, else nothing. */
 	TArray<FString> GetDebugOverlayLines() const;
 
-	/** The touch layout (bottom corners free for touch controls): kitesurf.HUD.TouchLayout 1 or 0, or on iOS and Android when it is -1 (the default). */
-	static bool UseTouchLayout();
+	/**
+	 * The touch layout (bottom corners free for touch controls): kitesurf.HUD.TouchLayout 1 or 0; when it is -1
+	 * (the default), on iOS and Android, and on a desktop while the touch controls show (mouse as touch).
+	 */
+	static bool UseTouchLayout(bool bTouchControlsShown = false);
 
 	/** The layout for a Canvas this size, with the platform's safe zone when there is a Canvas. */
 	FKiteHUDLayout ComputeLayout(float ScreenW, float ScreenH) const;
@@ -528,7 +531,7 @@ protected:
 	/** Draws GetSessionLines: the panel as one row at the top centre, above the jump readout and trick card; the results card in the middle. */
 	void DrawSession(float ScreenW, float ScreenH);
 
-	/** Draws GetHeatLines: the row at the top centre (where the session's row goes; they never run together), the counting list at the right under the wind flag, the results card in the middle. */
+	/** Draws GetHeatLines: the row at the top centre (where the session's row goes; they never run together), the counting list at the right (under the power ring in the touch layout), the results card in the middle. */
 	void DrawHeat(float ScreenW, float ScreenH);
 
 	/** The heat notice serial last shown (UpdateHeatNotice). */
@@ -601,7 +604,7 @@ protected:
 	void DrawPowerGauge(AKiteRiderPawn* RiderPawn);
 	/** The bar, its lines and the hook inside the power ring, and the steer track across the ring's opening. */
 	void DrawControlBar(AKiteRiderPawn* RiderPawn);
-	/** The ROTATE chip above the power ring and, under it, the pre-wind meter when it has a fill (review batch E). */
+	/** The pre-wind meter under the power ring's chip row when it has a fill (review batch E); the ROTATE chip itself leads that row (DrawPowerGauge). */
 	void DrawRotateCue();
 	/** The jump readout, the trick ticker or card, NEW TRICK and NEW BEST, from ReadoutTop down. */
 	void DrawCentreStack(float ReadoutTop);

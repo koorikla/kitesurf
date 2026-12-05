@@ -125,6 +125,14 @@ public:
 		RingBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.2f), FLinearColor(1.0f, 1.0f, 1.0f, 0.5f), 2.0f);
 		KnobBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), FLinearColor(1.0f, 1.0f, 1.0f, 0.9f), 2.0f);
 		HintBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.12f), FLinearColor(1.0f, 1.0f, 1.0f, 0.25f), 1.5f);
+		// JUMP, the main action: a solid dark disc with an accent rim and white type, readable over bright water
+		// and sky alike; held, it fills with the accent and the type goes dark (FKiteHUDPalette's colours).
+		JumpBrush = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.05f, 0.1f, 0.78f), KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), 3.0f);
+		JumpHeldBrush = FSlateRoundedBoxBrush(KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.94f), FLinearColor(1.0f, 1.0f, 1.0f, 0.95f), 3.0f);
+		ShadowBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.02f, 0.05f, 0.22f));
+		// II and LEVEL: small round icons on the HUD's dark glass.
+		IconBrush = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.04f, 0.08f, 0.5f), FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 1.5f);
+		GlyphBrush = FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.95f), 1.0f);
 	}
 
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(100.0f, 100.0f); }
@@ -230,6 +238,26 @@ public:
 		};
 		const FLinearColor TextColor(1.0f, 1.0f, 1.0f, 0.95f);
 		const FLinearColor IdleHintColor(1.0f, 1.0f, 1.0f, 0.55f);
+		// Outlines that are the same physical width on every screen.
+		JumpBrush.OutlineSettings.Width = FMath::Max(2.0f, 0.4f * U);
+		JumpHeldBrush.OutlineSettings.Width = FMath::Max(2.0f, 0.4f * U);
+		IconBrush.OutlineSettings.Width = FMath::Max(1.0f, 0.2f * U);
+		auto Polyline = [&](const TArray<FVector2f>& Points, float Thickness, const FLinearColor& Color, int32 Layer)
+		{
+			FSlateDrawElement::MakeLines(OutDrawElements, Layer, AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color * InWidgetStyle.GetColorAndOpacityTint(), true, Thickness);
+		};
+		auto Ring = [&](const FVector2D& Centre, float Radius, float Fraction, float Thickness, const FLinearColor& Color, int32 Layer)
+		{
+			// Clockwise from the top, Fraction of the way round.
+			const int32 Segments = FMath::Max(2, FMath::CeilToInt(48.0f * FMath::Clamp(Fraction, 0.0f, 1.0f)));
+			TArray<FVector2f> Points;
+			for (int32 Index = 0; Index <= Segments; ++Index)
+			{
+				const float A = 2.0f * PI * FMath::Clamp(Fraction, 0.0f, 1.0f) * Index / Segments;
+				Points.Add(FVector2f(Centre + Radius * FVector2D(FMath::Sin(A), -FMath::Cos(A))));
+			}
+			Polyline(Points, Thickness, Color, Layer);
+		};
 
 		auto DrawStick = [&](const FKiteTouchStick& Stick, const FVector2D& Home, const TCHAR* Name, bool bTrick = false)
 		{
@@ -246,9 +274,12 @@ public:
 			}
 			else
 			{
-				Circle(Home, R, &HintBrush, ShapeLayer);
-				Circle(Home, 0.45f * R, &HintBrush, ShapeLayer + 1);
-				Label(Home, Name, 2.0f, IdleHintColor);
+				// Idle: a small, quiet ring where the thumb rests. The stick itself floats: it centres
+				// wherever the thumb lands in its half of the screen.
+				const float IdleR = Layout.StickIdleRadius;
+				Circle(Home, IdleR, &HintBrush, ShapeLayer);
+				Circle(Home, 0.42f * IdleR, &HintBrush, ShapeLayer + 1);
+				Label(Home, Name, 1.5f, IdleHintColor);
 			}
 		};
 		// Idle in the air, the hint says what a touch there does now: rotate (or pick a grab's zone).
@@ -277,7 +308,57 @@ public:
 				continue;
 			}
 			const bool bHeld = Model.IsHeld(Button);
-			Circle(Layout.Centre(Button), Layout.Radius(Button), bHeld ? &HeldBrush : &IdleBrush, ShapeLayer + 1);
+			const FVector2D Centre = Layout.Centre(Button);
+			const float Radius = Layout.Radius(Button);
+			if (Button == EKiteTouchButton::Jump)
+			{
+				// Pressed, the disc sinks a little and fills; the ring round it is the load building on
+				// the water, the tuck in the air.
+				const float DrawR = bHeld ? 0.94f * Radius : Radius;
+				Circle(Centre, Radius + 0.6f * U, &ShadowBrush, ShapeLayer);
+				Circle(Centre, DrawR, bHeld ? &JumpHeldBrush : &JumpBrush, ShapeLayer + 1);
+				const float Charge = Controls->GetJumpCharge();
+				if (Charge > 0.01f)
+				{
+					const float RingR = Radius + 1.1f * U;
+					const float Thick = FMath::Max(2.0f, 0.7f * U);
+					Ring(Centre, RingR, 1.0f, Thick, FLinearColor(0.0f, 0.03f, 0.06f, 0.35f), ShapeLayer + 1);
+					Ring(Centre, RingR, Charge, Thick, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.95f), ShapeLayer + 2);
+				}
+				// An up chevron over the word.
+				const FLinearColor Ink = bHeld ? FLinearColor(0.01f, 0.06f, 0.11f, 1.0f) : TextColor;
+				const float Apex = 0.5f * DrawR;
+				Polyline({ FVector2f(Centre + FVector2D(-0.2f * DrawR, -Apex + 0.16f * DrawR)), FVector2f(Centre + FVector2D(0.0f, -Apex)), FVector2f(Centre + FVector2D(0.2f * DrawR, -Apex + 0.16f * DrawR)) },
+					FMath::Max(2.0f, 0.45f * U), Ink, TextLayer + 1);
+				const FString Word = Controls->IsRiderAirborne() ? TEXT("TUCK") : (bHeld ? TEXT("LOAD") : TEXT("JUMP"));
+				const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(6, FMath::RoundToInt(3.0f * U * 0.75f)));
+				const FVector2D Size = FontMeasure->Measure(Word, Font);
+				const FVector2D TopLeft = Centre + FVector2D(0.0f, 0.12f * DrawR) - Size * 0.5;
+				FSlateDrawElement::MakeText(OutDrawElements, TextLayer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(TopLeft))), Word, Font, ESlateDrawEffect::None, Ink);
+				continue;
+			}
+			if (Button == EKiteTouchButton::Pause || Button == EKiteTouchButton::Recentre)
+			{
+				Circle(Centre, Radius, bHeld ? &HeldBrush : &IconBrush, ShapeLayer + 1);
+				if (Button == EKiteTouchButton::Pause)
+				{
+					// The pause glyph: two bars.
+					const FVector2D Bar(0.2f * Radius, 0.8f * Radius);
+					for (const float Side : { -1.0f, 1.0f })
+					{
+						const FVector2D BarCentre = Centre + FVector2D(Side * 0.2f * Radius, 0.0f);
+						FSlateDrawElement::MakeBox(OutDrawElements, TextLayer + 1,
+							AllottedGeometry.ToPaintGeometry(FVector2f(Bar), FSlateLayoutTransform(FVector2f(BarCentre - 0.5 * Bar))),
+							&GlyphBrush, ESlateDrawEffect::None, InWidgetStyle.GetColorAndOpacityTint() * GlyphBrush.GetTint(InWidgetStyle));
+					}
+				}
+				else
+				{
+					Label(Centre, TEXT("LEVEL"), 1.45f, TextColor);
+				}
+				continue;
+			}
+			Circle(Centre, Radius, bHeld ? &HeldBrush : &IdleBrush, ShapeLayer + 1);
 			if (Button == EKiteTouchButton::Hook && Model.GetHookHoldFraction() > 0.0f)
 			{
 				// HOOK is held to act: a disc grows to the rim, and it fires when it gets there.
@@ -285,25 +366,12 @@ public:
 			}
 			FString Name = Names[Index];
 			float TextMm = 1.9f;
-			if (Button == EKiteTouchButton::Jump)
-			{
-				Name = Controls->IsRiderAirborne() ? TEXT("TUCK") : (bHeld ? TEXT("LOAD") : TEXT("JUMP"));
-				TextMm = 3.0f;
-			}
-			else if (Button == EKiteTouchButton::Hook)
+			if (Button == EKiteTouchButton::Hook)
 			{
 				Name = Model.GetRiderContext().bHooked ? TEXT("UNHOOK") : TEXT("HOOK IN");
 				TextMm = 1.6f;
 			}
-			else if (Button == EKiteTouchButton::Pause)
-			{
-				TextMm = 2.6f;
-			}
-			else if (Button == EKiteTouchButton::Recentre)
-			{
-				TextMm = 2.0f;
-			}
-			Label(Layout.Centre(Button), Name, TextMm, TextColor);
+			Label(Centre, Name, TextMm, TextColor);
 		}
 		if (bGrabsShown)
 		{
@@ -326,7 +394,13 @@ private:
 	FSlateRoundedBoxBrush RingBrush = IdleBrush;
 	FSlateRoundedBoxBrush KnobBrush = IdleBrush;
 	FSlateRoundedBoxBrush HintBrush = IdleBrush;
+	mutable FSlateRoundedBoxBrush JumpBrush = IdleBrush;
+	mutable FSlateRoundedBoxBrush JumpHeldBrush = IdleBrush;
+	FSlateRoundedBoxBrush ShadowBrush = IdleBrush;
+	mutable FSlateRoundedBoxBrush IconBrush = IdleBrush;
+	FSlateRoundedBoxBrush GlyphBrush = IdleBrush;
 };
+
 
 // ---------------------------------------------------------------------------------------------
 // Injection
@@ -453,21 +527,40 @@ EKiteInputDevice UKiteSurfTouchControls::GetActiveInputDevice() const
 	return KiteTouch::ActiveInputDevice(IsTouchCapable(), LastDevice, CVarTouchShow.GetValueOnGameThread());
 }
 
+namespace
+{
+	/** Boxes in the touch controls' local units on the riding HUD's Canvas (pixels). */
+	TArray<FBox2D> ViewBoxesToHUDCanvas(const TArray<FBox2D>& ViewBoxes, const FVector2D& CanvasSize, const FKiteTouchLayout& Layout, const FVector4f& Insets, float PixelsPerUnit)
+	{
+		TArray<FBox2D> Boxes;
+		for (const FBox2D& Box : ViewBoxes)
+		{
+			Boxes.Add(FBox2D(
+				KiteTouch::ViewToHUDCanvas(Box.Min, CanvasSize, Layout.ViewSize, Insets, PixelsPerUnit),
+				KiteTouch::ViewToHUDCanvas(Box.Max, CanvasSize, Layout.ViewSize, Insets, PixelsPerUnit)));
+		}
+		return Boxes;
+	}
+}
+
 TArray<FBox2D> UKiteSurfTouchControls::GetHUDReservedBoxes(const FVector2D& CanvasSize) const
 {
-	TArray<FBox2D> Boxes;
 	const FKiteTouchLayout& Layout = Model.GetLayout();
 	if (!bShown || !Layout.IsValid() || CanvasSize.X < 1.0 || CanvasSize.Y < 1.0)
 	{
-		return Boxes;
+		return TArray<FBox2D>();
 	}
-	for (const FBox2D& Box : KiteTouch::ReservedBoxes(Model))
+	return ViewBoxesToHUDCanvas(KiteTouch::ReservedBoxes(Model), CanvasSize, Layout, LayoutInsets, LayoutPixelsPerUnit);
+}
+
+TArray<FBox2D> UKiteSurfTouchControls::GetHUDKeepOutBoxes(const FVector2D& CanvasSize) const
+{
+	const FKiteTouchLayout& Layout = Model.GetLayout();
+	if (!bShown || !Layout.IsValid() || CanvasSize.X < 1.0 || CanvasSize.Y < 1.0)
 	{
-		Boxes.Add(FBox2D(
-			KiteTouch::ViewToHUDCanvas(Box.Min, CanvasSize, Layout.ViewSize, LayoutInsets, LayoutPixelsPerUnit),
-			KiteTouch::ViewToHUDCanvas(Box.Max, CanvasSize, Layout.ViewSize, LayoutInsets, LayoutPixelsPerUnit)));
+		return TArray<FBox2D>();
 	}
-	return Boxes;
+	return ViewBoxesToHUDCanvas(KiteTouch::GaugeKeepOutBoxes(Model), CanvasSize, Layout, LayoutInsets, LayoutPixelsPerUnit);
 }
 
 void UKiteSurfTouchControls::SetKiteMode(EKiteTouchKiteMode Mode)
@@ -540,23 +633,20 @@ void UKiteSurfTouchControls::UpdateLayout(const FVector2D& LocalSize, float Pixe
 	{
 		Insets[Index] = FMath::Max(Insets[Index], FCString::Atof(*Parts[Index]) * UnitsPerMm);
 	}
-	// The free stretch of the top edge between the riding HUD's corner gauges, read from the HUD's
-	// last layout (Canvas pixels).
-	TOptional<FVector2D> TopBand;
+	// II and LEVEL line up with the riding HUD's top left corner, read from its last layout (Canvas pixels).
+	TOptional<FVector2D> SystemCorner;
 	const UWorld* World = GetTickableGameObjectWorld();
 	const ULocalPlayer* Player = GetLocalPlayer();
 	const APlayerController* PC = (Player && World) ? Player->GetPlayerController(World) : nullptr;
 	if (const AKiteSurfHUD* HUD = PC ? Cast<AKiteSurfHUD>(PC->GetHUD()) : nullptr)
 	{
 		const FKiteHUDLayout& HUDLayout = HUD->GetLayout();
-		if (HUDLayout.Screen.X > 1.0 && HUDLayout.CentreRight > HUDLayout.CentreLeft)
+		if (HUDLayout.Screen.X > 1.0 && HUDLayout.Safe.bIsValid)
 		{
-			const FVector2D Left = KiteTouch::HUDCanvasToView(FVector2D(HUDLayout.CentreLeft, 0.0), HUDLayout.Screen, LocalSize, Insets, Scale);
-			const FVector2D Right = KiteTouch::HUDCanvasToView(FVector2D(HUDLayout.CentreRight, 0.0), HUDLayout.Screen, LocalSize, Insets, Scale);
-			TopBand = FVector2D(Left.X, Right.X);
+			SystemCorner = KiteTouch::HUDCanvasToView(HUDLayout.Safe.Min, HUDLayout.Screen, LocalSize, Insets, Scale);
 		}
 	}
-	Model.SetLayout(KiteTouch::ComputeLayout(LocalSize, Insets, UnitsPerMm, TopBand));
+	Model.SetLayout(KiteTouch::ComputeLayout(LocalSize, Insets, UnitsPerMm, SystemCorner));
 	LayoutInsets = Insets;
 	LayoutPixelsPerUnit = Scale;
 }
@@ -685,6 +775,8 @@ void UKiteSurfTouchControls::Tick(float DeltaTime)
 
 	const UBoardMovementComponent* Board = Rider->GetBoardMovement();
 	bRiderAirborne = Board && Board->GetBoardState() == EBoardState::Airborne;
+	JumpCharge = bRiderAirborne ? Rider->GetTuck() : (Board ? Board->GetLoadAmount() : 0.0f);
+
 	Model.SetRiderContext(KiteTouch::RiderContextFor(*Rider));
 
 	Model.AdvanceTime(DeltaTime);

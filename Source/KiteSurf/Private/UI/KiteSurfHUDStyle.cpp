@@ -29,7 +29,7 @@ FLinearColor KiteHUDPalette::PowerColor(float Fraction)
 
 // --- Layout ---
 
-FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargin& PlatformSafePadding, bool bTouchLayout, float UserScale)
+FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargin& PlatformSafePadding, bool bTouchLayout, float UserScale, TConstArrayView<FBox2D> KeepOut)
 {
 	FKiteHUDLayout L;
 	const float W = FMath::Max(static_cast<float>(ScreenSize.X), 1.0f);
@@ -65,23 +65,27 @@ FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargi
 	const float Bottom = FMath::Max(Edge.Bottom - PlatformSafePadding.Bottom, MinEdge);
 	L.Safe = FBox2D(FVector2D(Left, Top), FVector2D(W - Right, H - Bottom));
 
-	const float Gap = 12.0f * S;
-	// Design sizes.
+	// One spacing unit between neighbours, everywhere.
+	const float Gap = KiteHUDGrid::Gap * S;
+	// Design sizes. The speed card and the wind dial's glass are the same height, so the top row shares
+	// one top and one bottom edge; the power ring's glass shares the top edge.
 	const float SpeedW = 220.0f;
-	const float SpeedH = 112.0f;
-	const float CompassR = 64.0f;
+	const float SpeedH = KiteHUDGrid::RowHeight;
 	const float CompassPad = 8.0f;
-	const float CompassChip = 30.0f;
-	const float WindowPad = 16.0f;
+	const float CompassR = 0.5f * KiteHUDGrid::RowHeight - CompassPad;
+	/** The GUST / LULL chip sits on the dial's bottom rim and sticks out this far. */
+	const float CompassChip = 16.0f;
+	const float WindowPad = 12.0f;
 	const float WindowCaption = 26.0f;
-	const float PowerPad = 16.0f;
-	const float PowerChipAbove = 34.0f;
-	const float PowerChipBelow = 30.0f;
+	const float WindowMaxR = 120.0f;
+	const float PowerPad = 14.0f;
+	/** Under the power ring: its chip row (UNHOOKED, LOOP, ROTATE...) and the pre-wind meter. */
+	const float PowerBelow = 56.0f;
+	const float PowerMaxR = 86.0f;
 
-	L.SpeedBox = FBox2D(L.Safe.Min, L.Safe.Min + FVector2D(SpeedW, SpeedH) * S);
 	L.CompassRadius = CompassR * S;
-	L.WindowRadius = 120.0f * S;
-	L.PowerRadius = 86.0f * S;
+	L.WindowRadius = WindowMaxR * S;
+	L.PowerRadius = PowerMaxR * S;
 
 	auto CompassBoxAt = [&](const FVector2D& Centre)
 	{
@@ -95,19 +99,48 @@ FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargi
 	};
 	auto PowerBoxAt = [&](const FVector2D& Centre, float Radius)
 	{
-		const float R = Radius + PowerPad * S;
-		return FBox2D(FVector2D(Centre.X - R, Centre.Y - R - PowerChipAbove * S), FVector2D(Centre.X + R, Centre.Y + R + PowerChipBelow * S));
+		return FBox2D(FVector2D(Centre.X - Radius - PowerPad * S, Centre.Y - Radius - PowerPad * S), FVector2D(Centre.X + Radius + PowerPad * S, Centre.Y + Radius + PowerBelow * S));
 	};
+	// The lowest a column spanning X0..X1 from Y0 down may reach: above every keep-out area in its way.
+	auto ColumnBottom = [&](float X0, float X1, float Y0, float Limit)
+	{
+		for (const FBox2D& K : KeepOut)
+		{
+			if (K.bIsValid && K.Max.X > X0 && K.Min.X < X1 && K.Max.Y > Y0)
+			{
+				Limit = FMath::Min(Limit, static_cast<float>(K.Min.Y));
+			}
+		}
+		return Limit;
+	};
+
+	// The left cluster starts at the safe area's left edge, or right of what the touch controls put in the
+	// top left corner (II and LEVEL), so the two read as columns.
+	float ClusterLeft = L.Safe.Min.X;
+	for (const FBox2D& K : KeepOut)
+	{
+		if (K.bIsValid && K.Min.X < 0.3f * W && K.Max.Y < 0.5f * H && K.Max.Y > L.Safe.Min.Y)
+		{
+			ClusterLeft = FMath::Max(ClusterLeft, static_cast<float>(K.Max.X) + Gap);
+		}
+	}
+	L.ClusterLeft = ClusterLeft;
+
+	// Top left, on every screen: the speed card, the wind dial beside it.
+	L.SpeedBox = FBox2D(FVector2D(ClusterLeft, L.Safe.Min.Y), FVector2D(ClusterLeft, L.Safe.Min.Y) + FVector2D(SpeedW, SpeedH) * S);
+	L.CompassCentre = FVector2D(L.SpeedBox.Max.X + Gap + (CompassR + CompassPad) * S, L.Safe.Min.Y + (CompassR + CompassPad) * S);
+	L.CompassBox = CompassBoxAt(L.CompassCentre);
+	const float RowBottom = FMath::Max(L.SpeedBox.Max.Y, L.CompassBox.Max.Y);
 
 	if (!bTouchLayout)
 	{
-		L.CompassCentre = FVector2D(L.Safe.Max.X - (CompassR + CompassPad) * S, L.Safe.Min.Y + (CompassR + CompassPad) * S);
-		L.CompassBox = CompassBoxAt(L.CompassCentre);
+		// No thumbs in the bottom corners: the wind window bottom left, the power ring bottom right, both
+		// standing on the safe area's bottom edge.
 		L.WindowCentre = FVector2D(L.Safe.Min.X + L.WindowRadius + WindowPad * S, L.Safe.Max.Y - WindowCaption * S);
 		L.WindowBox = WindowBoxAt(L.WindowCentre, L.WindowRadius);
-		L.PowerCentre = FVector2D(L.Safe.Max.X - L.PowerRadius - PowerPad * S, L.Safe.Max.Y - L.PowerRadius - (PowerPad + PowerChipBelow) * S);
+		L.PowerCentre = FVector2D(L.Safe.Max.X - L.PowerRadius - PowerPad * S, L.Safe.Max.Y - L.PowerRadius - PowerBelow * S);
 		L.PowerBox = PowerBoxAt(L.PowerCentre, L.PowerRadius);
-		L.SpeedBandOrigin = FVector2D(L.SpeedBox.Min.X, L.SpeedBox.Max.Y + Gap);
+		L.SpeedBandOrigin = FVector2D(L.SpeedBox.Min.X, RowBottom + Gap);
 		L.SpeedBandWidth = 330.0f * S;
 	}
 	else
@@ -116,29 +149,31 @@ FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargi
 		L.TouchLeft = FBox2D(FVector2D(0.0f, 0.56f * H), FVector2D(0.27f * W, H));
 		L.TouchRight = FBox2D(FVector2D(0.73f * W, 0.56f * H), FVector2D(W, H));
 
-		// Left column: the speed and the wind dial side by side, the wind window under them.
-		L.CompassCentre = FVector2D(L.SpeedBox.Max.X + Gap + (CompassR + CompassPad) * S, L.Safe.Min.Y + (CompassR + CompassPad) * S);
-		L.CompassBox = CompassBoxAt(L.CompassCentre);
-		const float LeftTop = FMath::Max(L.SpeedBox.Max.Y, L.CompassBox.Max.Y) + Gap;
-		const float LeftRoom = FMath::Min(L.TouchLeft.Min.Y, L.Safe.Max.Y) - Gap - LeftTop;
-		const float WindowR = FMath::Clamp(LeftRoom / S - WindowPad - WindowCaption, 60.0f, 120.0f);
+		// Left column: the wind window under the top row, as big as fits above the left thumb's corner.
+		const float WindowTop = RowBottom + Gap;
+		const float WindowSpan = 2.0f * (WindowMaxR + WindowPad) * S;
+		const float LeftLimit = ColumnBottom(ClusterLeft, ClusterLeft + WindowSpan, WindowTop, FMath::Min(L.TouchLeft.Min.Y, L.Safe.Max.Y)) - Gap;
+		const float WindowR = FMath::Clamp((LeftLimit - WindowTop) / S - WindowPad - WindowCaption, 60.0f, WindowMaxR);
 		L.WindowRadius = WindowR * S;
-		L.WindowCentre = FVector2D(L.Safe.Min.X + (WindowR + WindowPad) * S, LeftTop + (WindowR + WindowPad) * S);
+		L.WindowCentre = FVector2D(ClusterLeft + (WindowR + WindowPad) * S, WindowTop + (WindowR + WindowPad) * S);
 		L.WindowBox = WindowBoxAt(L.WindowCentre, L.WindowRadius);
 
-		// Right column: the power ring at the top.
-		const float RightRoom = FMath::Min(L.TouchRight.Min.Y, L.Safe.Max.Y) - Gap - L.Safe.Min.Y;
-		const float PowerR = FMath::Clamp((RightRoom / S - 2.0f * PowerPad - PowerChipAbove - PowerChipBelow) * 0.5f, 50.0f, 86.0f);
+		// Right column: the power ring in the top right corner, as big as fits above JUMP and its trick buttons.
+		const float PowerSpan = 2.0f * (PowerMaxR + PowerPad) * S;
+		const float RightLimit = ColumnBottom(L.Safe.Max.X - PowerSpan, L.Safe.Max.X, L.Safe.Min.Y, FMath::Min(L.TouchRight.Min.Y, L.Safe.Max.Y)) - Gap;
+		const float PowerR = FMath::Clamp(((RightLimit - L.Safe.Min.Y) / S - PowerPad - PowerBelow) * 0.5f, 50.0f, PowerMaxR);
 		L.PowerRadius = PowerR * S;
-		L.PowerCentre = FVector2D(L.Safe.Max.X - (PowerR + PowerPad) * S, L.Safe.Min.Y + (PowerR + PowerPad + PowerChipAbove) * S);
+		L.PowerCentre = FVector2D(L.Safe.Max.X - (PowerR + PowerPad) * S, L.Safe.Min.Y + (PowerR + PowerPad) * S);
 		L.PowerBox = PowerBoxAt(L.PowerCentre, L.PowerRadius);
 
 		L.SpeedBandWidth = 330.0f * S;
 		L.SpeedBandOrigin = FVector2D(W * 0.5f - L.SpeedBandWidth * 0.5f, L.Safe.Min.Y + 170.0f * S);
 	}
 
-	L.CentreLeft = FMath::Max3(L.SpeedBox.Max.X, L.WindowBox.Max.X, bTouchLayout ? L.CompassBox.Max.X : L.SpeedBox.Max.X) + Gap;
-	L.CentreRight = FMath::Min(bTouchLayout ? L.PowerBox.Min.X : L.CompassBox.Min.X, L.PowerBox.Min.X) - Gap;
+	// The band between the left cluster and the right column, for the cards centred on the screen (top)
+	// and the alert pills (bottom).
+	L.CentreLeft = FMath::Max3(L.SpeedBox.Max.X, L.CompassBox.Max.X, L.WindowBox.Max.X) + Gap;
+	L.CentreRight = L.PowerBox.Min.X - Gap;
 	L.TopY = L.Safe.Min.Y;
 	L.AlertBottomY = L.Safe.Max.Y - 8.0f * S;
 	return L;

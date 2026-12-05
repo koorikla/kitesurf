@@ -106,11 +106,16 @@ struct FKiteTouchLayout
 	/** A touch that lands here and on no button starts the board stick (left) or the kite stick (right, Drag mode). */
 	FBox2D LeftZone = FBox2D(FVector2D::ZeroVector, FVector2D::ZeroVector);
 	FBox2D RightZone = FBox2D(FVector2D::ZeroVector, FVector2D::ZeroVector);
-	/** Where the idle sticks are drawn, as a hint of where to put the thumbs. */
+	/**
+	 * Where the idle sticks are drawn, as a hint of where to put the thumbs: the board stick in the bottom
+	 * left corner, where the left thumb rests holding a phone in landscape (level with JUMP's centre).
+	 */
 	FVector2D BoardStickHome = FVector2D::ZeroVector;
 	FVector2D KiteStickHome = FVector2D::ZeroVector;
 	/** The sticks' throw: the thumb this far from where it landed is full deflection. */
 	float StickRadius = 0.0f;
+	/** The idle stick's drawn ring: smaller than the throw, a quiet hint (the stick floats to wherever the thumb lands). */
+	float StickIdleRadius = 0.0f;
 	FVector2D ButtonCentre[static_cast<int32>(EKiteTouchButton::Count)];
 	/** The drawn radius of each button. */
 	float ButtonRadius[static_cast<int32>(EKiteTouchButton::Count)];
@@ -126,16 +131,42 @@ struct FKiteTouchLayout
 	const FVector2D& Centre(EKiteTouchButton Button) const { return ButtonCentre[static_cast<int32>(Button)]; }
 	float Radius(EKiteTouchButton Button) const { return ButtonRadius[static_cast<int32>(Button)]; }
 	bool IsValid() const { return ViewSize.X > 1.0 && ViewSize.Y > 1.0; }
+
+	/** The square round a button's drawn circle (local units). */
+	KITESURF_API FBox2D ButtonRect(EKiteTouchButton Button) const;
+	/**
+	 * JUMP's drawn square, in the bottom right corner under the right thumb. The contextual trick buttons are
+	 * placed from it (KiteTouch::PlaceTrickButtons), so anything that moves JUMP moves them with it.
+	 */
+	FBox2D JumpRect() const { return ButtonRect(EKiteTouchButton::Jump); }
+	/** II and LEVEL together: the system buttons, stacked in the top left corner. */
+	KITESURF_API FBox2D SystemRect() const;
+	/** JUMP and every trick button round it, shown now or not: the right thumb's cluster. */
+	KITESURF_API FBox2D RightThumbRect() const;
 };
 
 /** Physical sizes of the controls (mm). Apple's minimum touch target is 44 pt, about 7 mm on a phone. */
 namespace KiteTouchSizes
 {
 	constexpr float StickRadiusMm = 11.0f;
-	constexpr float JumpRadiusMm = 9.0f;
+	/** JUMP, the main action: 20 mm across, a solid disc under the right thumb. */
+	constexpr float JumpRadiusMm = 10.0f;
 	/** The trick buttons round JUMP: 11 mm across, well above the 44 pt target. */
 	constexpr float SmallRadiusMm = 5.5f;
-	constexpr float TopRadiusMm = 4.5f;
+	/** II and LEVEL, small round icons in the top left corner: 7.2 mm across, just over the 44 pt target. */
+	constexpr float TopRadiusMm = 3.6f;
+	/** Between II and LEVEL. */
+	constexpr float SystemGapMm = 2.0f;
+	/** The idle board stick's drawn ring (the throw is StickRadiusMm). */
+	constexpr float StickIdleRadiusMm = 6.0f;
+	/**
+	 * Where a thumb rests holding a phone in landscape, from the screen's side and bottom edges: the idle
+	 * board stick's centre and JUMP's centre sit at least this far in (further when the safe area needs it).
+	 */
+	constexpr float ThumbFromSideMm = 20.0f;
+	constexpr float ThumbFromBottomMm = 17.0f;
+	/** The least room between a corner control and the safe area's edge. */
+	constexpr float CornerMarginMm = 3.0f;
 	constexpr float HitSlopMm = 2.5f;
 	constexpr float EdgeMarginMm = 4.0f;
 	constexpr float GapMm = 2.5f;
@@ -227,6 +258,13 @@ public:
 	 * rider context says one can be made.
 	 */
 	bool IsButtonShown(EKiteTouchButton Button) const;
+
+	/**
+	 * The buttons that can show in the current mode, whatever the rider is doing: IsButtonShown without the
+	 * rider context. The riding HUD keeps its gauges clear of all of them, so a contextual button popping up
+	 * never lands on a gauge and the gauges never move when one does (KiteTouch::GaugeKeepOutBoxes).
+	 */
+	bool MayShowButton(EKiteTouchButton Button) const;
 
 	/**
 	 * The board stick is a trick touch: it touched down while JUMP was held (the pre-wind) or in the
@@ -344,12 +382,14 @@ namespace KiteTouch
 	 * local units) and scale. Controls keep their physical size unless the view is too small for
 	 * them, when they shrink together, but never below Apple's 44 pt target.
 	 *
-	 * TopBand (local units, X = left, Y = right) is the free stretch of the top edge between the riding
-	 * HUD's corner gauges, when the HUD has a layout. Pause goes at its left end and recentre at its
-	 * right end, which keeps the middle free for the HUD's centred jump and trick cards. Without one,
-	 * or when it is too narrow, the two sit side by side in the middle of the top edge.
+	 * The thumbs' controls sit in the bottom corners, where the thumbs rest holding the phone in landscape
+	 * (KiteTouchSizes::ThumbFromSideMm / ThumbFromBottomMm): the idle board stick on the left, JUMP on the
+	 * right with the trick buttons round it, the whole cluster kept inside the safe area. II and LEVEL are
+	 * stacked in the top left corner: at SystemCorner (local units) when given, the top left corner of the
+	 * riding HUD's safe area so they line up with its gauges (which then start right of them), else at the
+	 * safe area's corner. Either way inside the safe area.
 	 */
-	KITESURF_API FKiteTouchLayout ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMm, const TOptional<FVector2D>& TopBand = TOptional<FVector2D>());
+	KITESURF_API FKiteTouchLayout ComputeLayout(const FVector2D& ViewSize, const FVector4f& SafeInsets, float UnitsPerMm, const TOptional<FVector2D>& SystemCorner = TOptional<FVector2D>());
 
 	/**
 	 * Puts the contextual trick buttons (GrabFront, GrabBack, OneFoot, Hook, Pass) and the both-grabs
@@ -376,6 +416,14 @@ namespace KiteTouch
 	 * of air. The riding HUD keeps its centred cards out of these (FKiteHUDLayout::Reserved).
 	 */
 	KITESURF_API TArray<FBox2D> ReservedBoxes(const FKiteTouchModel& Model);
+
+	/**
+	 * What the riding HUD's gauges keep clear of, in local units: the box round every button that can show
+	 * in the model's mode (FKiteTouchModel::MayShowButton: the contextual trick buttons whether they show now
+	 * or not) and round the idle sticks, with a millimetre of air. Steady while riding, so the gauges hold
+	 * still as trick buttons come and go.
+	 */
+	KITESURF_API TArray<FBox2D> GaugeKeepOutBoxes(const FKiteTouchModel& Model);
 
 	/**
 	 * The steer action's value that AKiteRiderPawn::ShapeStickSteer (the right stick's dead zone and

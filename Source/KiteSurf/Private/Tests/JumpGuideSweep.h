@@ -11,7 +11,9 @@
  */
 namespace KiteJumpSweep
 {
-	using namespace KiteFeel;
+	// Named one by one: in a unity build other tests' namespaces (their own FrameSeconds) are in scope too.
+	using KiteFeel::FFeelRide;
+	using KiteFeel::FrameSeconds;
 
 	/** How the rider rode into the jump. */
 	struct FBuild

@@ -4,10 +4,13 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-using namespace KiteJumpSweep;
-
 namespace JumpGuideSweepTest
 {
+	using KiteJumpSweep::FFeelRide;
+	using KiteJumpSweep::FBuild;
+	using KiteJumpSweep::FPop;
+	using KiteJumpSweep::FlyJump;
+
 	const TCHAR* StageName(EJumpGuideStage Stage)
 	{
 		switch (Stage)

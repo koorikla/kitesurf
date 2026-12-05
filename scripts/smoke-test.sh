@@ -39,6 +39,7 @@ for ((attempt = 0; ; attempt++)); do
         -log \
         -ExecCmds="kitesurf.SmokeFrames $FRAMES" \
         -unattended \
+        "$UE_NO_MCP_SERVER_ARG" \
         "${@:3}" || SMOKE_EXIT=$?
 
     if [[ $SMOKE_EXIT -ne 0 && $attempt -lt $OOM_RETRIES ]] \

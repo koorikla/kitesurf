@@ -152,3 +152,7 @@ has_arg() {
     done
     return 1
 }
+
+# UE 5.9's editor starts its MCP server (port 8000) in every run, tests and -game runs included,
+# so two runs on one machine clash over the port. Scripted runs pass this to keep it off.
+UE_NO_MCP_SERVER_ARG='-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False'

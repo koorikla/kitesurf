@@ -1,6 +1,8 @@
-"""Builds the world's materials: the stylised ocean of each spot, the props' cartoon materials, the clouds.
+"""Builds the world's materials: the stylised ocean of each spot, the props' cartoon materials, the volumetric cloud tuning.
 
-    scripts/run-python.sh scripts/editor/make_world_materials.py
+    scripts/run-python.sh scripts/editor/make_world_materials.py -AllowCommandletRendering -vulkan -RenderOffScreen
+
+(Materials compile only with a renderer since UE 5.9.)
 
 Run it before import_spot_assets.py (which puts the prop materials on the meshes) and before the
 level scripts (which put the ocean and cloud materials in the levels). The colours per spot are
@@ -16,8 +18,8 @@ in world_look.PRESETS; the props' palette is PROP_PALETTE below.
   side never goes black without Lumen, and a wet band near the waterline (Color to WetColor below
   WetLine), which turns the sand darker and richer where the sea meets it.
 - MI_Prop<Slot>: one instance per material slot in the prop meshes (world_props.py).
-- M_Cloud / MI_Cloud_<Spot>: unlit opaque cartoon clouds, white tops fading to a blue-grey belly,
-  warmed on the side facing the sun, with a bright rim. No translucency: cheap and crisp.
+- MI_VolumetricCloud_<Spot>: instances of the engine's m_SimpleVolumetricCloud with each spot's
+  coverage, density and cloud colour, worn by the level's VolumetricCloud.
 """
 import os
 import sys
@@ -218,78 +220,42 @@ for old in ('M_Sand', 'M_PalmTrunk', 'M_PalmLeaf', 'M_Shark', 'M_Dolphin', 'M_Se
 
 
 # ----------------------------------------------------------------------------------------------
-# Clouds
+# Clouds: the engine's volumetric cloud material, tuned per spot
 # ----------------------------------------------------------------------------------------------
 
-def make_cloud_master():
-    m = recreate('M_Cloud', unreal.Material, unreal.MaterialFactoryNew())
-    m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
-    normal = expr(m, unreal.MaterialExpressionVertexNormalWS, -1600, 0)
-    nz = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=False, g=False, b=True, a=False)
-    mel.connect_material_expressions(normal, '', nz, '')
-    half = expr(m, unreal.MaterialExpressionConstant, -1400, 120, r=0.5)
-    up_scaled = binary(m, unreal.MaterialExpressionMultiply, nz, half, -1250, 0)
-    up_biased = binary(m, unreal.MaterialExpressionAdd, up_scaled, half, -1100, 0)
-    up = expr(m, unreal.MaterialExpressionSaturate, -950, 0)
-    mel.connect_material_expressions(up_biased, '', up, '')
-    # Height within the cloud (the mesh's base is at z = 0): the belly is shaded, the top is bright.
-    local = expr(m, unreal.MaterialExpressionLocalPosition, -1600, -250)
-    local_z = expr(m, unreal.MaterialExpressionComponentMask, -1400, -250, r=False, g=False, b=True, a=False)
-    mel.connect_material_expressions(local, '', local_z, '')
-    ratio = binary(m, unreal.MaterialExpressionDivide, local_z, scalar(m, 'CloudHeight', 2000.0, -1400, -150), -1250, -250)
-    height = expr(m, unreal.MaterialExpressionSaturate, -1100, -250)
-    mel.connect_material_expressions(ratio, '', height, '')
-    mixed = binary(m, unreal.MaterialExpressionAdd,
-                   binary(m, unreal.MaterialExpressionMultiply, height, expr(m, unreal.MaterialExpressionConstant, -1100, -150, r=0.65), -950, -250),
-                   binary(m, unreal.MaterialExpressionMultiply, up, expr(m, unreal.MaterialExpressionConstant, -1100, 100, r=0.35), -950, 50),
-                   -850, -100)
-    soft = expr(m, unreal.MaterialExpressionPower, -700, 0)
-    mel.connect_material_expressions(mixed, '', soft, 'Base')
-    mel.connect_material_expressions(scalar(m, 'ShadeSharpness', 0.8, -950, 150), '', soft, 'Exp')
-    body = expr(m, unreal.MaterialExpressionLinearInterpolate, -600, -100)
-    mel.connect_material_expressions(vector(m, 'ShadowColor', unreal.LinearColor(0.62, 0.74, 0.92, 1.0), -800, -300), '', body, 'A')
-    mel.connect_material_expressions(vector(m, 'TopColor', unreal.LinearColor(1.0, 1.0, 1.0, 1.0), -800, -200), '', body, 'B')
-    mel.connect_material_expressions(soft, '', body, 'Alpha')
-
-    # Sun side: warm the faces turned to the sun.
-    sun_dir = vector(m, 'SunDirection', unreal.LinearColor(0.0, 0.0, 1.0, 0.0), -1600, 400)
-    sun_rgb = expr(m, unreal.MaterialExpressionComponentMask, -1400, 400, r=True, g=True, b=True, a=False)
-    mel.connect_material_expressions(sun_dir, '', sun_rgb, '')
-    facing = binary(m, unreal.MaterialExpressionDotProduct, normal, sun_rgb, -1200, 350)
-    facing_sat = expr(m, unreal.MaterialExpressionSaturate, -1050, 350)
-    mel.connect_material_expressions(facing, '', facing_sat, '')
-    sun_amount = scalar(m, 'SunAmount', 0.35, -1050, 500)
-    sun_tint = vector(m, 'SunTint', unreal.LinearColor(1.0, 0.92, 0.78, 1.0), -1050, 600)
-    warm = binary(m, unreal.MaterialExpressionMultiply, facing_sat, sun_amount, -850, 400)
-    warm_lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -400, 100)
-    mel.connect_material_expressions(body, '', warm_lerp, 'A')
-    mel.connect_material_expressions(binary(m, unreal.MaterialExpressionMultiply, body, sun_tint, -600, 300), '', warm_lerp, 'B')
-    mel.connect_material_expressions(warm, '', warm_lerp, 'Alpha')
-
-    # Silver lining.
-    fresnel = expr(m, unreal.MaterialExpressionFresnel, -600, 600)
-    mel.connect_material_expressions(scalar(m, 'RimPower', 6.0, -800, 650), '', fresnel, 'ExponentIn')
-    rim = binary(m, unreal.MaterialExpressionMultiply, fresnel, scalar(m, 'RimStrength', 0.08, -600, 750), -400, 600)
-    lit = binary(m, unreal.MaterialExpressionAdd, warm_lerp, rim, -200, 200)
-    out = binary(m, unreal.MaterialExpressionMultiply, lit, scalar(m, 'Brightness', 2.5, -400, 350), 0, 200)
-    mel.connect_material_property(out, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.recompile_material(m)
-    save(m, f'{MATERIAL_DIR}/M_Cloud')
-    return m
+# The engine's instance, not its master: the master's cloud pattern, height profile, mask and noise
+# textures are black placeholders, so an instance of it draws no clouds at all. The instance sets
+# the real ones; ours inherit them and change only the spot's parameters.
+CLOUD_PARENT = '/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst'
 
 
-cloud_master = make_cloud_master()
-for spot in ('open', 'flat', 'storm'):
-    cl = world_look.PRESETS[spot]['clouds']
-    sun = world_look.sun_direction(spot)
-    mi = recreate(f'MI_Cloud_{spot}', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    mi.set_editor_property('parent', cloud_master)
-    mel.set_material_instance_vector_parameter_value(mi, 'TopColor', cl['top'])
-    mel.set_material_instance_vector_parameter_value(mi, 'ShadowColor', cl['shadow'])
-    mel.set_material_instance_vector_parameter_value(mi, 'SunTint', cl['sun_tint'])
-    mel.set_material_instance_vector_parameter_value(mi, 'SunDirection', unreal.LinearColor(sun[0], sun[1], sun[2], 0.0))
-    mel.set_material_instance_scalar_parameter_value(mi, 'Brightness', cl['brightness'])
+def make_volumetric_cloud(preset):
+    """MI_VolumetricCloud_<Spot>: the engine's simple volumetric cloud (its default instance) with the spot's coverage,
+    density and colour (world_look.PRESETS[spot]['clouds']['material'])."""
+    parent = unreal.load_asset(CLOUD_PARENT)
+    if not parent:
+        raise RuntimeError(f'{CLOUD_PARENT} not found')
+    name = f'MI_VolumetricCloud_{preset.capitalize()}'
+    mi = recreate(name, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mi.set_editor_property('parent', parent)
+    for param, value in world_look.PRESETS[preset]['clouds']['material'].items():
+        if isinstance(value, unreal.LinearColor):
+            mel.set_material_instance_vector_parameter_value(mi, param, value)
+        else:
+            mel.set_material_instance_scalar_parameter_value(mi, param, value)
     mel.update_material_instance(mi)
-    save(mi, f'{MATERIAL_DIR}/MI_Cloud_{spot}')
+    save(mi, f'{MATERIAL_DIR}/{name}')
+
+
+for spot in ('open', 'flat', 'storm'):
+    make_volumetric_cloud(spot)
+
+# The unlit mesh clouds the levels had before the volumetric clouds came back; nothing uses them.
+for old in ('/Game/Meshes/SM_Cloud0', '/Game/Meshes/SM_Cloud1', '/Game/Meshes/SM_Cloud2',
+            f'{MATERIAL_DIR}/MI_Cloud_open', f'{MATERIAL_DIR}/MI_Cloud_flat', f'{MATERIAL_DIR}/MI_Cloud_storm',
+            f'{MATERIAL_DIR}/M_Cloud'):
+    if assets.does_asset_exist(old):
+        assets.delete_asset(old)
+        print(f'Removed {old}')
 
 print('=== World materials created ===')

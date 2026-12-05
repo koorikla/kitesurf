@@ -2,11 +2,10 @@
 (UWindStreakComponent).
 
 All three are unlit and take their opacity from per-instance custom data 0, so each foam patch,
-spray puff and streak fades on its own. The look is cartoon: crisp edges instead of soft blurs.
+spray puff and streak fades on its own. The look is cartoon: clean shapes, soft where the foam is.
 
-- M_WaterFoam, on flat planes: a disc with a crisp rim and a thinner centre, so
-  the overlapping patches of a wake build a scalloped white trail with lighter water inside,
-  like a painted wake, instead of one blurred stripe.
+- M_WaterFoam, on flat planes: a filled disc with a soft smoothstep edge, so the overlapping
+  patches of a wake merge into one soft, continuous foam trail.
 - M_WaterSpray, on SM_SprayPuff: a puffy white ball, shaded bluish towards its silhouette so each
   puff reads as a little round cloud of water.
 - M_WindStreak, on long thin planes: a crisp line across, tapering to points at both ends.
@@ -14,7 +13,8 @@ spray puff and streak fades on its own. The look is cartoon: crisp edges instead
 They are translucent but small and few (a wake has at most 200 patches, 320 puffs and 170
 streaks), unlit, and need no textures: cheap on the iPhone.
 
-Run:  scripts/run-python.sh scripts/editor/make_water_fx_materials.py
+Run:  scripts/run-python.sh scripts/editor/make_water_fx_materials.py -AllowCommandletRendering -vulkan -RenderOffScreen
+(Materials compile only with a renderer since UE 5.9.)
 """
 import unreal
 
@@ -96,10 +96,14 @@ def make_foam():
     centre = node(m, unreal.MaterialExpressionConstant2Vector, -2200, 450, r=0.5, g=0.5)
     distance = op(m, unreal.MaterialExpressionDistance, uv, centre, -2000, 350)
     d = op(m, unreal.MaterialExpressionMultiply, distance, const(m, 2.0, -2000, 500), -1850, 400)  # 0 centre, 1 edge
-    disc = crisp(m, d, 1.0, 10.0, -1650, 300)
-    core = crisp(m, d, 0.78, 10.0, -1650, 550)
-    # Rim fully opaque, centre at 60%: disc - 0.4 * core.
-    shape = op(m, unreal.MaterialExpressionSubtract, disc, op(m, unreal.MaterialExpressionMultiply, core, const(m, 0.4, -1300, 650), -1150, 600), -1000, 400)
+    # A filled disc: solid over its inner half, then a smoothstep to nothing at the edge. Overlapping
+    # patches merge into one soft, continuous trail with no visible circles.
+    s = unary(m, unreal.MaterialExpressionSaturate,
+              op(m, unreal.MaterialExpressionMultiply,
+                 unary(m, unreal.MaterialExpressionOneMinus, d, -1700, 400), const(m, 1.8, -1700, 550), -1550, 400), -1400, 400)
+    three_minus = op(m, unreal.MaterialExpressionSubtract, const(m, 3.0, -1400, 550),
+                     op(m, unreal.MaterialExpressionMultiply, s, const(m, 2.0, -1400, 650), -1250, 600), -1100, 550)
+    shape = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, s, s, -1250, 400), three_minus, -950, 400)
     opacity = op(m, unreal.MaterialExpressionMultiply, instance_opacity(m), shape, -800, 300)
     color = node(m, unreal.MaterialExpressionVectorParameter, -800, -250, parameter_name='Color', default_value=FOAM_COLOR)
     emissive_and_opacity(m, color, opacity)

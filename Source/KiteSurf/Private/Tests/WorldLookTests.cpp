@@ -8,6 +8,8 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Misc/PackageName.h"
 #include "Materials/MaterialInterface.h"
 #include "KiteSurfSpot.h"
 #include "WaterBodyComponent.h"
@@ -50,9 +52,6 @@ bool FKiteSurfAssetsWorldProps::RunTest(const FString& Parameters)
 		{ TEXT("/Game/Meshes/SM_Rock.SM_Rock"), 150.0f, 800.0f },
 		{ TEXT("/Game/Meshes/SM_Coral.SM_Coral"), 100.0f, 400.0f },
 		{ TEXT("/Game/Meshes/SM_Boat.SM_Boat"), 600.0f, 1000.0f },
-		{ TEXT("/Game/Meshes/SM_Cloud0.SM_Cloud0"), 4000.0f, 9000.0f },
-		{ TEXT("/Game/Meshes/SM_Cloud1.SM_Cloud1"), 4000.0f, 9000.0f },
-		{ TEXT("/Game/Meshes/SM_Cloud2.SM_Cloud2"), 4000.0f, 9000.0f },
 		{ TEXT("/Game/Meshes/SM_SprayPuff.SM_SprayPuff"), 99.0f, 101.0f },
 	};
 	for (const FExpectedProp& Prop : Props)
@@ -85,22 +84,27 @@ bool FKiteSurfAssetsWorldProps::RunTest(const FString& Parameters)
 	{
 		TestNotNull(FString::Printf(TEXT("%s loads"), Path), LoadObject<UMaterialInterface>(nullptr, Path));
 	}
+	// The unlit mesh clouds were retired for the engine's volumetric clouds; their assets are gone.
+	for (const TCHAR* Package : { TEXT("/Game/Meshes/SM_Cloud0"), TEXT("/Game/Meshes/SM_Cloud1"), TEXT("/Game/Meshes/SM_Cloud2"), TEXT("/Game/Materials/M_Cloud") })
+	{
+		TestFalse(FString::Printf(TEXT("%s is gone"), Package), FPackageName::DoesPackageExist(Package));
+	}
 	return true;
 }
 
-// Guards the levels' look (scripts/editor/world_look.py): mesh clouds instead of volumetric ones, a
-// colour grade, one sun, and each spot's stylised ocean.
+// Guards the levels' look (scripts/editor/world_look.py): one volumetric cloud layer wearing the
+// spot's tuned cloud material, a colour grade, one sun, and each spot's ocean.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfLevelWorldLook, "KiteSurf.Level.WorldLook", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfLevelWorldLook::RunTest(const FString& Parameters)
 {
-	struct FExpectedLevel { const TCHAR* Path; const TCHAR* OceanMaterial; };
+	struct FExpectedLevel { const TCHAR* Path; const TCHAR* OceanMaterial; const TCHAR* CloudMaterial; };
 	const FExpectedLevel Levels[] =
 	{
-		{ TEXT("/Game/Maps/L_OpenWater.L_OpenWater"), TEXT("MI_Ocean_Open") },
-		{ TEXT("/Game/Maps/L_FlatWater.L_FlatWater"), TEXT("MI_Ocean_Flat") },
-		{ TEXT("/Game/Maps/L_StormWater.L_StormWater"), TEXT("MI_Ocean_Storm") },
-		{ TEXT("/Game/Maps/L_MainMenu.L_MainMenu"), nullptr },
+		{ TEXT("/Game/Maps/L_OpenWater.L_OpenWater"), TEXT("MI_Ocean_Open"), TEXT("MI_VolumetricCloud_Open") },
+		{ TEXT("/Game/Maps/L_FlatWater.L_FlatWater"), TEXT("MI_Ocean_Flat"), TEXT("MI_VolumetricCloud_Flat") },
+		{ TEXT("/Game/Maps/L_StormWater.L_StormWater"), TEXT("MI_Ocean_Storm"), TEXT("MI_VolumetricCloud_Storm") },
+		{ TEXT("/Game/Maps/L_MainMenu.L_MainMenu"), nullptr, TEXT("MI_VolumetricCloud_Open") },
 	};
 	for (const FExpectedLevel& Expected : Levels)
 	{
@@ -111,24 +115,24 @@ bool FKiteSurfLevelWorldLook::RunTest(const FString& Parameters)
 			continue;
 		}
 
-		int32 VolumetricClouds = 0;
-		for (AActor* Actor : World->PersistentLevel->Actors)
+		const TArray<AVolumetricCloud*> Clouds = LevelActorsOf<AVolumetricCloud>(World);
+		TestEqual(FString::Printf(TEXT("%s has one volumetric cloud layer"), Expected.Path), Clouds.Num(), 1);
+		if (Clouds.Num() > 0)
 		{
-			VolumetricClouds += Actor && Actor->GetClass()->GetName() == TEXT("VolumetricCloud") ? 1 : 0;
+			const UVolumetricCloudComponent* Cloud = Clouds[0]->FindComponentByClass<UVolumetricCloudComponent>();
+			const UMaterialInterface* CloudMaterial = Cloud ? Cloud->GetMaterial() : nullptr;
+			TestTrue(FString::Printf(TEXT("%s's clouds wear %s (%s)"), Expected.Path, Expected.CloudMaterial, CloudMaterial ? *CloudMaterial->GetName() : TEXT("none")),
+				CloudMaterial && CloudMaterial->GetName() == Expected.CloudMaterial);
 		}
-		TestEqual(FString::Printf(TEXT("%s has no volumetric clouds (too dear on the iPhone)"), Expected.Path), VolumetricClouds, 0);
+		TestEqual(FString::Printf(TEXT("%s has a sky atmosphere"), Expected.Path), LevelActorsOf<ASkyAtmosphere>(World).Num(), 1);
 
 		int32 MeshClouds = 0;
 		for (const AStaticMeshActor* Actor : LevelActorsOf<AStaticMeshActor>(World))
 		{
 			const UStaticMesh* Mesh = Actor->GetStaticMeshComponent() ? Actor->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
-			if (Mesh && Mesh->GetName().StartsWith(TEXT("SM_Cloud")))
-			{
-				++MeshClouds;
-				TestFalse(TEXT("Clouds cast no shadows"), Actor->GetStaticMeshComponent()->CastShadow);
-			}
+			MeshClouds += Mesh && Mesh->GetName().StartsWith(TEXT("SM_Cloud")) ? 1 : 0;
 		}
-		TestTrue(FString::Printf(TEXT("%s has a sky of mesh clouds (%d)"), Expected.Path, MeshClouds), MeshClouds >= 15);
+		TestEqual(FString::Printf(TEXT("%s has no mesh clouds left"), Expected.Path), MeshClouds, 0);
 
 		TestEqual(FString::Printf(TEXT("%s has one sun"), Expected.Path), LevelActorsOf<ADirectionalLight>(World).Num(), 1);
 		bool bGraded = false;

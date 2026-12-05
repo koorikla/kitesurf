@@ -42,10 +42,11 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
    - The world's look is three scripts, run in this order before the level scripts:
      `make_water_fx_materials.py` (below), then `scripts/editor/make_world_materials.py` (the ocean
      instances `MI_Ocean*_<Spot>`, the prop master `M_WorldProp` with one `MI_Prop<Slot>` per
-     palette entry, and the cloud material `M_Cloud` with `MI_Cloud_<spot>`), then
+     palette entry, and `MI_VolumetricCloud_<Spot>`, the engine's volumetric cloud material tuned per
+     spot), then
      `scripts/editor/import_spot_assets.py`, which generates (`world_props.py`, pure Python) and
-     imports the props: island, sandbar, shark, dolphin, seagull, rock, coral, boat, the three
-     clouds and `SM_SprayPuff`. Each mesh slot is named after its material. The sand shapes are
+     imports the props: island, sandbar, shark, dolphin, seagull, rock, coral, boat and
+     `SM_SprayPuff`. Each mesh slot is named after its material. The sand shapes are
      mirrored in `KiteSurfSpot.cpp`, and the island, sandbar and shark have triangle budgets in
      `KiteSurf.Assets.NoNaniteOnMobileMeshes`.
    - `scripts/editor/world_look.py` is a module, not a script: each spot's sun, sky, fog, clouds,
@@ -117,6 +118,10 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
   (`nanite_settings.enabled = False`) and keeps the mesh within a phone triangle budget instead;
   `KiteSurf.Assets.NoNaniteOnMobileMeshes` checks every mesh under `/Game`, so a new mesh
   imported with the importer's default fails it.
+- **Materials need a renderer.** Since UE 5.9, `MaterialEditingLibrary.recompile_material` raises
+  in a commandlet without one, after the script has already deleted the old asset. Run the
+  material scripts (`make_water_fx_materials.py`, `make_world_materials.py`, `create_materials.py`)
+  with `-AllowCommandletRendering -vulkan -RenderOffScreen`, as for the levels with water.
 - **Clearing a material graph in place crashes the commandlet.**
   `MaterialEditingLibrary.delete_all_material_expressions` trips an engine assertion (`!IsRooted`)
   under `run-python.sh`, and the script dies without saving, leaving stale assets. To rebuild a

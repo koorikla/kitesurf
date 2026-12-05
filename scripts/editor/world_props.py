@@ -1,4 +1,4 @@
-"""Procedural geometry for the world's props: islands, sandbars, sea life, rocks, coral, a boat, clouds.
+"""Procedural geometry for the world's props: islands, sandbars, sea life, rocks, coral, a boat, spray.
 
 Pure Python (no Unreal imports), so it runs under the editor's Python and under a plain
 interpreter (`python3 scripts/editor/world_props.py [out_dir]` writes the OBJs to look at).
@@ -157,7 +157,7 @@ def add_blob(mesh, material, color, centre, radii, rings=18, segments=32, lump=0
     """A smooth, gently lumpy ellipsoid with one vertex at each pole (no pinched seams).
 
     lump is the relative amplitude of the noise on the radius; floor_z flattens anything below that
-    height (in mesh space) into a soft base, as for a cloud's underside or a rock sitting in sand.
+    height (in mesh space) into a soft base, as for a rock sitting in sand.
     tri_material(centroid) may return a (material, colour) per triangle.
     """
     cos_y, sin_y = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
@@ -355,7 +355,6 @@ HULL = (0.97, 0.96, 0.92)
 TRIM = (0.15, 0.45, 0.85)
 WOOD = (0.70, 0.48, 0.28)
 SAIL = (0.98, 0.94, 0.86)
-CLOUD = (1.0, 1.0, 1.0)
 
 ISLAND_RADII = (2000.0, 1500.0, 350.0)
 ISLAND_CENTRE_Z = -80.0
@@ -637,26 +636,6 @@ def build_boat():
     return mesh
 
 
-def build_cloud(seed):
-    """A puffy cartoon cumulus about 60 m across with a flat-ish base; scaled up when placed."""
-    mesh = Mesh()
-    rng = random.Random(seed)
-    puffs = rng.randint(6, 9)
-    for k in range(puffs):
-        t = (k / (puffs - 1)) - 0.5
-        x = t * 4200.0 + rng.uniform(-300.0, 300.0)
-        y = rng.uniform(-900.0, 900.0)
-        height_bias = 1.0 - abs(t) * 1.2
-        r = rng.uniform(900.0, 1400.0) * (0.6 + 0.6 * max(height_bias, 0.2))
-        z = r * 0.25 + rng.uniform(0.0, 300.0)
-        add_blob(mesh, 'Cloud', CLOUD, (x, y, z), (r * 1.15, r, r * 0.85), rings=10, segments=18,
-                 lump=0.14, lump_freq=1.8, seed=seed * 13 + k, floor_z=0.0)
-    return mesh
-
-
-CLOUD_VARIANTS = 3
-
-
 def build_spray_puff():
     """A 1 m smooth ball for the wake's spray puffs (UBoardWakeComponent scales it to a few cm):
     about 100 triangles instead of the engine sphere's thousands, as there can be 320 at once."""
@@ -679,8 +658,6 @@ def generate_spot(output_dir):
         'SM_Boat': build_boat,
         'SM_SprayPuff': build_spray_puff,
     }
-    for k in range(CLOUD_VARIANTS):
-        builders[f'SM_Cloud{k}'] = (lambda seed=k: build_cloud(seed + 1))
     paths = {}
     for name, builder in builders.items():
         path = os.path.join(output_dir, name[3:].lower() + '.obj')

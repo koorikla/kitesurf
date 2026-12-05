@@ -251,7 +251,7 @@ namespace TrickLoopEntryTestsLocal
 	};
 
 	/** RideLoopTests' TimedReleaseSeconds: the release of the jump button after the send reaches the kite (s). */
-	constexpr float EntryTimedReleaseSeconds = 0.66f;
+	constexpr float EntryTimedReleaseSeconds = 0.60f;
 
 	/**
 	 * What a scripted air bar did in a real jump: the timed send and pop at 30 kn, the bar centred

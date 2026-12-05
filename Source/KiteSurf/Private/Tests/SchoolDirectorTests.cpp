@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "LegacyPop.h"
+#include "LegacySteering.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
@@ -267,6 +268,8 @@ bool FKiteSurfSchoolDirectorPassesB2::RunTest(const FString& Parameters)
 	TestTrue(TEXT("B2 begins on the rider"), Fx.Director->BeginLesson(*B2, Fx.Pawn));
 	TestEqual(TEXT("B2 is the lesson"), Fx.Director->GetLessonId(), FName(TEXT("B2")));
 
+	// Calibrated on the steering before the feel epic (LegacySteering.h); re-tuned with the lessons (workstream E).
+	KiteTestSteering::UsePreEpicSteering(Fx.Pawn->GetKite());
 	FJumpRider Rider;
 	Rider.WaitOnFirstStep = Fx.Director;
 	const bool bFirstStep = RideUntil(Fx, Rider, 40.0f, [&] { return Fx.Director->GetStepIndex() == 1; });

@@ -1342,7 +1342,7 @@ namespace KiteScenario
 		const float WindKnots = 20.0f;
 		const float KiteAreaM2 = 9.0f;
 		const float SendAtSeconds = 10.0f;
-		const float PopAtSeconds = 11.1f;
+		const float PopAtSeconds = 10.9f;
 		const float EndAtSeconds = 20.0f;
 
 		FScriptedRideResult Result;

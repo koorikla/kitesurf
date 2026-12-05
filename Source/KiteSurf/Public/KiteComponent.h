@@ -49,12 +49,14 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnKiteRelaunched);
  * come tight again or it reaches the water. Too much angle of attack stalls it; air on the wrong
  * side of the canopy (overflying the window, or outrunning the wind) luffs it.
  *
- * Steering turns the nose at a rate proportional to airspeed, so the tightest turn has the same
- * radius at any speed; a depowered kite turns more slowly, and the bar reaches the canopy only
- * after a dead time that grows as the bar goes out. A slow kite flying across the window drops its
- * nose. Normally an assist flies it: bar over means travel round the window that way; bar centred
- * lets the kite drift up the window edge to the zenith and sit there, as a real kite does with the
- * bar neutral (or, with bParkHoldAssist, holds it where the bar was centred). With the rider in the
+ * Steering turns the nose at a rate proportional to airspeed (turning it down, never less than at
+ * MinSteeringFlowMS), so the tightest turn has the same radius at any speed above that. A kite depowered past the bar's
+ * middle (FullSteeringSheet) turns more slowly, and the bar reaches the canopy only after a short
+ * dead time that grows as the bar goes out past the middle. A slow kite flying across the window
+ * drops its nose. Normally an assist flies it: bar over means travel round the window that way; bar
+ * centred holds the kite where the bar was centred (bParkHoldAssist, on by default; off, the kite
+ * drifts up the window edge to the zenith and sits there, as a real kite does with the bar neutral).
+ * With the rider in the
  * air (SetRiderAirborne) bar centred flies the kite to the zenith over them and holds it there. The
  * assist judges where the window is from the wind the rider feels across the water: the true wind
  * less their horizontal velocity. With the loop input held the bar turns the kite directly, so
@@ -116,6 +118,17 @@ public:
 	float LoopClockDeg;
 
 	/**
+	 * On the water the LoopClockDeg rule loops the kite only for a bar at least this far over (of 1,
+	 * as it reaches the kite). A smaller bar towards the kite's own side flies it down its side of
+	 * the window, where the floor rule (MinElevationDeg) holds it off the water: that is how a tilt
+	 * or stick player lowers the kite for power without a half-held bar diving it into the water in
+	 * a wide loop. 0 loops for any bar, as before the feel epic. In the air the rule takes any bar.
+	 * Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WaterLoopFullBarThreshold;
+
+	/**
 	 * With the rider in the air (SetRiderAirborne), a bar at least this far over (of 1, the bar as it
 	 * reaches the kite after the dead time) loops the kite its way from anywhere in the window, not
 	 * only from LoopClockDeg round on its own side; reversed to it mid-loop it ends that loop and
@@ -172,9 +185,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Kite")
 	float GetAppliedSteer() const { return AppliedSteer; }
 
-	/** How long the bar takes to reach the canopy at the current sheet (s): SteeringDeadTimeSeconds, plus DepoweredDeadTimeExtraSeconds times (1 - sheet)^DepoweredDeadTimeExponent. */
+	/** How long the bar takes to reach the canopy at the current sheet (s): SteeringDeadTimeSeconds, plus DepoweredDeadTimeExtraSeconds times GetSteeringDepower()^DepoweredDeadTimeExponent. No more than SteeringDeadTimeSeconds from the bar's middle in. */
 	UFUNCTION(BlueprintPure, Category = "Kite")
 	float GetSteeringDeadTimeSeconds() const;
+
+	/**
+	 * How far the bar is out past FullSteeringSheet, 0..1: 0 from there in (the kite steers at its
+	 * best), 1 with the bar right out (it steers at its softest).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Kite")
+	float GetSteeringDepower() const;
+
+	/** The bar's turn rate at the current sheet as a fraction of the turn rate with the bar right in: 1 from FullSteeringSheet in, DepoweredTurnRateFactor with the bar right out. */
+	UFUNCTION(BlueprintPure, Category = "Kite")
+	float GetSteeringTurnRateScale() const;
 
 	/** True while the kite is lying on the water. */
 	UFUNCTION(BlueprintCallable, Category = "Kite")
@@ -500,33 +524,67 @@ public:
 	/**
 	 * Dead time between the bar moving and the canopy answering, with the bar right in (s).
 	 * Research: 100 to 150 ms powered (Elfert, Goehlich and Schmehl 2024, docs/research.md "Steering").
+	 * The game flies a third of that (0.04 s; it was 0.15 before the feel epic): with the wind-up of
+	 * the turn on top, the measured value left the nose 0.28 s behind the bar on the default ride,
+	 * which reads as a kite that does not answer (docs/physics/feel.md, target 0.15 s).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float SteeringDeadTimeSeconds;
 
 	/**
-	 * Extra dead time with the bar right out (s), scaled by how far out it is (DepoweredDeadTimeExponent):
-	 * a depowered kite is slow to answer the bar. Research: 400 to 500 ms in all at minimum power
-	 * (Elfert 2024), so 0.15 + 0.3 = 0.45 s with the bar right out.
+	 * Extra dead time with the bar right out (s), scaled by how far out past the middle it is
+	 * (GetSteeringDepower, DepoweredDeadTimeExponent): a depowered kite is slow to answer the bar.
+	 * Research: 400 to 500 ms in all at minimum power (Elfert 2024), 0.15 + 0.3 = 0.45 s with the bar
+	 * right out. The game keeps the ends at a third of the size: 0.04 + 0.1 = 0.14 s with the bar
+	 * right out (see SteeringDeadTimeSeconds), and none of the extra from the bar's middle in.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float DepoweredDeadTimeExtraSeconds;
 
 	/**
 	 * Turn rate from the bar with the bar right out, as a fraction of the turn rate with it right in;
-	 * in between it follows the sheet. Research: the steering gain falls from 0.35 to 0.15 rad/m from
-	 * full to minimum power, about 0.45 (Elfert 2024, docs/physics/research.md 1.4).
+	 * between there and FullSteeringSheet it follows the sheet (GetSteeringTurnRateScale). Research:
+	 * the steering gain falls from 0.35 to 0.15 rad/m from full to minimum power, about 0.45 (Elfert
+	 * 2024, docs/physics/research.md 1.4). The game uses 0.7: the coupling between depower and
+	 * steering stays, but a rider who has sheeted out to spill a gust can still steer the kite out of
+	 * trouble.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float DepoweredTurnRateFactor;
 
 	/**
-	 * How the extra dead time grows as the bar goes out: DepoweredDeadTimeExtraSeconds times
-	 * (1 - sheet) to this power. 1 is linear in the bar's throw. At 2 the bar's middle, where a rider
-	 * rests it, costs a quarter of the extra rather than half (0.225 s in all, not 0.30): the canopy
-	 * unloads, and its answer to the bar slows, mostly in the last part of the throw. The ends (bar
-	 * right in, bar right out) are the measured values whatever this is. Estimate: the research
-	 * gives the ends, not the shape in between. Linear (1) before the steering-response pass.
+	 * The sheet (0 bar right out, 1 right in) from which the kite steers at its best: from here in
+	 * the bar turns the kite as fast and as soon as with the bar right in, and only a bar pushed out
+	 * past it softens the steering, down to DepoweredTurnRateFactor and up to
+	 * DepoweredDeadTimeExtraSeconds with the bar right out. 0.5 is the bar's middle, where a spring
+	 * loaded bar rests (AKiteRiderPawn::BarNeutralSheet) and where a touch player's bar sits whenever
+	 * the thumb is off the power stick: resting the bar must not cost steering. 1 is the law before
+	 * the feel epic, where the steering softened over the whole throw and the middle turned the kite
+	 * 27% slower and 0.075 s later than the bar right in. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float FullSteeringSheet;
+
+	/**
+	 * The slowest air over the canopy the bar's turn rate is worked out for when the bar turns the
+	 * kite's nose down (m/s). The turn rate is the chordwise airspeed over the turning radius, so a
+	 * kite that has lost its airspeed (a big kite in light wind, a kite parked at the window edge, one
+	 * that has just been stopped) would barely answer the bar and could not be dived for speed. Below
+	 * this a nose-down turn is as quick as at it, so a slow kite turns down tighter than
+	 * MinTurnRadiusCm. Turning the nose up is left to the airspeed the kite has: a floor on that turn
+	 * points a stalled kite up the window before it can climb and it sinks into the water (a 12 m^2
+	 * kite dropped at the window's edge in 15 kn went in with any floor from 6 m/s). 0 is the plain
+	 * law. On the default ride the kite is faster than this and nothing changes. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.0"))
+	float MinSteeringFlowMS;
+
+	/**
+	 * How the extra dead time grows as the bar goes out past FullSteeringSheet:
+	 * DepoweredDeadTimeExtraSeconds times GetSteeringDepower() to this power. 1 is linear in that
+	 * part of the bar's throw. At 2 a bar a quarter of the throw out costs a quarter of the extra
+	 * rather than half: the canopy unloads, and its answer to the bar slows, mostly in the last part
+	 * of the throw. Estimate: the research gives the ends, not the shape in between.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Steering", meta = (ClampMin = "0.5", ClampMax = "4.0"))
 	float DepoweredDeadTimeExponent;
@@ -550,7 +608,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0", ClampMax = "90.0"))
 	float ZenithDriftMaxHeadingDeg;
 
-	/** With the bar centred, hold the kite at the clock position it had when the bar was centred, instead of letting it drift up to 12. */
+	/**
+	 * With the bar centred, hold the kite at the clock position it had when the bar was centred,
+	 * instead of letting it drift up to 12. On by default since the feel epic: a kite that climbs to
+	 * 12 by itself takes the power with it and the board stops (docs/physics/feel.md, hands-off
+	 * planing share 0.22). The kite school turns it off for lessons without FLessonAssists::bAutoPark.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist")
 	bool bParkHoldAssist;
 
@@ -574,6 +637,25 @@ public:
 	/** ...up to this much (deg). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning")
 	float ParkHoldMaxDeg;
+
+	/**
+	 * With bParkHoldAssist, where a centred bar holds the kite after a landing (deg of clock from 12,
+	 * on the side the board is travelling). In the air a centred bar keeps the kite overhead
+	 * (AirborneZenithGain); held there on the water it lifts without pulling and the rider stops, so
+	 * the hold brings it down to here instead. A kite already lower on that side stays where it is.
+	 * 0 holds the kite wherever the landing left it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float LandingParkClockDeg;
+
+	/**
+	 * How hard the nose is turned to bring the kite down to LandingParkClockDeg after a landing (deg
+	 * of heading off "out"; ParkHoldMaxDeg is the least). It is a redirect: the kite comes down
+	 * through the window in front and pulls the rider out of the landing. Within 10 deg of the hold it
+	 * is the ordinary park hold again.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0", ClampMax = "120.0"))
+	float LandingRedirectHeadingDeg;
 
 	/**
 	 * The rider says each step whether they are in the air (the pawn does, from the board). In the air
@@ -879,6 +961,10 @@ protected:
 	FVector BarRightEnd = FVector::ZeroVector;
 	bool bHasBarEnds = false;
 	bool bHasParkClock;
+	/** The airborne overhead hold flew the kite last; the next park hold is a landing. */
+	bool bHeldOverheadAirborne = false;
+	/** The park hold is still bringing the kite down after a landing (LandingRedirectHeadingDeg). */
+	bool bLandingRedirect = false;
 	bool bPlacementPending;
 	bool bLoopHeld;
 	bool bRiderAirborne = false;

@@ -119,6 +119,20 @@ namespace SteeringResponse
 		return R;
 	}
 
+	/**
+	 * The bar's dead time and depower coupling as they were before the feel epic: 0.15 s with the bar
+	 * right in, 0.3 s more right out, linear over the whole throw (0.30 s at the middle), and the turn
+	 * rate falling to 0.45 right out over the whole throw.
+	 */
+	void UseSteeringBeforeTheFeelEpic(UKiteComponent* Kite)
+	{
+		Kite->SteeringDeadTimeSeconds = 0.15f;
+		Kite->DepoweredDeadTimeExtraSeconds = 0.3f;
+		Kite->DepoweredDeadTimeExponent = 1.0f;
+		Kite->DepoweredTurnRateFactor = 0.45f;
+		Kite->FullSteeringSheet = 1.0f;
+	}
+
 	/** Angle between the drawn bar's span (left end to right end) and another span (deg). */
 	float AngleBetweenDeg(const FVector& A, const FVector& B)
 	{
@@ -211,9 +225,9 @@ bool FKiteSurfSteeringFullStickIsFullBar::RunTest(const FString& Parameters)
 }
 
 // From the bar's middle, where the player rests it, a full stick reaches the kite within its dead
-// time (0.225 s; it was 0.30 s while the depower's extra dead time grew linearly over the bar's
-// throw) and the kite is turning its way well before it did. Each case is flown twice: as now, and
-// with the linear dead time it had before (DepoweredDeadTimeExponent 1). Bar right in nothing changes.
+// time (0.04 s, the same as with the bar right in; before the feel epic it was 0.30 s at the middle
+// and 0.15 s right in) and the kite is turning its way well before it did. Each case is flown twice:
+// as now, and with the steering of before (UseSteeringBeforeTheFeelEpic).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSteeringFullBarBitesQuickly, "KiteSurf.Steering.FullBarBitesQuickly", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfSteeringFullBarBitesQuickly::RunTest(const FString& Parameters)
@@ -236,7 +250,7 @@ bool FKiteSurfSteeringFullBarBitesQuickly::RunTest(const FString& Parameters)
 				}
 				if (bBefore)
 				{
-					F.Kite->DepoweredDeadTimeExponent = 1.0f;
+					UseSteeringBeforeTheFeelEpic(F.Kite);
 				}
 				F.Simulate(3.0f);
 				const float ClockDeg = F.Kite->GetClockDeg();
@@ -255,10 +269,10 @@ bool FKiteSurfSteeringFullBarBitesQuickly::RunTest(const FString& Parameters)
 				Now.TurnsItsWaySeconds > 0.0f && Now.TurnsItsWaySeconds <= DeadTime[0] + 0.1f);
 			if (Sheet < 1.0f)
 			{
-				TestNearlyEqual(TEXT("At the bar's middle the dead time is 0.225 s (s)"), DeadTime[0], 0.225f, 0.001f);
+				TestNearlyEqual(TEXT("At the bar's middle the dead time is the bar-in 0.04 s (s)"), DeadTime[0], 0.04f, 0.001f);
 				TestNearlyEqual(TEXT("where it was 0.30 s (s)"), DeadTime[1], 0.30f, 0.001f);
-				TestTrue(FString::Printf(TEXT("%s: the kite turns its way at least 0.06 s sooner than before (%.3f s against %.3f s)"), *What, Now.TurnsItsWaySeconds, Before.TurnsItsWaySeconds),
-					Now.TurnsItsWaySeconds <= Before.TurnsItsWaySeconds - 0.06f);
+				TestTrue(FString::Printf(TEXT("%s: the kite turns its way at least 0.2 s sooner than before (%.3f s against %.3f s)"), *What, Now.TurnsItsWaySeconds, Before.TurnsItsWaySeconds),
+					Now.TurnsItsWaySeconds <= Before.TurnsItsWaySeconds - 0.2f);
 				TestTrue(FString::Printf(TEXT("%s: at 0.3 s it turns at least 40 deg/s, where before it had not started (%.0f against %.0f deg/s)"), *What, Now.RateAt03, Before.RateAt03),
 					Now.RateAt03 >= 40.0f && Before.RateAt03 < 20.0f);
 				TestTrue(FString::Printf(TEXT("%s: and at 0.4 s at least 70%% of the most it reaches in the first second (%.0f of %.0f deg/s)"), *What, Now.RateAt04, Now.PeakRate),
@@ -266,7 +280,9 @@ bool FKiteSurfSteeringFullBarBitesQuickly::RunTest(const FString& Parameters)
 			}
 			else
 			{
-				TestNearlyEqual(FString::Printf(TEXT("%s: bar right in, the response is what it was (s)"), *What), Now.TurnsItsWaySeconds, Before.TurnsItsWaySeconds, 1e-4f);
+				TestNearlyEqual(TEXT("Bar right in the dead time is 0.04 s (s)"), DeadTime[0], 0.04f, 0.001f);
+				TestTrue(FString::Printf(TEXT("%s: bar right in, the kite turns its way at least 0.08 s sooner than before (%.3f s against %.3f s)"), *What, Now.TurnsItsWaySeconds, Before.TurnsItsWaySeconds),
+					Now.TurnsItsWaySeconds <= Before.TurnsItsWaySeconds - 0.08f);
 				TestTrue(FString::Printf(TEXT("%s: turning at least 100 deg/s at 0.3 s (%.0f)"), *What, Now.RateAt03), Now.RateAt03 >= 100.0f);
 			}
 		}
@@ -275,8 +291,8 @@ bool FKiteSurfSteeringFullBarBitesQuickly::RunTest(const FString& Parameters)
 }
 
 // A full-stick reversal: the kite is sent across the window with the bar hard left, then the stick
-// goes hard right. The kite's turn swings round to the new side sooner than with the linear dead
-// time of before (DepoweredDeadTimeExponent 1), and is turning that way hard at 0.4 s.
+// goes hard right. The kite's turn swings round to the new side sooner than with the steering of
+// before the feel epic (UseSteeringBeforeTheFeelEpic), and is turning that way hard at 0.4 s.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSteeringReversalRedirects, "KiteSurf.Steering.ReversalRedirects", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfSteeringReversalRedirects::RunTest(const FString& Parameters)
@@ -294,7 +310,7 @@ bool FKiteSurfSteeringReversalRedirects::RunTest(const FString& Parameters)
 		}
 		if (bBefore)
 		{
-			F.Kite->DepoweredDeadTimeExponent = 1.0f;
+			UseSteeringBeforeTheFeelEpic(F.Kite);
 		}
 		F.Simulate(3.0f);
 		const FResponse Send = HoldStick(F, -1.0f, 1.0f);
@@ -315,9 +331,10 @@ bool FKiteSurfSteeringReversalRedirects::RunTest(const FString& Parameters)
 	return true;
 }
 
-// The depower's cost to the dead time sits in the last part of the bar's throw: the ends are the
-// research's (100 to 150 ms powered, 400 to 500 ms depowered), and the middle costs a quarter of the
-// extra rather than half.
+// The depower's cost to the dead time sits in the outer half of the bar's throw: from the middle in
+// it is the bar-in dead time (a third of the research's 100 to 150 ms powered), and it grows only
+// as the bar goes out past the middle, to under 0.15 s right out (the research's 400 to 500 ms
+// depowered, also cut to a third).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSteeringDepowerCostAtTheEnd, "KiteSurf.Steering.DepowerCostAtTheEndOfTheThrow", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfSteeringDepowerCostAtTheEnd::RunTest(const FString& Parameters)
@@ -334,19 +351,30 @@ bool FKiteSurfSteeringDepowerCostAtTheEnd::RunTest(const FString& Parameters)
 	const float In = DeadAt(1.0f);
 	const float Middle = DeadAt(0.5f);
 	const float Out = DeadAt(0.0f);
-	TestTrue(FString::Printf(TEXT("Bar right in, the dead time is 100 to 150 ms (%.3f s)"), In), In >= 0.1f - KINDA_SMALL_NUMBER && In <= 0.15f + KINDA_SMALL_NUMBER);
-	TestTrue(FString::Printf(TEXT("Bar right out, 400 to 500 ms (%.3f s)"), Out), Out >= 0.4f - KINDA_SMALL_NUMBER && Out <= 0.5f);
-	TestTrue(FString::Printf(TEXT("At the middle, under the halfway point (%.3f s against %.3f s)"), Middle, 0.5f * (In + Out)), Middle < 0.5f * (In + Out));
-	TestNearlyEqual(TEXT("a quarter of the extra (s)"), Middle, In + 0.25f * (Out - In), 0.002f);
+	const float Quarter = DeadAt(0.25f);
+	TestTrue(FString::Printf(TEXT("Bar right in, the dead time is 30 to 60 ms (%.3f s)"), In), In >= 0.03f - KINDA_SMALL_NUMBER && In <= 0.06f + KINDA_SMALL_NUMBER);
+	TestTrue(FString::Printf(TEXT("Bar right out, 100 to 150 ms (%.3f s)"), Out), Out >= 0.1f - KINDA_SMALL_NUMBER && Out <= 0.15f);
+	TestNearlyEqual(TEXT("At the middle it is the bar-in dead time (s)"), Middle, In, 1e-4f);
+	TestNearlyEqual(TEXT("Halfway from the middle out, a quarter of the extra (s)"), Quarter, In + 0.25f * (Out - In), 0.002f);
 	float Previous = DeadAt(1.0f);
-	bool bRises = true;
+	bool bNeverFalls = true;
+	bool bRisesPastTheMiddle = true;
 	for (float Sheet = 0.95f; Sheet >= -KINDA_SMALL_NUMBER; Sheet -= 0.05f)
 	{
 		const float Dead = DeadAt(FMath::Max(Sheet, 0.0f));
-		bRises &= Dead > Previous;
+		bNeverFalls &= Dead >= Previous - KINDA_SMALL_NUMBER;
+		if (Sheet < 0.5f - 0.025f)
+		{
+			bRisesPastTheMiddle &= Dead > Previous;
+		}
+		else
+		{
+			bNeverFalls &= FMath::IsNearlyEqual(Dead, In, 1e-4f);
+		}
 		Previous = Dead;
 	}
-	TestTrue(TEXT("It grows strictly as the bar goes out"), bRises);
+	TestTrue(TEXT("From the middle in it does not change, and it never falls as the bar goes out"), bNeverFalls);
+	TestTrue(TEXT("It grows strictly as the bar goes out past the middle"), bRisesPastTheMiddle);
 	return true;
 }
 
@@ -460,13 +488,13 @@ bool FKiteSurfKiteLightWindTurnRate::RunTest(const FString& Parameters)
 	F.Kite->SetLoopHeld(true);
 	const FResponse R = HoldStick(F, 1.0f, 1.5f);
 	const float AirspeedMS = F.Kite->GetAirspeedCmS() / 100.0f;
-	AddInfo(FString::Printf(TEXT("12 kn, %.0f m^2: full bar at %.2f s, its way at %.2f s, %.0f deg/s at 0.4 s, peak %.0f deg/s, airspeed %.1f m/s"),
-		F.Kite->AreaM2, R.FullAppliedSeconds, R.TurnsItsWaySeconds, R.RateAt04, R.PeakRate, AirspeedMS));
+	UE_LOG(LogKiteSurf, Display, TEXT("LightWindTurnRate: 12 kn, %.0f m^2: full bar at %.2f s, its way at %.2f s, %.0f deg/s at 0.4 s, peak %.0f deg/s, airspeed %.1f m/s, crashed %d, finite %d, elevation %.0f"),
+		F.Kite->AreaM2, R.FullAppliedSeconds, R.TurnsItsWaySeconds, R.RateAt04, R.PeakRate, AirspeedMS, R.bCrashed, R.bFinite, F.Kite->GetElevationDeg());
 	TestTrue(TEXT("The kite never goes in"), !R.bCrashed && R.bFinite);
 	TestTrue(TEXT("The full bar is at the kite within the dead time"), R.FullAppliedSeconds > 0.0f && R.FullAppliedSeconds <= F.Kite->GetSteeringDeadTimeSeconds() + 0.05f);
 	TestTrue(TEXT("It turns its way within 0.4 s"), R.TurnsItsWaySeconds > 0.0f && R.TurnsItsWaySeconds <= 0.4f);
 	TestTrue(TEXT("At full bar in 12 kn it turns at 45 deg/s or more"), R.PeakRate >= 45.0f);
-	TestTrue(TEXT("and at no more than the turn law allows for its airspeed (about 1.2 x airspeed / turn radius)"), R.PeakRate <= FMath::RadiansToDegrees(1.2f * F.Kite->GetAirspeedCmS() / F.Kite->MinTurnRadiusCm) + 15.0f);
+	TestTrue(TEXT("and at no more than the turn law allows for its airspeed or MinSteeringFlowMS, whichever is more (about 1.2 x that / turn radius)"), R.PeakRate <= FMath::RadiansToDegrees(1.2f * FMath::Max(F.Kite->GetAirspeedCmS(), 100.0f * F.Kite->MinSteeringFlowMS) / F.Kite->MinTurnRadiusCm) + 15.0f);
 	return true;
 }
 

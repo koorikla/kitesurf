@@ -467,12 +467,17 @@ namespace KiteFeel
 		Ride.PlaceAtRest();
 		Ride.Simulate(2.0f);
 		const float Side = 1.0f;
+		// The hands dive the kite and keep it low, between 50 and 65 on the clock. The band was 35 to 60
+		// while a centred bar let the kite climb back to 12 and every climb was followed by another dive;
+		// the kite now stays where the bar leaves it, and left at 36 it is too high to keep a board planing.
+		const float WaterStartLowClockDeg = 50.0f;
+		const float WaterStartHighClockDeg = 65.0f;
 		const int32 TakeoffsBefore = Ride.UnpoppedTakeoffs;
 		Ride.MaxHeightCm = 0.0f;
 		float PlaningFor = 0.0f;
 		for (float T = 0.0f; T < TimeoutSeconds; T += FrameSeconds)
 		{
-			Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+			Ride.HoldKiteBetween(Side, WaterStartLowClockDeg, WaterStartHighClockDeg);
 			Ride.Frame();
 			PlaningFor = (Ride.Board->IsPlaning() && !Ride.Board->IsFloating() && !Ride.IsAirborne()) ? PlaningFor + FrameSeconds : 0.0f;
 			if (PlaningFor >= 2.0f)
@@ -486,7 +491,7 @@ namespace KiteFeel
 			const float PlaningBefore = Ride.PlaningSeconds;
 			for (float T = 0.0f; T < RideOnSeconds; T += FrameSeconds)
 			{
-				Ride.HoldKiteBetween(Side, 35.0f, 60.0f);
+				Ride.HoldKiteBetween(Side, WaterStartLowClockDeg, WaterStartHighClockDeg);
 				Ride.Frame();
 			}
 			Out.PlaningShare = (Ride.PlaningSeconds - PlaningBefore) / RideOnSeconds;

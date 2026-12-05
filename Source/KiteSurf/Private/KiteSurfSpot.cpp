@@ -10,7 +10,7 @@
 
 namespace
 {
-	// The ellipsoids in scripts/editor/generate_mesh_objs.py (ISLAND_RADII, SANDBAR_RADII and
+	// The ellipsoids in scripts/editor/world_props.py (ISLAND_RADII, SANDBAR_RADII and
 	// their centre depths). Change them together.
 	const FVector IslandRadii(2000.0f, 1500.0f, 350.0f);
 	const float IslandCentreZ = -80.0f;
@@ -69,6 +69,12 @@ AKiteSurfSpot::AKiteSurfSpot()
 	SandbarMesh = SandbarFinder.Succeeded() ? SandbarFinder.Object : nullptr;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SharkFinder(TEXT("/Game/Meshes/SM_Shark"));
 	SharkMesh = SharkFinder.Succeeded() ? SharkFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SeagullFinder(TEXT("/Game/Meshes/SM_Seagull"));
+	SeagullMesh = SeagullFinder.Succeeded() ? SeagullFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BoatFinder(TEXT("/Game/Meshes/SM_Boat"));
+	BoatMesh = BoatFinder.Succeeded() ? BoatFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> DolphinFinder(TEXT("/Game/Meshes/SM_Dolphin"));
+	DolphinMesh = DolphinFinder.Succeeded() ? DolphinFinder.Object : nullptr;
 }
 
 void AKiteSurfSpot::Setup(AKiteRiderPawn* InRider, const FVector& Origin, const FVector& DownwindDir, bool bIslands, bool bSandbars, bool bSharks)
@@ -93,6 +99,7 @@ void AKiteSurfSpot::SetFeatures(bool bIslands, bool bSandbars, bool bSharks)
 
 	Obstacles.Reset();
 	Sharks.Reset();
+	Ambient.Reset();
 	if (!bHasLayout)
 	{
 		RebuildVisuals();
@@ -144,6 +151,50 @@ void AKiteSurfSpot::SetFeatures(bool bIslands, bool bSandbars, bool bSharks)
 		}
 	}
 
+	// Life round the spot, for the eye only: gulls wheeling over each island, a boat at anchor off
+	// the first one, and a pod of dolphins leaping on a wide circle ahead of the start, upwind.
+	int32 IslandIndex = 0;
+	for (const FSpotObstacle& Obstacle : Obstacles)
+	{
+		if (Obstacle.Type != ESpotObstacleType::Island)
+		{
+			continue;
+		}
+		for (int32 Gull = 0; Gull < 3; ++Gull)
+		{
+			FSpotAmbient Bird;
+			Bird.Kind = ESpotAmbientKind::Seagull;
+			Bird.Centre = Obstacle.Centre + FVector2D(300.0f * Gull, -200.0f * Gull);
+			Bird.RadiusCm = 2600.0f + 700.0f * Gull;
+			Bird.HeightCm = 1600.0f + 500.0f * ((Gull + IslandIndex) % 3);
+			Bird.AngleDeg = 120.0f * Gull + 40.0f * IslandIndex;
+			Bird.SpeedDegS = (Gull % 2 == 0 ? 1.0f : -1.0f) * (16.0f - 2.0f * Gull);
+			Bird.Phase = 1.3f * Gull + 0.7f * IslandIndex;
+			Ambient.Add(Bird);
+		}
+		if (IslandIndex == 0)
+		{
+			// Moored off the island's side, clear of its sand.
+			FSpotAmbient Boat;
+			Boat.Kind = ESpotAmbientKind::Boat;
+			Boat.Centre = Obstacle.Centre + FVector2D(0.0f, IslandRadii.Y + 1400.0f).GetRotated(Obstacle.YawDeg);
+			Boat.AngleDeg = Obstacle.YawDeg + 35.0f;
+			Ambient.Add(Boat);
+		}
+		++IslandIndex;
+	}
+	for (int32 Dolphin = 0; Dolphin < 3; ++Dolphin)
+	{
+		FSpotAmbient Swimmer;
+		Swimmer.Kind = ESpotAmbientKind::Dolphin;
+		Swimmer.Centre = Origin + Across * 12000.0f - Down * 5000.0f;
+		Swimmer.RadiusCm = 7000.0f + 250.0f * Dolphin;
+		Swimmer.AngleDeg = -8.0f * Dolphin;
+		Swimmer.SpeedDegS = 8.0f;
+		Swimmer.Phase = 0.35f * Dolphin;
+		Ambient.Add(Swimmer);
+	}
+
 	RebuildVisuals();
 }
 
@@ -187,6 +238,97 @@ void AKiteSurfSpot::RebuildVisuals()
 		Mesh->SetStaticMesh(SharkMesh);
 	}
 	UpdateSharkVisuals();
+
+	Sync(AmbientMeshes, Ambient.Num());
+	for (int32 Index = 0; Index < Ambient.Num(); ++Index)
+	{
+		UStaticMeshComponent* Mesh = AmbientMeshes[Index];
+		switch (Ambient[Index].Kind)
+		{
+		case ESpotAmbientKind::Seagull: Mesh->SetStaticMesh(SeagullMesh); Mesh->SetCastShadow(false); break;
+		case ESpotAmbientKind::Boat: Mesh->SetStaticMesh(BoatMesh); break;
+		case ESpotAmbientKind::Dolphin: Mesh->SetStaticMesh(DolphinMesh); break;
+		}
+	}
+	UpdateAmbientVisuals();
+}
+
+float AKiteSurfSpot::WaterHeightAt(const FVector2D& XY) const
+{
+	float Height = SpotOrigin.Z;
+	if (const UBoardMovementComponent* Board = Rider ? Rider->GetBoardMovement() : nullptr)
+	{
+		FVector Normal = FVector::UpVector;
+		Board->SampleWaterSurface(FVector(XY.X, XY.Y, 0.0f), Height, Normal);
+	}
+	return Height;
+}
+
+void AKiteSurfSpot::StepAmbientLife(float DeltaTime)
+{
+	AmbientSeconds += DeltaTime;
+	for (FSpotAmbient& Thing : Ambient)
+	{
+		Thing.AngleDeg = FMath::Fmod(Thing.AngleDeg + Thing.SpeedDegS * DeltaTime, 360.0f);
+	}
+	UpdateAmbientVisuals();
+}
+
+FTransform AKiteSurfSpot::GetAmbientTransform(int32 Index) const
+{
+	if (!Ambient.IsValidIndex(Index))
+	{
+		return FTransform::Identity;
+	}
+	const FSpotAmbient& Thing = Ambient[Index];
+	const float Time = AmbientSeconds + Thing.Phase;
+	switch (Thing.Kind)
+	{
+	case ESpotAmbientKind::Seagull:
+	{
+		// Wheeling on its circle, banked into the turn, rising and sinking a little on the breeze.
+		const FVector2D XY = Thing.Centre + FVector2D(Thing.RadiusCm, 0.0f).GetRotated(Thing.AngleDeg);
+		const float Turn = Thing.SpeedDegS >= 0.0f ? 1.0f : -1.0f;
+		const float Z = SpotOrigin.Z + Thing.HeightCm + 120.0f * FMath::Sin(0.6f * Time);
+		const FRotator Rotation(4.0f * FMath::Sin(0.6f * Time + 1.0f), Thing.AngleDeg + 90.0f * Turn, 22.0f * Turn);
+		return FTransform(Rotation, FVector(XY.X, XY.Y, Z), FVector(1.4f));
+	}
+	case ESpotAmbientKind::Boat:
+	{
+		// Riding the swell at anchor: heaving with the water, rocking and swinging gently.
+		const float Z = WaterHeightAt(Thing.Centre);
+		const FRotator Rotation(2.5f * FMath::Sin(0.9f * Time), Thing.AngleDeg + 5.0f * FMath::Sin(0.15f * Time), 4.0f * FMath::Sin(0.7f * Time + 0.5f));
+		return FTransform(Rotation, FVector(Thing.Centre.X, Thing.Centre.Y, Z), FVector::OneVector);
+	}
+	case ESpotAmbientKind::Dolphin:
+	default:
+	{
+		// Swims its circle under the surface and leaps clear for 1.3 s in every 5.
+		const FVector2D XY = Thing.Centre + FVector2D(Thing.RadiusCm, 0.0f).GetRotated(Thing.AngleDeg);
+		const float Water = WaterHeightAt(XY);
+		const float LeapSeconds = 1.3f;
+		const float Cycle = FMath::Fmod(Time, 5.0f);
+		float Z = Water - 140.0f;
+		float Pitch = 0.0f;
+		if (Cycle < LeapSeconds)
+		{
+			const float S = Cycle / LeapSeconds;
+			Z = Water - 40.0f + 230.0f * FMath::Sin(PI * S);
+			Pitch = 40.0f * FMath::Cos(PI * S);
+		}
+		return FTransform(FRotator(Pitch, Thing.AngleDeg + 90.0f, 0.0f), FVector(XY.X, XY.Y, Z), FVector::OneVector);
+	}
+	}
+}
+
+void AKiteSurfSpot::UpdateAmbientVisuals()
+{
+	for (int32 Index = 0; Index < Ambient.Num() && Index < AmbientMeshes.Num(); ++Index)
+	{
+		const FTransform Transform = GetAmbientTransform(Index);
+		AmbientMeshes[Index]->SetWorldLocationAndRotation(Transform.GetLocation(), Transform.GetRotation());
+		AmbientMeshes[Index]->SetWorldScale3D(Transform.GetScale3D());
+	}
 }
 
 void AKiteSurfSpot::UpdateSharkVisuals()
@@ -194,7 +336,8 @@ void AKiteSurfSpot::UpdateSharkVisuals()
 	for (int32 Index = 0; Index < Sharks.Num() && Index < SharkMeshes.Num(); ++Index)
 	{
 		const FSpotShark& Shark = Sharks[Index];
-		SharkMeshes[Index]->SetWorldLocationAndRotation(FVector(Shark.Position.X, Shark.Position.Y, SpotOrigin.Z), FRotator(0.0f, Shark.HeadingDeg, 0.0f));
+		// On the moving surface, so the fin rides the swell instead of sinking into a crest.
+		SharkMeshes[Index]->SetWorldLocationAndRotation(FVector(Shark.Position.X, Shark.Position.Y, WaterHeightAt(Shark.Position)), FRotator(0.0f, Shark.HeadingDeg, 0.0f));
 	}
 }
 
@@ -254,6 +397,7 @@ void AKiteSurfSpot::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	StepSpot(DeltaTime);
+	StepAmbientLife(DeltaTime);
 }
 
 void AKiteSurfSpot::StepSpot(float DeltaTime)

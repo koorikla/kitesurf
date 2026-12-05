@@ -15,7 +15,7 @@ enum class ESpotObstacleType : uint8
 	Sandbar
 };
 
-/** A piece of sand in the water. Its shape is the top of a flattened ellipsoid, as built by generate_mesh_objs.py. */
+/** A piece of sand in the water. Its shape is the top of a flattened ellipsoid, as built by scripts/editor/world_props.py. */
 USTRUCT(BlueprintType)
 struct FSpotObstacle
 {
@@ -61,6 +61,29 @@ struct FSpotShark
 	float CalmSeconds = 0.0f;
 };
 
+/** Scenery that moves but takes no part in the ride: gulls over the islands, a boat at anchor, dolphins. */
+enum class ESpotAmbientKind : uint8
+{
+	Seagull,
+	Boat,
+	Dolphin
+};
+
+struct FSpotAmbient
+{
+	ESpotAmbientKind Kind = ESpotAmbientKind::Seagull;
+	/** Centre of its circle on the water, or where it is moored (cm). */
+	FVector2D Centre = FVector2D::ZeroVector;
+	float RadiusCm = 0.0f;
+	/** Height above the water: a gull's cruising height (cm). */
+	float HeightCm = 0.0f;
+	float AngleDeg = 0.0f;
+	/** Round the circle; negative is clockwise (deg/s). */
+	float SpeedDegS = 0.0f;
+	/** Offsets its bob, flap or leap in time (s). */
+	float Phase = 0.0f;
+};
+
 /**
  * What is in the water at the spot: islands and sandbars to ride round or jump over, and sharks.
  * Spawned by the game mode when a ride starts, laid out around the start position relative to
@@ -90,6 +113,13 @@ public:
 	void StepSpot(float DeltaTime);
 
 	const TArray<FSpotObstacle>& GetObstacles() const { return Obstacles; }
+	const TArray<FSpotAmbient>& GetAmbientLife() const { return Ambient; }
+
+	/** Moves the gulls, the boat and the dolphins on by DeltaTime. Tick calls this; it never touches the ride. */
+	void StepAmbientLife(float DeltaTime);
+
+	/** Where an ambient creature or boat is drawn now, and how it is turned (world space). */
+	FTransform GetAmbientTransform(int32 Index) const;
 	const TArray<FSpotShark>& GetSharks() const { return Sharks; }
 	TArray<FSpotShark>& GetMutableSharks() { return Sharks; }
 
@@ -133,6 +163,8 @@ public:
 private:
 	void RebuildVisuals();
 	void UpdateSharkVisuals();
+	void UpdateAmbientVisuals();
+	float WaterHeightAt(const FVector2D& XY) const;
 	void CrashRider(const FString& Event, const FVector& PutBackAt);
 	FVector FindWaterNear(const FVector& From, const FVector& TowardsDir) const;
 
@@ -153,6 +185,21 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> SharkMesh;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> AmbientMeshes;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> SeagullMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> BoatMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> DolphinMesh;
+
+	TArray<FSpotAmbient> Ambient;
+	float AmbientSeconds = 0.0f;
 
 	TArray<FSpotObstacle> Obstacles;
 	TArray<FSpotShark> Sharks;

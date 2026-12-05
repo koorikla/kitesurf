@@ -39,8 +39,20 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      Keep the art 8 bits per channel: a 16-bit PNG imports as linear data and looks washed out.
      When `scripts/render-menu-video.sh` has filmed the menu videos (`Content/Movies/*.webm`), the
      stills use a frame of the film, so run that first, then this.
-   - `scripts/editor/import_spot_assets.py` generates and imports the island, sandbar and shark
-     meshes and their materials. Their sand shapes are mirrored in `KiteSurfSpot.cpp`.
+   - The world's look is three scripts, run in this order before the level scripts:
+     `make_water_fx_materials.py` (below), then `scripts/editor/make_world_materials.py` (the ocean
+     instances `MI_Ocean*_<Spot>`, the prop master `M_WorldProp` with one `MI_Prop<Slot>` per
+     palette entry, and the cloud material `M_Cloud` with `MI_Cloud_<spot>`), then
+     `scripts/editor/import_spot_assets.py`, which generates (`world_props.py`, pure Python) and
+     imports the props: island, sandbar, shark, dolphin, seagull, rock, coral, boat, the three
+     clouds and `SM_SprayPuff`. Each mesh slot is named after its material. The sand shapes are
+     mirrored in `KiteSurfSpot.cpp`, and the island, sandbar and shark have triangle budgets in
+     `KiteSurf.Assets.NoNaniteOnMobileMeshes`.
+   - `scripts/editor/world_look.py` is a module, not a script: each spot's sun, sky, fog, clouds,
+     colour grade and ocean colours (`PRESETS`). The level scripts call
+     `world_look.spawn_environment(<spot>)` and `world_look.style_ocean(...)`; change a spot's look
+     there and rerun its level script. `scripts/capture-world-shots.sh <label>` takes comparison
+     screenshots of every spot with Lumen off, at desktop and phone sizes.
    - `scripts/editor/import_rider_parts.py` generates (`rider_meshes.py`) and imports everything
      rider: one skinned mesh per outfit (`SK_Rider<Outfit>` and its skeleton, written as glTF and
      imported through Interchange under `/Game/Characters/Riders/`, in the folders it lays out) that
@@ -65,7 +77,8 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
    - `scripts/editor/import_gear_preview_assets.py` builds the gear preview's backdrop card
      (`SM_PreviewBackdrop`) and its unlit sky-and-sea gradient (`M_PreviewBackdrop`).
    - `scripts/editor/make_water_fx_materials.py` builds `M_WaterFoam` and `M_WaterSpray`,
-     the per-instance-fading materials used by `UBoardWakeComponent`.
+     the per-instance-fading materials used by `UBoardWakeComponent`, and `M_WindStreak` for
+     `UWindStreakComponent`.
    Extend the existing script so one run still rebuilds the whole asset.
 2. **Write the script against the `unreal` module** and make it idempotent: load the asset
    if it exists, create it if not, then set every property explicitly.
@@ -104,6 +117,12 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
   (`nanite_settings.enabled = False`) and keeps the mesh within a phone triangle budget instead;
   `KiteSurf.Assets.NoNaniteOnMobileMeshes` checks every mesh under `/Game`, so a new mesh
   imported with the importer's default fails it.
+- **Clearing a material graph in place crashes the commandlet.**
+  `MaterialEditingLibrary.delete_all_material_expressions` trips an engine assertion (`!IsRooted`)
+  under `run-python.sh`, and the script dies without saving, leaving stale assets. To rebuild a
+  material, delete the asset and create it again; keep material instances and clear their
+  parameters instead. `print` and `unreal.log` do not reach the commandlet log; `unreal.log_warning`
+  does.
 - **Non-idempotent scripts.** A script that appends on every run duplicates actors or
   mappings. Clear and rebuild, or look up before creating.
 - **Absolute paths.** Do not hardcode a home directory; one existing script writes to

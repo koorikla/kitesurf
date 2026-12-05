@@ -33,11 +33,17 @@ void UWindStreakComponent::BeginPlay()
 		return;
 	}
 
-	// Not attached to the pawn: the streaks lie on the water in world space. The foam material
-	// fades to nothing at the edge of the plane, so a long thin plane is a soft-ended streak.
+	// Not attached to the pawn: the streaks lie on the water in world space. M_WindStreak draws a
+	// crisp line tapering to points at both ends of the plane (scripts/editor/make_water_fx_materials.py);
+	// the foam material, the fallback, fades to nothing at the edge, also a soft-ended streak.
 	Instances = NewObject<UInstancedStaticMeshComponent>(Owner, TEXT("WindStreakInstances"));
 	Instances->SetStaticMesh(Plane);
-	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_WaterFoam")))
+	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_WindStreak"));
+	if (!Material)
+	{
+		Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_WaterFoam"));
+	}
+	if (Material)
 	{
 		Instances->SetMaterial(0, Material);
 	}

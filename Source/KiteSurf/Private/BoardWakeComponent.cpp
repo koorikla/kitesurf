@@ -62,7 +62,10 @@ void UBoardWakeComponent::BeginPlay()
 	}
 
 	FoamInstances = CreateInstances(TEXT("WakeFoam"), TEXT("/Engine/BasicShapes/Plane"), TEXT("/Game/Materials/M_WaterFoam"), MaxFoamPatches);
-	SprayInstances = CreateInstances(TEXT("WakeSpray"), TEXT("/Engine/BasicShapes/Sphere"), TEXT("/Game/Materials/M_WaterSpray"), MaxSprayDrops);
+	// SM_SprayPuff is a smooth ball of about 100 triangles (scripts/editor/world_props.py); the engine's
+	// sphere, the fallback, has thousands, and there can be hundreds of puffs at once.
+	const TCHAR* SprayMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Meshes/SM_SprayPuff")) ? TEXT("/Game/Meshes/SM_SprayPuff") : TEXT("/Engine/BasicShapes/Sphere");
+	SprayInstances = CreateInstances(TEXT("WakeSpray"), SprayMesh, TEXT("/Game/Materials/M_WaterSpray"), MaxSprayDrops);
 }
 
 UInstancedStaticMeshComponent* UBoardWakeComponent::CreateInstances(const TCHAR* Name, const TCHAR* MeshPath, const TCHAR* MaterialPath, int32 Count)
@@ -198,7 +201,8 @@ void UBoardWakeComponent::AddSprayDrop(const FVector& Position, const FVector& V
 	Drop.Velocity = Velocity;
 	Drop.Age = 0.0f;
 	Drop.Lifetime = Random.FRandRange(0.35f, 0.75f);
-	Drop.SizeCm = Random.FRandRange(2.0f, 5.0f);
+	// Chunky puffs rather than mist: the spray reads at a distance, as in a cartoon.
+	Drop.SizeCm = Random.FRandRange(4.0f, 9.0f);
 }
 
 void UBoardWakeComponent::EmitSplash(float Intensity)

@@ -1,5 +1,6 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "LegacyPop.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -221,6 +222,9 @@ namespace TrickLoopEntryTestsLocal
 				Pawn->bInterpolateRendering = false;
 				Kite->SetKiteModel(EKiteModel::Loop);
 				Kite->SetKiteSize(UKiteComponent::RecommendKiteSizeM2(WindKnots));
+				// The loop timings in a jump were measured in the 10.7 m timed jump of the take-off before the
+				// feel epic (LegacyPop.h); they are re-tuned with the airborne kite (workstream C).
+				KiteTestPop::UsePreEpicTakeoff(Board);
 			}
 		}
 

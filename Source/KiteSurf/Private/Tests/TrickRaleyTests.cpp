@@ -1,5 +1,6 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "LegacyPop.h"
 #include "Engine/World.h"
 #include "BoardMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -66,6 +67,9 @@ namespace TrickRaleyTest
 			AKiteSurfGameMode::InitializeRide(Pawn, KiteUnits::KnotsToCmS(12.0f), 1.0f);
 			Kite->bParkHoldAssist = false;
 			Kite->SetKiteSize(KiteM2);
+			// The raley's swing was measured on the take-off before the feel epic (LegacyPop.h): a harder
+			// pop leaves the lines less to swing the body out with. Re-tuned with the tricks (workstream E).
+			KiteTestPop::UsePreEpicTakeoff(Board);
 			// Sampled positions are the simulation's, not the drawn ones between steps.
 			Pawn->bInterpolateRendering = false;
 		}

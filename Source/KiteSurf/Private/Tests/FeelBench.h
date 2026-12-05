@@ -7,6 +7,7 @@
 #include "KiteRiderPawn.h"
 #include "KiteSurf.h"
 #include "KiteSurfGameMode.h"
+#include "KiteWaterSurface.h"
 #include "WindComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -43,8 +44,73 @@ namespace KiteFeel
 	constexpr float FrameSeconds = 1.0f / 60.0f;
 	constexpr float CmSPerKnot = 51.44f;
 	constexpr float GravityMS2 = 9.81f;
+	/** The gear screen's defaults: every level starts with these unless the player changes them. */
+	constexpr float DefaultWindKnots = 20.0f;
+	constexpr float DefaultKiteAreaM2 = 9.0f;
+
 	inline float KnotsToCmS(float Knots) { return Knots * CmSPerKnot; }
 	inline float CmSToKnots(float CmS) { return CmS / CmSPerKnot; }
+
+	/** The water the ride is on. The test world has no Water plugin body, so waves are a sum of sines standing still. */
+	enum class ESea : uint8
+	{
+		Flat,
+		OpenWater,   // L_OpenWater's wave range (scripts/editor/make_open_water_level.py): up to 0.3 m of amplitude, 8 to 40 m long
+		Storm,       // L_StormWater's: up to 1.5 m of amplitude, 12 to 50 m long, with its chop
+	};
+
+	/** A sea of a few sine waves in different directions, standing still: swell, wave faces and chop to ride across. */
+	class FFeelSea : public IKiteWaterSurface
+	{
+	public:
+		struct FWave { float AmplitudeCm; float WavelengthCm; float DirectionDeg; };
+
+		explicit FFeelSea(ESea Sea)
+		{
+			if (Sea == ESea::Storm)
+			{
+				Waves = { { 150.0f, 5000.0f, 10.0f }, { 70.0f, 2500.0f, -35.0f }, { 35.0f, 1600.0f, 60.0f }, { 20.0f, 1200.0f, -80.0f } };
+			}
+			else if (Sea == ESea::OpenWater)
+			{
+				Waves = { { 30.0f, 4000.0f, 10.0f }, { 15.0f, 1800.0f, -35.0f }, { 8.0f, 1100.0f, 60.0f }, { 4.0f, 800.0f, -80.0f } };
+			}
+		}
+
+		virtual void SampleWaterSurface(const FVector2D& PositionXY, float& OutHeight, FVector& OutNormal) const override
+		{
+			OutHeight = 0.0f;
+			FVector2D Slope = FVector2D::ZeroVector;
+			for (const FWave& Wave : Waves)
+			{
+				const FVector2D Direction(FMath::Cos(FMath::DegreesToRadians(Wave.DirectionDeg)), FMath::Sin(FMath::DegreesToRadians(Wave.DirectionDeg)));
+				const float K = 2.0f * PI / Wave.WavelengthCm;
+				const float Phase = K * FVector2D::DotProduct(PositionXY, Direction);
+				OutHeight += Wave.AmplitudeCm * FMath::Sin(Phase);
+				Slope += Direction * (Wave.AmplitudeCm * K * FMath::Cos(Phase));
+			}
+			OutNormal = FVector(-Slope.X, -Slope.Y, 1.0f).GetSafeNormal();
+		}
+
+		virtual float GetWaterHeight(const FVector2D& PositionXY) const override
+		{
+			float Height = 0.0f;
+			FVector Normal = FVector::UpVector;
+			SampleWaterSurface(PositionXY, Height, Normal);
+			return Height;
+		}
+
+		virtual FVector GetWaterNormal(const FVector2D& PositionXY) const override
+		{
+			float Height = 0.0f;
+			FVector Normal = FVector::UpVector;
+			SampleWaterSurface(PositionXY, Height, Normal);
+			return Normal;
+		}
+
+	private:
+		TArray<FWave> Waves;
+	};
 
 	struct FFeelRide
 	{
@@ -60,6 +126,10 @@ namespace KiteFeel
 		int32 KiteCrashes = 0;
 		int32 RiderCrashes = 0;
 		float MaxHeightCm = 0.0f;
+		/** The highest the board was above the water under it while not in the air: how far a crest threw it without a take-off. */
+		float MaxClearOfWaterCm = 0.0f;
+		/** The deepest the board was under the water's surface. */
+		float MaxUnderWaterCm = 0.0f;
 		float MaxTensionN = 0.0f;
 		float PlaningSeconds = 0.0f;
 		float AirborneSeconds = 0.0f;
@@ -112,6 +182,15 @@ namespace KiteFeel
 
 		bool IsValid() const { return Pawn && Kite && Board && Wind; }
 
+		/** Puts the ride on a sea with waves. */
+		void SetSea(ESea Sea)
+		{
+			if (Sea != ESea::Flat)
+			{
+				Board->SetWaterSurface(MakeShared<FFeelSea>(Sea));
+			}
+		}
+
 		/** Puts the rider at rest in the water with the kite parked overhead: where a water start begins. */
 		void PlaceAtRest()
 		{
@@ -154,6 +233,12 @@ namespace KiteFeel
 				++RiderCrashes;
 			}
 			bRiderWasCrashing = Board->IsCrashing();
+			const float ClearCm = static_cast<float>(Pawn->GetActorLocation().Z) - Board->GetWaterSurfaceHeightCm();
+			MaxUnderWaterCm = FMath::Max(MaxUnderWaterCm, -ClearCm);
+			if (!bAirborne && !Board->IsFloating())
+			{
+				MaxClearOfWaterCm = FMath::Max(MaxClearOfWaterCm, ClearCm);
+			}
 			if (bAirborne)
 			{
 				AirborneSeconds += FrameSeconds;

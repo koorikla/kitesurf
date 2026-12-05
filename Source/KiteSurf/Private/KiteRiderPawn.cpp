@@ -1099,8 +1099,8 @@ bool AKiteRiderPawn::ReleaseLoadAndPop()
 	const bool bAirborne = BoardMovement && BoardMovement->GetBoardState() == EBoardState::Airborne;
 	bool bPopped = false;
 	// If the kite has already pulled the rider off the water there is nothing to pop from, and no
-	// message is needed for that.
-	if (bWasHeld && !bAirborne)
+	// message is needed for that: except in the moment just after, when a late pop still counts.
+	if (bWasHeld && (!bAirborne || BoardMovement->CanLatePop()))
 	{
 		bPopped = Jump();
 	}

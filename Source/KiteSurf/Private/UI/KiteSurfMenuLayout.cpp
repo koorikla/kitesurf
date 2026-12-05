@@ -14,6 +14,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
+#include "UI/KiteSurfMenuStyle.h"
 
 #define LOCTEXT_NAMESPACE "KiteSurfMenuLayout"
 
@@ -247,7 +248,8 @@ TSharedRef<SWidget> KiteSurfMenuLayout::WrapScreen(const TSharedRef<SWidget>& Co
 			SNew(SBox)
 			.Padding_Lambda([]() { return GetCurrent().Padding; })
 			[
-				Content
+				// Each screen fades and slides into place as it opens.
+				KiteSurfMenuStyle::MakeScreenIntro(Content)
 			]
 		];
 }
@@ -290,17 +292,7 @@ void KiteSurfMenuLayout::PadToTarget(const FKiteMenuLayout& Layout, const TShare
 
 const FSliderStyle* KiteSurfMenuLayout::GetTouchSliderStyle()
 {
-	static FSliderStyle Style = []()
-	{
-		FSliderStyle Touch = FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
-		const FVector2D Thumb(34.0f, 34.0f);
-		Touch.NormalThumbImage.ImageSize = Thumb;
-		Touch.HoveredThumbImage.ImageSize = Thumb;
-		Touch.DisabledThumbImage.ImageSize = Thumb;
-		Touch.BarThickness = 6.0f;
-		return Touch;
-	}();
-	return &Style;
+	return &KiteSurfMenuStyle::GetSliderStyle(true);
 }
 
 TSharedRef<SWidget> KiteSurfMenuLayout::AtLeastTarget(const FKiteMenuLayout& Layout, const TSharedRef<SWidget>& Control)
@@ -321,24 +313,9 @@ TSharedRef<SWidget> KiteSurfMenuLayout::MakeHeader(const FKiteMenuLayout& Layout
 		.VAlign(VAlign_Center)
 		[
 			SNew(SBox)
-			.MinDesiredHeight(Layout.MinTarget)
 			.MinDesiredWidth(FMath::Max(Layout.MinTarget * 2.0f, 110.0f))
 			[
-				SAssignNew(OutBackButton, SButton)
-				.IsFocusable(false)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
-				.OnClicked_Lambda([OnBack]()
-				{
-					OnBack();
-					return FReply::Handled();
-				})
-				[
-					SNew(STextBlock)
-					.Text(LOCTEXT("Back", "BACK"))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-					.Margin(FMargin(12.0f, 4.0f))
-				]
+				KiteSurfMenuStyle::MakeButton(OutBackButton, EKiteButtonKind::Quiet, LOCTEXT("Back", "BACK"), EKiteMenuIcon::Back, 16, Layout.MinTarget, MoveTemp(OnBack))
 			]
 		]
 		+ SHorizontalBox::Slot()
@@ -346,10 +323,7 @@ TSharedRef<SWidget> KiteSurfMenuLayout::MakeHeader(const FKiteMenuLayout& Layout
 		.VAlign(VAlign_Center)
 		.Padding(18.0f, 0.0f, 0.0f, 0.0f)
 		[
-			SNew(STextBlock)
-			.Text(Title)
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
-			.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
+			KiteSurfMenuStyle::MakeTitle(Title, 26)
 		];
 }
 

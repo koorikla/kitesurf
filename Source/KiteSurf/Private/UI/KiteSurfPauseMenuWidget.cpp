@@ -72,42 +72,44 @@ bool UKiteSurfPauseMenuWidget::WantsControlsItem() const
 TArray<UKiteSurfPauseMenuWidget::FPauseEntry> UKiteSurfPauseMenuWidget::GetEntries()
 {
 	TArray<FPauseEntry> Entries;
-	auto Add = [&Entries](TSharedPtr<SButton>& Button, const FString& Name, TAttribute<FText> Label, TFunction<void()> Action)
+	auto Add = [&Entries](TSharedPtr<SButton>& Button, const FString& Name, TAttribute<FText> Label, TFunction<void()> Action, EKiteMenuIcon Icon = EKiteMenuIcon::None, EKiteButtonKind Kind = EKiteButtonKind::Secondary)
 	{
 		FPauseEntry& Entry = Entries.AddDefaulted_GetRef();
 		Entry.Button = &Button;
 		Entry.Name = Name;
 		Entry.Label = MoveTemp(Label);
 		Entry.Action = MoveTemp(Action);
+		Entry.Icon = Icon;
+		Entry.Kind = Kind;
 	};
-	Add(SlateResumeButton, TEXT("RESUME"), FText::FromString(TEXT("RESUME")), [this]() { OnResumeClicked(); });
-	Add(SlateRestartButton, TEXT("RESTART"), FText::FromString(TEXT("RESTART")), [this]() { OnRestartClicked(); });
-	Add(SlateGearButton, TEXT("GEAR"), FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); });
-	Add(SlateSessionButton, TEXT("BEST-THREE SESSION"), FText::FromString(TEXT("BEST-THREE SESSION (90 s)")), [this]() { OnSessionClicked(); });
+	Add(SlateResumeButton, TEXT("RESUME"), FText::FromString(TEXT("RESUME")), [this]() { OnResumeClicked(); }, EKiteMenuIcon::Play, EKiteButtonKind::Primary);
+	Add(SlateRestartButton, TEXT("RESTART"), FText::FromString(TEXT("RESTART")), [this]() { OnRestartClicked(); }, EKiteMenuIcon::Restart);
+	Add(SlateGearButton, TEXT("GEAR"), FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); }, EKiteMenuIcon::Kite);
+	Add(SlateSessionButton, TEXT("BEST-THREE SESSION"), FText::FromString(TEXT("BEST-THREE SESSION (90 s)")), [this]() { OnSessionClicked(); }, EKiteMenuIcon::Timer);
 	// After the session, so the items above keep their places: SCHOOL in free ride, the lesson's three in a lesson.
 	if (bLessonItems)
 	{
-		Add(SlateRetryLessonButton, TEXT("RETRY LESSON"), FText::FromString(TEXT("RETRY LESSON")), [this]() { OnRetryLessonClicked(); });
-		Add(SlateLessonMenuButton, TEXT("LESSON MENU"), FText::FromString(TEXT("LESSON MENU")), [this]() { OnSchoolClicked(); });
-		Add(SlateFreeRideButton, TEXT("FREE RIDE"), TAttribute<FText>::CreateLambda([this]() { return GetFreeRideLabel(); }), [this]() { OnFreeRideClicked(); });
+		Add(SlateRetryLessonButton, TEXT("RETRY LESSON"), FText::FromString(TEXT("RETRY LESSON")), [this]() { OnRetryLessonClicked(); }, EKiteMenuIcon::Restart);
+		Add(SlateLessonMenuButton, TEXT("LESSON MENU"), FText::FromString(TEXT("LESSON MENU")), [this]() { OnSchoolClicked(); }, EKiteMenuIcon::School);
+		Add(SlateFreeRideButton, TEXT("FREE RIDE"), TAttribute<FText>::CreateLambda([this]() { return GetFreeRideLabel(); }), [this]() { OnFreeRideClicked(); }, EKiteMenuIcon::Right);
 	}
 	else
 	{
-		Add(SlateSchoolButton, TEXT("SCHOOL"), FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); });
+		Add(SlateSchoolButton, TEXT("SCHOOL"), FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }, EKiteMenuIcon::School);
 		// The freestyle heat after SCHOOL: free ride only, since a heat cannot start in a lesson.
-		Add(SlateHeatButton, TEXT("FREESTYLE HEAT"), FText::FromString(GetHeatLabel()), [this]() { OnHeatClicked(); });
+		Add(SlateHeatButton, TEXT("FREESTYLE HEAT"), FText::FromString(GetHeatLabel()), [this]() { OnHeatClicked(); }, EKiteMenuIcon::Trophy);
 	}
-	Add(SlateSettingsButton, TEXT("SETTINGS"), FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); });
+	Add(SlateSettingsButton, TEXT("SETTINGS"), FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }, EKiteMenuIcon::Settings);
 	if (WantsControlsItem())
 	{
 		const FText Title = UKiteSurfControlsWidget::GetTitle(KiteSurfMenuLayout::IsTouchUI());
-		Add(SlateControlsButton, Title.ToString(), Title, [this]() { OnControlsClicked(); });
+		Add(SlateControlsButton, Title.ToString(), Title, [this]() { OnControlsClicked(); }, EKiteMenuIcon::Help);
 	}
-	Add(SlateMainMenuButton, TEXT("MAIN MENU"), FText::FromString(TEXT("MAIN MENU")), [this]() { OnMainMenuClicked(); });
+	Add(SlateMainMenuButton, TEXT("MAIN MENU"), FText::FromString(TEXT("MAIN MENU")), [this]() { OnMainMenuClicked(); }, EKiteMenuIcon::Home, EKiteButtonKind::Quiet);
 	// No QUIT on iOS: Apple's guidelines leave closing an app to the system.
 	if (KiteSurfMenuLayout::ShouldShowQuit())
 	{
-		Add(SlateQuitButton, TEXT("QUIT"), FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); });
+		Add(SlateQuitButton, TEXT("QUIT"), FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); }, EKiteMenuIcon::Quit, EKiteButtonKind::Quiet);
 	}
 	return Entries;
 }
@@ -127,7 +129,7 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 	const TArray<FPauseEntry> Entries = GetEntries();
 	const float Gap = Layout.bTouch ? 5.0f : 6.0f;
 	const float ItemHeight = FMath::Max(Layout.MinTarget, 44.0f) + 2.0f * Gap;
-	const float TitleHeight = Layout.bTouch ? 64.0f : 90.0f;
+	const float TitleHeight = (Layout.bTouch ? 64.0f : 90.0f) + 24.0f; // and the panel's padding
 	Columns = KiteSurfMenuLayout::ColumnsToFit(Entries.Num(), ItemHeight, static_cast<float>(Layout.ContentSize.Y) - TitleHeight);
 	RowsPerColumn = FMath::DivideAndRoundUp(FMath::Max(Entries.Num(), 1), Columns);
 	const float ColumnWidth = Layout.bTouch ? 410.0f : 380.0f; // wide enough for the longest label
@@ -156,25 +158,7 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 		.AutoHeight()
 		.Padding(0.0f, Gap)
 		[
-			SNew(SBox)
-			.MinDesiredHeight(Layout.MinTarget)
-			[
-				SAssignNew(*Entry.Button, SButton)
-				.IsFocusable(false)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
-				.OnClicked_Lambda([Action]()
-				{
-					Action();
-					return FReply::Handled();
-				})
-				[
-					SNew(STextBlock)
-					.Text(Entry.Label)
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", ButtonFont))
-					.Margin(FMargin(10.0f, 8.0f))
-				]
-			]
+			KiteSurfMenuStyle::MakeButton(*Entry.Button, Entry.Kind, Entry.Label, Entry.Icon, ButtonFont, Layout.MinTarget, Action)
 		];
 	}
 
@@ -193,10 +177,7 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 		.Padding(20.0f, Layout.bTouch ? 8.0f : 25.0f, 20.0f, Layout.bTouch ? 8.0f : 20.0f)
 		.HAlign(HAlign_Center)
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("PAUSED")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 28))
-			.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
+			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("PAUSED")), Layout.bTouch ? 30 : 34)
 		]
 		+ SVerticalBox::Slot()
 		.FillHeight(1.0f)
@@ -212,7 +193,7 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 			SNew(SBox)
 			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
 			[
-				Menu
+				KiteSurfMenuStyle::BuildPanel(Menu)
 			]
 		];
 	if (!WantsControlsItem())
@@ -227,15 +208,20 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 			SNew(SBox)
 			.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
 			[
-				LegendScroll
+				KiteSurfMenuStyle::BuildPanel(
+					SNew(SBox)
+					.Padding(FMargin(14.0f, 6.0f))
+					[
+						LegendScroll
+					])
 			]
 		];
 	}
 
-	// A solid brush, tinted mostly opaque, so the paused game is dimmed behind the menu.
+	// The paused game dimmed behind glass panels.
 	return SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.01f, 0.03f, 0.08f, 0.85f))
+		.BorderBackgroundColor(KiteSurfMenuStyle::GetScrimColor())
 		.Padding(0.0f)
 		[
 			KiteSurfMenuLayout::WrapScreen(

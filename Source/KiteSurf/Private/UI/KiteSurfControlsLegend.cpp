@@ -1,5 +1,6 @@
 #include "UI/KiteSurfControlsLegend.h"
 #include "Styling/CoreStyle.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -80,8 +81,8 @@ TConstArrayView<FKiteSurfTouchNote> KiteSurfControlsLegend::GetTouchNotes()
 
 TSharedRef<SWidget> KiteSurfControlsLegend::BuildTouchNotes(float WrapWidth)
 {
-	const FLinearColor HeadingColor(1.0f, 0.85f, 0.2f);
-	const FLinearColor TextColor(0.92f, 0.95f, 1.0f);
+	const FLinearColor HeadingColor = KiteHUDPalette::Gold;
+	const FLinearColor TextColor = KiteHUDPalette::Ink;
 	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 	for (const FKiteSurfTouchNote& Note : TouchNotes)
 	{
@@ -110,10 +111,10 @@ TSharedRef<SWidget> KiteSurfControlsLegend::BuildTouchNotes(float WrapWidth)
 
 TSharedRef<SWidget> KiteSurfControlsLegend::Build()
 {
-	const FLinearColor HeadingColor(1.0f, 0.85f, 0.2f);
-	const FLinearColor ColumnColor(0.4f, 0.75f, 1.0f);
-	const FLinearColor ActionColor(0.9f, 0.95f, 1.0f);
-	const FLinearColor KeyColor(1.0f, 1.0f, 1.0f);
+	const FLinearColor HeadingColor = KiteHUDPalette::Gold;
+	const FLinearColor ColumnColor = KiteHUDPalette::Accent;
+	const FLinearColor ActionColor = KiteHUDPalette::InkDim;
+	const FLinearColor KeyColor = KiteHUDPalette::Ink;
 
 	TSharedRef<SVerticalBox> Table = SNew(SVerticalBox)
 		+ SVerticalBox::Slot()

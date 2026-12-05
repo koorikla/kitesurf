@@ -3,10 +3,13 @@
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
+#include "UI/KiteSurfHUDStyle.h"
+#include "UI/KiteSurfMenuStyle.h"
 
 namespace
 {
-	const FLinearColor SelectedColor(1.0f, 0.8f, 0.15f);
+	/** The highlight on a control that is not a styled button: the HUD's cyan. */
+	const FLinearColor& SelectedColor = KiteHUDPalette::Accent;
 
 	bool IsUp(const FKey& Key)
 	{
@@ -65,7 +68,9 @@ int32 FKiteMenuNavigator::AddButton(const TSharedPtr<SButton>& Button, TFunction
 	const TWeakPtr<SButton> WeakButton = Button;
 	Item.Highlight = [WeakButton](bool bSelected)
 	{
-		if (const TSharedPtr<SButton> Pinned = WeakButton.Pin())
+		const TSharedPtr<SButton> Pinned = WeakButton.Pin();
+		// A styled button eases into its own selected look (KiteSurfMenuStyle::StyleButton).
+		if (Pinned.IsValid() && !KiteSurfMenuStyle::SetButtonSelected(Pinned, bSelected))
 		{
 			Pinned->SetBorderBackgroundColor(bSelected ? SelectedColor : FLinearColor::White);
 		}

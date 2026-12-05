@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Styling/SlateBrush.h"
 #include "UI/KiteSurfMenuNavigator.h"
 #include "KiteSurfControlsWidget.generated.h"
 
@@ -53,4 +54,8 @@ private:
 	bool bTouchNotes = false;
 	TSharedPtr<SButton> BackButton;
 	TSharedPtr<SScrollBox> ScrollBox;
+	/** The menu art behind the screen when it is opened from the main menu rather than over the paused game. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UTexture2D> BackgroundTexture;
+	FSlateBrush BackgroundBrush;
 };

@@ -7,6 +7,7 @@
 #include "School/LessonTypes.h"
 #include "Styling/SlateBrush.h"
 #include "UI/KiteSurfMenuNavigator.h"
+#include "UI/KiteSurfMenuStyle.h"
 #include "KiteSurfSchoolWidget.generated.h"
 
 class SButton;
@@ -215,7 +216,7 @@ private:
 	TSharedRef<SWidget> BuildChapter(const FSchoolChapterInfo& Chapter);
 	TSharedRef<SWidget> BuildTile(FName LessonId, FName Chapter);
 	TSharedRef<SWidget> BuildConfirmPanel();
-	TSharedRef<SWidget> MakeButton(TSharedPtr<SButton>& OutButton, TAttribute<FText> Label, TFunction<void()> OnClicked, int32 FontSize = 16);
+	TSharedRef<SWidget> MakeButton(TSharedPtr<SButton>& OutButton, TAttribute<FText> Label, TFunction<void()> OnClicked, int32 FontSize = 16, EKiteButtonKind Kind = EKiteButtonKind::Secondary, EKiteMenuIcon Icon = EKiteMenuIcon::None);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ULessonSubsystem> LessonsOverride;

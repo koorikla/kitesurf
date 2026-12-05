@@ -4,6 +4,7 @@
 #include "UI/KiteSurfSchoolWidget.h"
 #include "School/SchoolOnboarding.h"
 #include "UI/KiteSurfMenuStyle.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfMenuVideo.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/SOverlay.h"
@@ -155,51 +156,26 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 	const int32 ButtonFont = Layout.bTouch ? 20 : 18;
 	const float ButtonGap = Layout.bTouch ? 6.0f : 8.0f;
 
-	auto MakeMenuButton = [this, &Layout, ButtonFont](TSharedPtr<SButton>& OutButton, const FText& Label, TFunction<void()> OnClicked) -> TSharedRef<SWidget>
+	auto MakeMenuButton = [&Layout, ButtonFont](TSharedPtr<SButton>& OutButton, EKiteButtonKind Kind, EKiteMenuIcon Icon, const FText& Label, TFunction<void()> OnClicked) -> TSharedRef<SWidget>
 	{
-		return SNew(SBox)
-			.MinDesiredHeight(Layout.MinTarget)
-			[
-				SAssignNew(OutButton, SButton)
-				.IsFocusable(false)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
-				.OnClicked_Lambda([OnClicked]()
-				{
-					OnClicked();
-					return FReply::Handled();
-				})
-				[
-					SNew(STextBlock)
-					.Text(Label)
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", ButtonFont))
-					.Margin(FMargin(10.0f, 8.0f))
-				]
-			];
+		return KiteSurfMenuStyle::MakeButton(OutButton, Kind, Label, Icon, ButtonFont, Layout.MinTarget, MoveTemp(OnClicked));
 	};
 
 	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox)
-		// Title
+		// Title: big, bold and warm, with the subtitle on a little pill under it.
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, Layout.bTouch ? 16.0f : 30.0f, 20.0f, Layout.bTouch ? 6.0f : 20.0f)
+		.Padding(20.0f, Layout.bTouch ? 10.0f : 26.0f, 20.0f, Layout.bTouch ? 4.0f : 8.0f)
 		.HAlign(HAlign_Center)
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("KITESURF")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 32))
-			.ColorAndOpacity(FLinearColor(1.0f, 0.85f, 0.2f))
+			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("KITESURF")), Layout.bTouch ? 40 : 44)
 		]
-		// Subtitle
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 12.0f : 25.0f)
+		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 12.0f : 24.0f)
 		.HAlign(HAlign_Center)
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("koorikla big air")))
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 13 : 11))
-			.ColorAndOpacity(FLinearColor(0.4f, 0.75f, 1.0f))
+			KiteSurfMenuStyle::MakeChip(FText::FromString(TEXT("koorikla big air")), Layout.bTouch ? 12 : 11, KiteHUDPalette::Ink, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.30f))
 		];
 
 	auto AddButton = [&Column, ButtonGap](const TSharedRef<SWidget>& Button)
@@ -211,14 +187,15 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 			Button
 		];
 	};
-	AddButton(MakeMenuButton(SlatePlayButton, FText::FromString(TEXT("PLAY")), [this]() { OnPlayClicked(); }));
-	AddButton(MakeMenuButton(SlateSchoolButton, FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }));
-	AddButton(MakeMenuButton(SlateSettingsButton, FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }));
-	AddButton(MakeMenuButton(SlateControlsButton, UKiteSurfControlsWidget::GetTitle(Layout.bTouch), [this]() { OnControlsClicked(); }));
+	// PLAY is the one primary button; the rest are glass, QUIT the quietest.
+	AddButton(MakeMenuButton(SlatePlayButton, EKiteButtonKind::Primary, EKiteMenuIcon::Play, FText::FromString(TEXT("PLAY")), [this]() { OnPlayClicked(); }));
+	AddButton(MakeMenuButton(SlateSchoolButton, EKiteButtonKind::Secondary, EKiteMenuIcon::School, FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }));
+	AddButton(MakeMenuButton(SlateSettingsButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Settings, FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }));
+	AddButton(MakeMenuButton(SlateControlsButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Help, UKiteSurfControlsWidget::GetTitle(Layout.bTouch), [this]() { OnControlsClicked(); }));
 	// No QUIT on iOS: Apple's guidelines leave closing an app to the system.
 	if (KiteSurfMenuLayout::ShouldShowQuit())
 	{
-		AddButton(MakeMenuButton(SlateQuitButton, FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); }));
+		AddButton(MakeMenuButton(SlateQuitButton, EKiteButtonKind::Quiet, EKiteMenuIcon::Quit, FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); }));
 	}
 	else
 	{
@@ -279,12 +256,7 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 						.VAlign(VAlign_Bottom)
 						.Padding(FMargin(0.0f, 0.0f, 16.0f, 6.0f))
 						[
-							SNew(STextBlock)
-							.Text_Lambda([]() { return KiteSurfMenuLayout::GetStartPrompt(); })
-							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
-							.ColorAndOpacity(FLinearColor(1.0f, 1.0f, 1.0f, 0.7f))
-							.ShadowOffset(FVector2D(1.0f, 1.0f))
-							.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))
+							KiteSurfMenuStyle::MakeChip(TAttribute<FText>::CreateLambda([]() { return KiteSurfMenuLayout::GetStartPrompt(); }), 14, KiteHUDPalette::Ink, KiteHUDPalette::Glass)
 						])
 				]
 			]

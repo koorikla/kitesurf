@@ -78,8 +78,8 @@ public:
 	int32 TouchKiteModeIndex = 0;
 
 	/**
-	 * Where the power comes from with touch controls, as an EKiteTouchPowerMode index (default 0, Stick: JUMP
-	 * is the power stick). Saves made before the setting, when the phone's pitch was the power, load as Stick.
+	 * Where the power comes from with touch controls, as an EKiteTouchPowerMode index (default 0, Slider: the
+	 * power slider). Saves made before the setting, and those from when 0 was the JUMP power stick, load as Slider.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	int32 TouchPowerModeIndex = 0;

@@ -22,8 +22,8 @@ struct FBoardStancePointCm
  * edge is the board's -Y.
  *
  * The points are grip points, where the palm closes: on the rail at mid-thickness, or at the tip.
- * They are worked out from SM_KiteBoard's outline as scripts/editor/generate_mesh_objs.py draws it
- * (generate_board_obj): half length 70, half width 21 * (1 - 0.3 s^2 - 0.1 s^4) and rocker 4 s^2
+ * They are worked out from SM_KiteBoard's outline as scripts/blender/board/build_board.py builds it
+ * (half_width, rocker, thickness_half): half length 70, half width 21 * (1 - 0.3 s^2 - 0.1 s^4) and rocker 4 s^2
  * with s = x / 70, thickness 2.5 thinning to half at the rails. HalfWidthCm, RockerCm and
  * DeckTopCm mirror those formulas; change them together with the script. The strap loops are at
  * x = +-StrapHalfSpacingCm, the rig's spacing (RiderRig.h), the one constant for both.
@@ -38,7 +38,7 @@ namespace BoardGrabPoints
 	/** How high the ankle sits above the board's origin in a strap (RiderRig.h). */
 	inline constexpr float AnkleHeightCm = RiderRig::AnkleHeightCm;
 
-	/** SM_KiteBoard's outline, as generate_mesh_objs.py draws it (cm, at length scale 1). */
+	/** SM_KiteBoard's outline, as scripts/blender/board/build_board.py builds it (cm, at length scale 1). */
 	inline constexpr float BoardHalfLengthCm = 70.0f;
 	inline constexpr float BoardHalfWidthCm = 21.0f;
 	inline constexpr float BoardThicknessHalfCm = 1.25f;

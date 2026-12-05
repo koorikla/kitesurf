@@ -1,0 +1,19 @@
+{
+  "strap_loop_min_cm": 27.15,
+  "strap_loop_max_cm": 32.85,
+  "triangles": [
+    14096,
+    4932,
+    1690
+  ],
+  "bounds_min_cm": [
+    -70.0,
+    -21.0,
+    -2.2
+  ],
+  "bounds_max_cm": [
+    70.0,
+    21.0,
+    11.29
+  ]
+}

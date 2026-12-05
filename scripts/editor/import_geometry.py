@@ -1,5 +1,6 @@
-"""Generates and imports the kite, board, control bar and chicken loop meshes, the kite canopy textures
-and the kite gear palette. The riders are imported by import_rider_parts.py.
+"""Generates and imports the kite, control bar and chicken loop meshes, the kite canopy textures
+and the kite gear palette. The riders are imported by import_rider_parts.py; the board is built in
+Blender and imported by import_board.py (scripts/build-assets.sh board).
 
     scripts/run-python.sh scripts/editor/import_geometry.py
     scripts/run-python.sh scripts/editor/create_materials.py     # then assign materials
@@ -71,7 +72,7 @@ palette.set_editor_property('filter', unreal.TextureFilter.TF_NEAREST)
 palette.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_PIXELS2D)
 unreal.EditorAssetLibrary.save_loaded_asset(palette, only_if_is_dirty=False)
 
-# The kites, bar, chicken loop and board draw as plain meshes: a few thousand triangles each, on phones
+# The kites, bar and chicken loop draw as plain meshes: a few thousand triangles each, on phones
 # without Nanite, where a Nanite mesh would draw its coarse fallback instead (the kite's 4,000 triangles as
 # 750). KiteSurf.Assets.NoNaniteOnMobileMeshes checks every mesh under /Game.
 for asset_name in obj_paths:

@@ -115,16 +115,41 @@ wait_for_free_vram() {
     [[ -n "$waited" ]] && echo "=== ${free} MB of VRAM free after $((SECONDS - start))s ==="
     return 0
 }
-export -f gpu_free_mb gpu_engine_processes wait_for_free_vram
+
+# The machine's RAM is shared too (the CI runner, other agents' editors). With
+# KITESURF_MIN_FREE_RAM_GB=<n> set, a command under with_gpu_lock first waits until n GB are
+# available (free -g), checking every 20 s for up to KITESURF_RAM_WAIT_SECONDS (3600). It waits
+# before taking the GPU lock, so it does not hold up the queue.
+wait_for_free_ram() {
+    local need="${KITESURF_MIN_FREE_RAM_GB:-0}" limit="${KITESURF_RAM_WAIT_SECONDS:-3600}"
+    local start=$SECONDS free waited=""
+    [[ "$need" -gt 0 ]] && command -v free >/dev/null || return 0
+    while free="$(free -g | awk 'NR==2 {print $7}')" && [[ "$free" =~ ^[0-9]+$ ]] && ((free < need)); do
+        if [[ -z "$waited" ]]; then
+            waited=1
+            echo "=== Waiting for ${need} GB of available RAM, ${free} GB now (KITESURF_MIN_FREE_RAM_GB=0 skips the wait) ==="
+        fi
+        if ((SECONDS - start >= limit)); then
+            echo "=== Still ${free} GB available after ${limit}s; starting anyway ==="
+            return 0
+        fi
+        sleep 20
+    done
+    [[ -n "$waited" ]] && echo "=== ${free} GB of RAM available after $((SECONDS - start))s ==="
+    return 0
+}
+export -f gpu_free_mb gpu_engine_processes wait_for_free_vram wait_for_free_ram
 
 # macOS has no flock and no shared NVIDIA GPU to queue for, so there the command runs directly.
 with_gpu_lock() {
     if [[ "${KITESURF_GPU_LOCK:-1}" == 0 ]] || ! command -v flock >/dev/null; then
+        wait_for_free_ram
         "$@"
         return
     fi
     local lock start=""
     lock="$(gpu_lock_file)"
+    wait_for_free_ram   # before the lock is taken: a wait for RAM must not hold up the GPU queue
     if ! flock -n "$lock" true; then
         start=$(date +%s)
         echo "=== Waiting for the GPU lock $lock, held by: $(cat "$lock" 2>/dev/null || echo unknown) ==="

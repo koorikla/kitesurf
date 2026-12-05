@@ -48,12 +48,15 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      imports the props: island, sandbar, shark, dolphin, seagull, rock, coral, boat and
      `SM_SprayPuff`. Each mesh slot is named after its material. The sand shapes are
      mirrored in `KiteSurfSpot.cpp`, and the island, sandbar and shark have triangle budgets in
-     `KiteSurf.Assets.NoNaniteOnMobileMeshes`.
+     `KiteSurf.Assets.NoNaniteOnMobileMeshes`. The island, sandbar and boat get two engine-made
+     LODs each (`LODS` in the script), which the same test checks.
    - `scripts/editor/world_look.py` is a module, not a script: each spot's sun, sky, fog, clouds,
      colour grade and ocean colours (`PRESETS`). The level scripts call
      `world_look.spawn_environment(<spot>)` and `world_look.style_ocean(...)`; change a spot's look
      there and rerun its level script. `scripts/capture-world-shots.sh <label>` takes comparison
-     screenshots of every spot with Lumen off, at desktop and phone sizes.
+     screenshots of every spot with Lumen off, at desktop and phone sizes; `--audit <label>` takes
+     the graphics epic's full set and a performance CSV per spot, and `--compare <a> <b>` writes
+     side-by-side sheets of two sets.
    - `scripts/editor/import_rider_parts.py` generates (`rider_meshes.py`) and imports everything
      rider: one skinned mesh per outfit (`SK_Rider<Outfit>` and its skeleton, written as glTF and
      imported through Interchange under `/Game/Characters/Riders/`, in the folders it lays out) that
@@ -66,16 +69,22 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      a rider stays under 12,000 triangles (`KiteSurf.Assets.RiderMeshes`). The hands have no bones:
      they are set on the bar for the riding stance (`RIDING_BAR`, mirrored from where
      `AKiteRiderPawn` holds the bar).
-   - `scripts/editor/import_geometry.py` generates and imports the board mesh
-     (`generate_mesh_objs.py`) and the kite gear: the four kites, `SM_ControlBar` and
+   - The board is built in Blender, not here: `scripts/build-assets.sh board` runs
+     `scripts/blender/board/build_board.py` and then `scripts/editor/import_board.py`, which imports
+     `SM_KiteBoard` with its LODs, its baked textures and `M_KiteBoard`, and writes the board's
+     collision hull back unchanged (the pawn's root sweeps with it). New and rebuilt models go the
+     same way: see `kitesurf-blender-assets`. `scripts/editor/blender_import.py` is the shared
+     module (FBX and texture import, Nanite off, LODs).
+   - `scripts/editor/import_geometry.py` generates and imports the kite gear: the four kites,
+     `SM_ControlBar` and
      `SM_ChickenLoop` (`kite_meshes.py`, with their line sockets), all with Nanite off for phones, one
      canopy texture per kite model and the gear palette (`kite_textures.py`, pure Python);
      run `scripts/editor/create_materials.py` after it to assign materials (the kite gear's are
      in `kite_materials.py`). `python3 scripts/editor/kite_meshes.py` prints each kite's
      triangles, span and canopy area without the editor. The board's strap loops
-     sit at `STRAP_HALF_SPACING_CM`, mirrored from `RiderRig::StrapHalfSpacingCm`, and its outline
+     sit at `STRAP_HALF_SPACING_CM` (`build_board.py`), mirrored from `RiderRig::StrapHalfSpacingCm`, and its outline
      is mirrored in `Tricks/BoardGrabPoints.h` (`KiteSurf.Rider.GrabSocketsOnBoard` checks the
-     imported mesh). The script reimports every mesh and texture; commit only the assets whose
+     imported mesh). `import_geometry.py` reimports every mesh and texture; commit only the assets whose
      source changed. A new kite model
      is a `KiteDesign` in `kite_meshes.py`, a painter in `kite_textures.py`, a canopy material
      instance in `kite_materials.py`, and an entry in `KiteGear::GetMeshPath`.
@@ -119,9 +128,15 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
   the script runs. Change the script.
 - **Nanite meshes look blocky on the phone.** The iPhone renderer has no Nanite and draws a
   Nanite mesh as its coarse fallback. Every script that imports a static mesh turns Nanite off
-  (`nanite_settings.enabled = False`) and keeps the mesh within a phone triangle budget instead;
-  `KiteSurf.Assets.NoNaniteOnMobileMeshes` checks every mesh under `/Game`, so a new mesh
-  imported with the importer's default fails it.
+  (`nanite_settings.enabled = False`) and keeps the mesh within a phone triangle ceiling instead
+  (`docs/graphics-budget.md`); `KiteSurf.Assets.NoNaniteOnMobileMeshes` checks every mesh under
+  `/Game`, so a new mesh imported with the importer's default fails it.
+- **Editor subsystems are `None` in the commandlet.**
+  `unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)` returns `None` under
+  `run-python.sh`, and `EditorStaticMeshLibrary.set_lods` then returns -1 without an error (this
+  is why props had no LODs after #132). Make an instance instead: `blender_import.mesh_editor()`
+  (`unreal.StaticMeshEditorSubsystem()`), whose `set_lods`, `import_lod` and
+  `set_lod_screen_sizes` work; `blender_import.generate_lods(mesh, steps)` wraps the first.
 - **Materials need a renderer.** Since UE 5.9, `MaterialEditingLibrary.recompile_material` raises
   in a commandlet without one, after the script has already deleted the old asset. Run the
   material scripts (`make_water_fx_materials.py`, `make_world_materials.py`, `create_materials.py`)

@@ -1,4 +1,5 @@
-"""Procedural geometry for the board, the spot and the gear preview.
+"""Procedural geometry helpers (the Mesh class, tubes, ellipsoids) and the gear preview's backdrop.
+The board is built in Blender (scripts/blender/board/build_board.py).
 The kites, control bar and chicken loop are in kite_meshes.py; the riders are in rider_meshes.py.
 
 Pure Python (no Unreal imports), so it runs under the editor's Python and under a plain
@@ -150,200 +151,8 @@ def add_ellipsoid(mesh, material, color, centre, radii, rings=16, segments=24):
 # The kites, the control bar and the chicken loop are in kite_meshes.py.
 
 
-# The foot straps, either side of the middle of the board along its length (cm). This is the rig's
-# RiderRig::StrapHalfSpacingCm (Source/KiteSurf/Public/RiderRig.h), which
-# Tricks/BoardGrabPoints.h shares: the rider's feet go there, so the loops must too. Change them together.
-STRAP_HALF_SPACING_CM = 30.0
+# The board is built in Blender: scripts/blender/board/build_board.py, imported by import_board.py.
 
-
-def generate_board_obj(filepath):
-    # Dimensions: nominal length 138 cm (KiteGear.h's reference board, GetLengthScale = 1; the
-    # outline below runs x = +-70, 140 cm tip to tip), width = 42 cm, thickness = 2.5 cm, rocker = 4 cm.
-    # The outline, rocker and thickness are mirrored in Tricks/BoardGrabPoints.h (HalfWidthCm,
-    # RockerCm, DeckTopCm), whose grab points sit on this board.
-    length_half = 70.0
-    width_half = 21.0
-    thickness_half = 1.25
-    rocker = 4.0
-    x_segs = 32
-    y_segs = 16
-    
-    vertices = []
-    uvs = []
-    normals = []
-    faces = []
-    
-    top_indices = []
-    bot_indices = []
-    
-    for i in range(x_segs + 1):
-        u = i / x_segs
-        x = (u - 0.5) * 2.0 * length_half
-        
-        # Taper at tips and rails
-        taper = 1.0 - 0.3 * ((u - 0.5) * 2.0)**2 - 0.1 * ((u - 0.5) * 2.0)**4
-        current_width_half = width_half * taper
-        z_rocker = rocker * ((u - 0.5) * 2.0)**2
-        
-        top_row = []
-        bot_row = []
-        for j in range(y_segs + 1):
-            v = j / y_segs
-            y = (v - 0.5) * 2.0 * current_width_half
-            
-            # Bottom channels
-            channel = 0.0
-            if abs(y) > current_width_half * 0.3 and abs(y) < current_width_half * 0.8:
-                channel = 0.8 * math.sin(math.pi * (abs(y) - current_width_half * 0.3) / (current_width_half * 0.5))
-            
-            # Edge rails taper
-            rail_taper = 1.0 - 0.5 * ((v - 0.5) * 2.0)**2
-            current_thickness_half = thickness_half * rail_taper
-            
-            z_top = z_rocker + current_thickness_half
-            z_bot = z_rocker - current_thickness_half + channel
-            
-            vertices.append((x, y, z_top))
-            uvs.append((u, v))
-            normals.append((0.0, 0.0, 1.0))
-            top_row.append(len(vertices))
-            
-            vertices.append((x, y, z_bot))
-            uvs.append((u, v))
-            normals.append((0.0, 0.0, -1.0))
-            bot_row.append(len(vertices))
-            
-        top_indices.append(top_row)
-        bot_indices.append(bot_row)
-        
-    for i in range(x_segs):
-        for j in range(y_segs):
-            t0 = top_indices[i][j]
-            t1 = top_indices[i + 1][j]
-            t2 = top_indices[i + 1][j + 1]
-            t3 = top_indices[i][j + 1]
-            faces.append((t0, t1, t2))
-            faces.append((t0, t2, t3))
-            
-            b0 = bot_indices[i][j]
-            b1 = bot_indices[i + 1][j]
-            b2 = bot_indices[i + 1][j + 1]
-            b3 = bot_indices[i][j + 1]
-            faces.append((b0, b2, b1))
-            faces.append((b0, b3, b2))
-            
-    # Perimeter
-    for i in range(x_segs):
-        t0 = top_indices[i][0]
-        t1 = top_indices[i + 1][0]
-        b0 = bot_indices[i][0]
-        b1 = bot_indices[i + 1][0]
-        faces.append((t0, b0, b1))
-        faces.append((t0, b1, t1))
-        
-        t0 = top_indices[i][y_segs]
-        t1 = top_indices[i + 1][y_segs]
-        b0 = bot_indices[i][y_segs]
-        b1 = bot_indices[i + 1][y_segs]
-        faces.append((t0, b1, b0))
-        faces.append((t0, t1, b1))
-        
-    for j in range(y_segs):
-        t0 = top_indices[0][j]
-        t1 = top_indices[0][j + 1]
-        b0 = bot_indices[0][j]
-        b1 = bot_indices[0][j + 1]
-        faces.append((t0, b1, b0))
-        faces.append((t0, t1, b1))
-        
-        t0 = top_indices[x_segs][j]
-        t1 = top_indices[x_segs][j + 1]
-        b0 = bot_indices[x_segs][j]
-        b1 = bot_indices[x_segs][j + 1]
-        faces.append((t0, b0, b1))
-        faces.append((t0, b1, t1))
-
-    # Add fins
-    fin_length = 12.0
-    fin_height = 4.5
-    fin_width = 0.5
-    fin_positions = [
-        (-length_half + 15, width_half - 4),
-        (-length_half + 15, -width_half + 4),
-        (length_half - 15, width_half - 4),
-        (length_half - 15, -width_half + 4),
-    ]
-    for fx, fy in fin_positions:
-        u = (fx / length_half + 1.0) / 2.0
-        z_base = rocker * ((u - 0.5) * 2.0)**2 - thickness_half
-        v1 = (fx - fin_length/2, fy - fin_width, z_base)
-        v2 = (fx + fin_length/2, fy - fin_width, z_base)
-        v3 = (fx + fin_length/2, fy + fin_width, z_base)
-        v4 = (fx - fin_length/2, fy + fin_width, z_base)
-        v5 = (fx - fin_length/3, fy, z_base - fin_height)
-        v6 = (fx + fin_length/3, fy, z_base - fin_height)
-        
-        start_idx = len(vertices) + 1
-        vertices.extend([v1, v2, v3, v4, v5, v6])
-        uvs.extend([(0.5, 0.5)] * 6)
-        normals.extend([(0,0,-1)] * 6)
-        
-        faces.append((start_idx, start_idx+1, start_idx+4))
-        faces.append((start_idx+1, start_idx+5, start_idx+4))
-        faces.append((start_idx+1, start_idx+2, start_idx+5))
-        faces.append((start_idx+2, start_idx+3, start_idx+5))
-        faces.append((start_idx+3, start_idx, start_idx+4))
-        faces.append((start_idx+3, start_idx+4, start_idx+5))
-        faces.append((start_idx, start_idx+3, start_idx+2))
-        faces.append((start_idx, start_idx+2, start_idx+1))
-
-    # Add foot straps
-    strap_positions = [
-        (-STRAP_HALF_SPACING_CM, 0),
-        (STRAP_HALF_SPACING_CM, 0)
-    ]
-    for sx, sy in strap_positions:
-        u = (sx / length_half + 1.0) / 2.0
-        z_base = rocker * ((u - 0.5) * 2.0)**2 + thickness_half
-        strap_width = 6.0
-        strap_arch = 8.0
-        strap_len = 16.0
-        
-        for k in range(10):
-            t = k / 9.0
-            t_next = (k + 1) / 9.0 if k < 9 else 1.0
-            
-            x0 = sx - strap_width/2
-            x1 = sx + strap_width/2
-            
-            y_curr = sy - strap_len/2 + t * strap_len
-            y_next = sy - strap_len/2 + t_next * strap_len
-            
-            z_curr = z_base + strap_arch * math.sin(math.pi * t)
-            z_next = z_base + strap_arch * math.sin(math.pi * t_next)
-            
-            idx = len(vertices) + 1
-            vertices.extend([
-                (x0, y_curr, z_curr),
-                (x1, y_curr, z_curr),
-                (x1, y_next, z_next),
-                (x0, y_next, z_next)
-            ])
-            uvs.extend([(0.5, 0.5)] * 4)
-            normals.extend([(0,0,1)] * 4)
-            faces.append((idx, idx+1, idx+2))
-            faces.append((idx, idx+2, idx+3))
-            
-    with open(filepath, 'w') as f:
-        f.write('# Board Mesh\n')
-        for v in vertices:
-            f.write(f'v {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}\n')
-        for vt in uvs:
-            f.write(f'vt {vt[0]:.4f} {vt[1]:.4f}\n')
-        for vn in normals:
-            f.write(f'vn {vn[0]:.4f} {vn[1]:.4f} {vn[2]:.4f}\n')
-        for f_idx in faces:
-            f.write(f'f {f_idx[0]}/{f_idx[0]}/{f_idx[0]} {f_idx[1]}/{f_idx[1]}/{f_idx[1]} {f_idx[2]}/{f_idx[2]}/{f_idx[2]}\n')
 
 # The spot scenery (islands, sandbars, sea life, boat, clouds) is built by world_props.py.
 
@@ -370,12 +179,7 @@ def generate_all(output_dir):
     """Writes every OBJ and returns {asset name: path}."""
     os.makedirs(output_dir, exist_ok=True)
     import kite_meshes  # the kites, bar and chicken loop; imported here as it uses this module's Mesh
-    paths = kite_meshes.generate(output_dir)
-    paths.update({
-        'SM_KiteBoard': os.path.join(output_dir, 'board.obj'),
-    })
-    generate_board_obj(paths['SM_KiteBoard'])
-    return paths
+    return kite_meshes.generate(output_dir)
 
 
 if __name__ == '__main__':

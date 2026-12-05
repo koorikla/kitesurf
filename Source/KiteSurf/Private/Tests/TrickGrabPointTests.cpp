@@ -332,7 +332,7 @@ bool FKiteSurfRiderGrabSocketsOnBoard::RunTest(const FString& Parameters)
 {
 	using namespace TrickGrabPointTest;
 
-	// The outline mirrors generate_mesh_objs.py: spot values worked out by hand from its formulas.
+	// The outline mirrors scripts/blender/board/build_board.py: spot values worked out by hand from its formulas.
 	TestNearlyEqual(TEXT("Half width in the middle (cm)"), BoardGrabPoints::HalfWidthCm(0.0f), 21.0f, 1e-4f);
 	TestNearlyEqual(TEXT("Half width at the tips (cm): 21 x (1 - 0.3 - 0.1)"), BoardGrabPoints::HalfWidthCm(70.0f), 12.6f, 1e-4f);
 	TestNearlyEqual(TEXT("Half width 35 cm out (cm): 21 x (1 - 0.075 - 0.00625)"), BoardGrabPoints::HalfWidthCm(-35.0f), 19.29375f, 1e-3f);
@@ -426,7 +426,7 @@ bool FKiteSurfRiderGrabSocketsOnBoard::RunTest(const FString& Parameters)
 	const FStaticMeshRenderData* RenderData = Board ? Board->GetRenderData() : nullptr;
 	if (Board && TestTrue(TEXT("SM_KiteBoard has render data"), RenderData && RenderData->LODResources.Num() > 0))
 	{
-		// The regenerated mesh keeps its material (create_materials.py runs after import_geometry.py).
+		// The regenerated mesh keeps its material (import_board.py makes M_KiteBoard and assigns it).
 		for (const FStaticMaterial& Slot : Board->GetStaticMaterials())
 		{
 			TestTrue(FString::Printf(TEXT("SM_KiteBoard slot %s uses a project material"), *Slot.MaterialSlotName.ToString()),

@@ -1326,6 +1326,8 @@ namespace SchoolRideTest
 		float CarveInsideClockDeg = 0.0f;
 		bool bPastBottom = false;
 		int32 LoopsBefore = 0;
+		/** Loops begun so far. */
+		int32 LoopsFlown = 0;
 
 		void Step(FLessonRun& Run)
 		{
@@ -1337,6 +1339,7 @@ namespace SchoolRideTest
 				PhaseSeconds = 0.0f;
 				bPastBottom = false;
 				LoopsBefore = H.Kite()->GetLoopRecordCount();
+				++LoopsFlown;
 			};
 			switch (Phase)
 			{
@@ -1404,11 +1407,10 @@ namespace SchoolRideTest
 
 // Lesson B6, downloop transition (tuned: 14 kn on the loop kite): the kite flown up, over the top and
 // looped down through the window on the new side, the bar kept over until the loop has come round and
-// then let go, passes; letting go mid-loop fails with "Keep steering until the kite climbs". On the
-// free ride's return to 12 (the lessons' own gentler one went on 2026-12-06) the loop takes 5.6 s and
-// bottoms at 18.6 deg. The lesson judges a turn 2 s after the tack changes, and the kite pulls the
-// slow board across as the loop starts, so the first turn is judged with its loop half flown and
-// does not count; the lesson passes on the board's swing back as the loop ends (docs/physics/feel.md).
+// then let go, passes on that first loop; letting go mid-loop fails with "Keep steering until the kite climbs".
+// On the free ride's return to 12 the loop takes 5.6 s and bottoms at 18.6 deg, and the kite pulls the slow
+// board across as the loop starts: the lesson judges the turn 6 s after the tack changes (its objective's
+// SettleSeconds), when the loop has come round. Judged at 2 s, as every other turn is, the first loop never counted.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB6, "KiteSurf.School.RideB6", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB6::RunTest(const FString& Parameters)
@@ -1424,9 +1426,11 @@ bool FKiteSurfSchoolRideB6::RunTest(const FString& Parameters)
 		Looper.UpFirstDeg = 65.0f;
 		const ELessonOutcome Outcome = Run.Ride(120.0f, false, [&](FLessonRun& R) { Looper.Step(R); });
 		TestEqual(TEXT("A downloop transition passes B6"), Outcome, ELessonOutcome::Passed);
-		// 17.2 s, after one turn judged before its loop came round. It was 40.9 s after three, with the
-		// kite in the water on the way, while the hands kept the bar over past the loop.
-		TestTrue(FString::Printf(TEXT("within 30 s (%.1f s)"), Run.Fx.Time), Run.Fx.Time <= 30.0f);
+		// The first correct downloop passes: the turn is judged once the loop has come round (B6LoopSettleSeconds), not
+		// 2 s after the tack changes with the loop half flown (it was 17.2 s after one turn that did not count).
+		TestEqual(FString::Printf(TEXT("on the first downloop: no turn that did not count (passed at %.1f s)"), Run.Fx.Time), Run.Director()->GetStepFailures(), 0);
+		TestEqual(TEXT("with one loop flown"), Looper.LoopsFlown, 1);
+		TestTrue(FString::Printf(TEXT("within 20 s (%.1f s)"), Run.Fx.Time), Run.Fx.Time <= 20.0f);
 		AddInfo(FString::Printf(TEXT("B6: passed after %.1f s, %d failed turns, %d stars"), Run.Fx.Time, Run.Director()->GetStepFailures(), Run.Director()->GetStars()));
 	}
 	{

@@ -181,6 +181,9 @@ namespace LessonCatalogPrivate
 	 * at 18.6 deg, one let go half a second in is at 11 deg and falling when the board turns. It was 20.
 	 */
 	constexpr float B6LetGoElevationDeg = 15.0f;
+	// The downloop is judged when it has come round, not 2 s after the tack changes: the kite pulls the board across as
+	// the loop starts, and the loop kite takes 5.6 s over it in the lesson's 14 kn (docs/physics/feel.md). Measured.
+	constexpr float B6LoopSettleSeconds = 6.0f;
 
 	/**
 	 * B3's lowest jump (m). Tuned on rides (docs/tutorials.md 2.1): a send that keeps the kite high enough to dive
@@ -561,11 +564,12 @@ namespace LessonCatalogPrivate
 			L.Setup = JumpSetup(B6WindKnots);
 			L.Setup.Kite = EKiteModel::Loop;
 			FLessonObjective Loop = Objective(EM::Transition, 1.0f);
-			Loop.Conditions.Add(Condition(Channel(EC::CompletedLoops, EA::Event, ER::Change, -4.0f, LessonEval::TransitionSettleSeconds), 1.0f));
-			Loop.Conditions.Add(Condition(Channel(EC::Fallen, EA::Event, ER::Max, -4.0f, LessonEval::TransitionSettleSeconds), 0.0f, 0.0f));
+			Loop.SettleSeconds = B6LoopSettleSeconds;
+			Loop.Conditions.Add(Condition(Channel(EC::CompletedLoops, EA::Event, ER::Change, -4.0f, B6LoopSettleSeconds), 1.0f));
+			Loop.Conditions.Add(Condition(Channel(EC::Fallen, EA::Event, ER::Max, -4.0f, B6LoopSettleSeconds), 0.0f, 0.0f));
 			L.Steps.Add(Step(LOCTEXT("B6.Step1", "Ride downwind, then loop the kite"), TEXT("IA_Steer"), ELessonCue::GhostKite, Loop));
 			L.Pass = Loop;
-			L.Faults.Add(Fault(TEXT("LetGoMidLoop"), Channel(EC::KiteElevation, EA::Event, ER::Min, -4.0f, LessonEval::TransitionSettleSeconds),
+			L.Faults.Add(Fault(TEXT("LetGoMidLoop"), Channel(EC::KiteElevation, EA::Event, ER::Min, -4.0f, B6LoopSettleSeconds),
 				ECmp::Less, B6LetGoElevationDeg, 1, LOCTEXT("B6.Fault.LetGo", "Keep steering until the kite climbs")));
 			L.Stars.HigherBar.Add(Condition(Transition(EM::TransitionSpeedKept), 0.7f));
 			L.Stars.HigherBarText = LOCTEXT("B6.Higher", "Keep 70% of your speed");
@@ -592,7 +596,7 @@ namespace LessonCatalogPrivate
 	}
 
 	/** Problems with one measure's window. */
-	void CheckWindow(const FString& Where, const FLessonMeasure& M, TArray<FString>& Problems)
+	void CheckWindow(const FString& Where, const FLessonMeasure& M, TArray<FString>& Problems, float EventSettleSeconds = LessonEval::TransitionSettleSeconds)
 	{
 		const float MaxSpan = (LessonTelemetry::DefaultCapacity - 1) / 60.0f - 1.0f;
 		if (M.Metric != EM::Channel)
@@ -611,7 +615,7 @@ namespace LessonCatalogPrivate
 		{
 			Problems.Add(Where + TEXT(": window reaches past the newest sample"));
 		}
-		if (M.Anchor == EA::Event && M.ToSeconds > LessonEval::TransitionSettleSeconds)
+		if (M.Anchor == EA::Event && M.ToSeconds > EventSettleSeconds)
 		{
 			Problems.Add(Where + TEXT(": window reaches past the transition settle time"));
 		}
@@ -654,7 +658,7 @@ namespace LessonCatalogPrivate
 			{
 				Problems.Add(CWhere + TEXT(": min above max"));
 			}
-			CheckWindow(CWhere, C.Measure, Problems);
+			CheckWindow(CWhere, C.Measure, Problems, LessonEval::SettleSecondsOf(O));
 		}
 	}
 }
@@ -746,7 +750,8 @@ TArray<FString> LessonCatalog::Validate(const TArray<FLessonDef>& Lessons)
 			{
 				Problems.Add(Where + TEXT(": measure cannot be read"));
 			}
-			CheckWindow(Where, F.Measure, Problems);
+			// A fault rule is read when the lesson's turn is judged: it may reach as far past the change as that.
+			CheckWindow(Where, F.Measure, Problems, LessonEval::SettleSecondsOf(L.Pass));
 		}
 		if (L.Stars.HigherBar.Num() == 0 && L.Setup.Assists.CountOn() == 0)
 		{

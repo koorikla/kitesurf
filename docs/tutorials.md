@@ -281,9 +281,14 @@ Left for the user:
   the bar: a full bar for 1 s moves it under 5°. The dive measure reads 0.56 to 0.60 s before
   touchdown with or without the steer, so B3 now passes on keeping the kite high and fails on a flat,
   hard send. The 4 m slow-motion cue is kept.
-- **B6 counts its loop late.** The rider's first tack change comes before the loop finishes (the loop
-  is counted from 4 s before the change to 2 s after it). The competent ride passes on its second
-  change.
+- **B6 counted its loop late; it is judged when the loop has come round (2026-12-06).** The rider's
+  first tack change comes as the loop starts, and the loop takes 5.6 s; judged 2 s after the change,
+  as every other turn is, the first correct downloop never counted and the ride passed on a later
+  change. B6's objective now has its own settle time (`FLessonObjective::SettleSeconds`, 6 s; 0 is the
+  default 2 s of `LessonEval::TransitionSettleSeconds`): the turn is judged 6 s after the tack
+  changes, the loop is counted from 4 s before the change to 6 s after it, and the fault rule reads
+  the same span. The competent ride passes on its first loop with no missed turn (16.9 s into the
+  lesson); letting go mid-loop still fails with its line (`KiteSurf.School.RideB6`).
 - **Docs mistakes the physics does not produce.** In A2 the board held square in the water start is
   turned to the pull by the harness, and no fall followed a nose-weighted start. The mistake ride
   therefore loses the leg after the start, and the line shown is "Point the nose at the kite".

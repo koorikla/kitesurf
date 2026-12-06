@@ -317,6 +317,14 @@ struct FLessonObjective
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "School")
 	FString Text;
 
+	/**
+	 * Tack-change metrics: the change is judged this long after it (s), and the objective's conditions and the
+	 * lesson's fault rules may read the Event anchor that far on. 0 is LessonEval::TransitionSettleSeconds; a turn
+	 * that takes longer to come round (B6's downloop) sets its own (LessonEval::SettleSecondsOf).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "School", meta = (ClampMin = "0.0", Units = "s"))
+	float SettleSeconds = 0.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "School")
 	TArray<FLessonCondition> Conditions;
 

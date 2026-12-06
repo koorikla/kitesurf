@@ -918,6 +918,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "10.0", ClampMax = "85.0", Units = "deg"))
 	float LowParkElevationDeg;
 
+	/**
+	 * A high unhooked jump is landed like a hooked-in one. Falling with the bar centred, once the touchdown under
+	 * the parked kite would come in at this sink or faster (m/s; from the height and the fall's speed under
+	 * AirHangGravityFactor of gravity, as the landing approach times itself), the low park gives way for the rest
+	 * of the flight to the airborne hold and its landing approach: the kite is flown up over the rider and then
+	 * forward and down, and holds them up on the way. 8 m/s is a fall from 6.5 m: the unhooked pops of the trick
+	 * list (to 5 m, 7 m/s) stay ballistic under the parked kite; a sent pop in 30 kn (9.6 m, 9.9 m/s) does not.
+	 * 0 turns it off. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", Units = "m/s"))
+	float LowParkHighFallSinkMS;
+
+	/** True while a high unhooked fall is flown on the airborne hold instead of the low park (LowParkHighFallSinkMS). */
+	UFUNCTION(BlueprintPure, Category = "Kite|Assist")
+	bool IsLowParkHighFall() const { return bLowParkHighFall; }
+
 	/** The side (+1 right, -1 left) the low park uses for a kite at exactly 12 o'clock. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "-1.0", ClampMax = "1.0"))
 	float LowParkSide;
@@ -1165,6 +1181,8 @@ protected:
 	float RiderHeightAboveWaterCm = -1.0f;
 	/** The landing approach has begun (LandingApproachSeconds). */
 	bool bLandingApproach = false;
+	/** The low park has given way to the airborne hold for this fall (LowParkHighFallSinkMS). */
+	bool bLowParkHighFall = false;
 	/** The side the rider took off travelling to across the true wind (+1 right of downwind, 0 none). */
 	float AirTravelSide = 0.0f;
 	/** How long the rider has been back on the water (s); large until they have flown. */

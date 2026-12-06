@@ -246,6 +246,209 @@ namespace TrickGripTest
 	}
 }
 
+namespace TrickGripTest
+{
+	/** How a sent pop is flown down. */
+	struct FSentPopPlan
+	{
+		bool bUnhook = true;
+		/** Crouch (the load button) from the top of the jump to the touchdown. */
+		bool bCrouch = true;
+		/** The kite's stick from 0.3 s after the pop to the touchdown, towards the side of travel (0: the bar centred). */
+		float AirSteer = 0.0f;
+		/** The arms from 0.3 s after the pop (the bar's sheet; 0.5 is the middle). */
+		float AirBar = 0.5f;
+		bool bTrace = false;
+	};
+
+	/** The moment before the board touches. */
+	struct FSentPopTouchdown
+	{
+		bool bTookOff = false;
+		bool bLanded = false;
+		bool bCrashed = false;
+		bool bBarLost = false;
+		bool bApproach = false;
+		float ApexM = 0.0f;
+		float AirSeconds = 0.0f;
+		float SinkMS = 0.0f;
+		float LandingG = 0.0f;
+		float KiteClockDeg = 0.0f;
+		float KiteElevationDeg = 0.0f;
+		float KiteDepthDeg = 0.0f;
+		float LineBW = 0.0f;
+		float PeakAirBW = 0.0f;
+		float PeakSlip = 0.0f;
+		float RideAwayKnots = 0.0f;
+		bool bPlaningAfter = false;
+		FJumpRecord Record;
+	};
+
+	/** Rides to 6 s (unhooked from 0.5 s, or hooked in), loads for 0.5 s with the kite sent, pops, and flies the plan to the water and 3 s on. */
+	inline FSentPopTouchdown FlySentPop(FGripRide& Ride, const FSentPopPlan& Plan, const TCHAR* Name = TEXT(""))
+	{
+		FSentPopTouchdown Out;
+		AKiteRiderPawn* Pawn = Ride.Pawn;
+		Ride.SimulateUntil(0.5f);
+		if (Plan.bUnhook)
+		{
+			Pawn->PressHook();
+			Ride.Frame();
+		}
+		while (!Ride.HasReached(6.0f))
+		{
+			// Hooked in, riding is a slight steer held towards the kite's side (a centred bar flies it to 12); unhooked, the low park holds it.
+			Pawn->SteerKite(Plan.bUnhook ? 0.0f : (Ride.Board->Velocity.Y >= 0.0f ? 1.0f : -1.0f) * 0.15f);
+			Ride.Frame();
+		}
+		Pawn->SheetKite(0.5f);
+		Ride.Board->SetWeightShift(-1.0f);
+		Pawn->SetLoadHeld(true);
+		const float Side = Ride.Kite->GetClockDeg() >= 0.0f ? 1.0f : -1.0f;
+		Pawn->SteerKite(-Side);
+		Ride.SimulateUntil(6.5f);
+		const int32 JumpsBefore = Ride.Board->GetJumpCount();
+		const int32 RecordsBefore = Ride.Tracker->GetJumpRecordCount();
+		const float PopAt = Pawn->GetSimTimeSeconds();
+		Pawn->ReleaseLoadAndPop();
+		Ride.Board->SetWeightShift(0.0f);
+		float NextTrace = 0.0f;
+		while (Ride.Board->GetJumpCount() == JumpsBefore && !Ride.HasReached(PopAt + 20.0f) && !Ride.Board->IsCrashing())
+		{
+			const bool bAirNow = Ride.Board->GetBoardState() == EBoardState::Airborne;
+			if (Ride.HasReached(PopAt + 0.3f))
+			{
+				Pawn->SteerKite(Plan.AirSteer * Side);
+				Pawn->SheetKite(Plan.AirBar);
+				Pawn->SetLoadHeld(Plan.bCrouch && bAirNow && Ride.Board->Velocity.Z < 0.0f);
+			}
+			if (bAirNow)
+			{
+				// What the board comes down with: read before the step that lands it.
+				Out.SinkMS = KiteUnits::CmToM(-Ride.Board->Velocity.Z);
+				Out.KiteClockDeg = Ride.Kite->GetClockDeg();
+				Out.KiteElevationDeg = Ride.Kite->GetElevationDeg();
+				Out.KiteDepthDeg = Ride.Kite->GetWindowDepthDeg();
+				Out.LineBW = Ride.TensionBW();
+				Out.bApproach |= Ride.Kite->IsLandingApproach();
+				Out.PeakAirBW = FMath::Max(Out.PeakAirBW, Out.LineBW);
+				const float T = Pawn->GetSimTimeSeconds() - PopAt;
+				if (Plan.bTrace && T >= NextTrace)
+				{
+					NextTrace = T + 0.2f;
+					UE_LOG(LogTemp, Display, TEXT("POPTRACE %s t %.2f h %.2f m vz %.2f m/s speed %.1f kn kite clock %.0f el %.0f depth %.0f line %.2f BW approach %d highfall %d slip %.2f"), Name, T,
+						KiteUnits::CmToM(Pawn->GetActorLocation().Z - Ride.Board->GetWaterSurfaceHeightCm()), KiteUnits::CmToM(Ride.Board->Velocity.Z), KiteUnits::CmSToKnots(Ride.Board->Velocity.Size2D()),
+						Out.KiteClockDeg, Out.KiteElevationDeg, Out.KiteDepthDeg, Out.LineBW, Ride.Kite->IsLandingApproach() ? 1 : 0, Ride.Kite->IsLowParkHighFall() ? 1 : 0, Pawn->GetBarState().OverGripSeconds);
+				}
+			}
+			Ride.Frame();
+			const bool bAir = Ride.Board->GetBoardState() == EBoardState::Airborne;
+			Out.bTookOff |= bAir;
+			Out.ApexM = FMath::Max(Out.ApexM, KiteUnits::CmToM(Pawn->GetActorLocation().Z - Ride.Board->GetWaterSurfaceHeightCm()));
+			Out.AirSeconds += bAir ? Ride.FrameSeconds : 0.0f;
+			Out.PeakSlip = FMath::Max(Out.PeakSlip, Pawn->GetBarState().OverGripSeconds);
+			Out.bBarLost |= Pawn->IsBarLost();
+		}
+		Out.bLanded = Ride.Board->GetJumpCount() != JumpsBefore;
+		Out.LandingG = Ride.Board->GetLastLandingG();
+		const bool bRecorded = Ride.Tracker->GetJumpRecordCount() > RecordsBefore && Ride.Tracker->GetLastJumpRecord(Out.Record);
+		Out.bCrashed = Ride.Board->IsCrashing() || Out.bBarLost || !Out.bLanded || (bRecorded && Out.Record.Grade == ELandingGrade::Crash);
+		// Riding away: out of the crouch, the kite held on the side of travel with a slight steer.
+		Pawn->SetLoadHeld(false);
+		Pawn->SheetKite(0.5f);
+		const float LandedAt = Pawn->GetSimTimeSeconds();
+		while (!Ride.HasReached(LandedAt + 3.0f))
+		{
+			Pawn->SteerKite((Ride.Board->Velocity.Y >= 0.0f ? 1.0f : -1.0f) * 0.15f);
+			Ride.Frame();
+			Out.bBarLost |= Pawn->IsBarLost();
+		}
+		Out.bCrashed |= Ride.Board->IsCrashing() || Out.bBarLost;
+		Out.RideAwayKnots = KiteUnits::CmSToKnots(Ride.Board->Velocity.Size2D());
+		Out.bPlaningAfter = Ride.Board->GetBoardState() == EBoardState::Planing;
+		return Out;
+	}
+
+	inline FString Describe(const FSentPopTouchdown& O)
+	{
+		return FString::Printf(TEXT("apex %.1f m, %.1f s in the air, touchdown: sink %.2f m/s, %.1f g, kite clock %.0f, %.0f deg up, %.0f deg in the window, line %.2f BW (most in the air %.2f), approach flown %d, slip to %.2f s, bar lost %d, landed %d %s (%s), crashed %d, %.1f kn after 3 s planing %d"),
+			O.ApexM, O.AirSeconds, O.SinkMS, O.LandingG, O.KiteClockDeg, O.KiteElevationDeg, O.KiteDepthDeg, O.LineBW, O.PeakAirBW, O.bApproach ? 1 : 0, O.PeakSlip, O.bBarLost ? 1 : 0, O.bLanded ? 1 : 0,
+			*UEnum::GetDisplayValueAsText(O.Record.Grade).ToString(), *UEnum::GetDisplayValueAsText(O.Record.LandingCause).ToString(), O.bCrashed ? 1 : 0, O.RideAwayKnots, O.bPlaningAfter ? 1 : 0);
+	}
+}
+
+// The sent unhooked pop in steady 30 kn on the 9 m^2 goes to 9.6 m. Under the low park the kite stayed at the
+// window's edge, 47 to 50 deg up, the whole way down (0.55 body weights in the lines) and the board came in at
+// 9.9 m/s: 12.1 g standing, a crash, and 6.6 g crouched. The landing approach of a hooked-in jump was never flown,
+// because the low park came first. Now a high unhooked fall is handed to the airborne hold and its approach
+// (UKiteComponent::LowParkHighFallSinkMS): 8.6 m/s, 5.2 g crouched (9.5 g standing, a hard landing ridden away from).
+// A landing flown badly still crashes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickSentUnhookedPopLandsAt30Kn, "KiteSurf.Trick.SentUnhookedPopLandsAt30Kn", TrickGripTest::Flags)
+
+bool FKiteSurfTrickSentUnhookedPopLandsAt30Kn::RunTest(const FString& Parameters)
+{
+	auto Fly = [this](const TCHAR* Name, const FSentPopPlan& Plan, float HighFallSinkMS, FSentPopTouchdown& Out)
+	{
+		FGripRide Ride(30.0f);
+		if (!TestTrue(TEXT("Ride set up"), Ride.IsValid()))
+		{
+			return false;
+		}
+		if (HighFallSinkMS >= 0.0f)
+		{
+			Ride.Kite->LowParkHighFallSinkMS = HighFallSinkMS;
+		}
+		Out = FlySentPop(Ride, Plan, Name);
+		const FString What = FString::Printf(TEXT("30 kn, sent pop, %s: %s"), Name, *Describe(Out));
+		AddInfo(What);
+		UE_LOG(LogTemp, Display, TEXT("GRIP %s"), *What);
+		return true;
+	};
+	FSentPopPlan Crouched;
+	Crouched.bTrace = true;
+	FSentPopPlan HookedIn;
+	HookedIn.bUnhook = false;
+	FSentPopPlan Standing;
+	Standing.bCrouch = false;
+	// Flown badly: the bar pulled in, the kite steered back behind the rider and low, and the legs straight. Crouched,
+	// that one is 7.0 g, a sketchy landing (kite too low) that stops the board at 3 kn; it takes the legs to save it.
+	FSentPopPlan Bad;
+	Bad.bCrouch = false;
+	Bad.AirSteer = -1.0f;
+	Bad.AirBar = 1.0f;
+	FSentPopTouchdown Good, Hooked, Stood, Parked, Badly;
+	if (!Fly(TEXT("unhooked, bar centred, crouched"), Crouched, -1.0f, Good) || !Fly(TEXT("hooked in, bar centred, crouched"), HookedIn, -1.0f, Hooked)
+		|| !Fly(TEXT("unhooked, bar centred, standing"), Standing, -1.0f, Stood) || !Fly(TEXT("unhooked, crouched, the kite left parked low (as before)"), Crouched, 0.0f, Parked)
+		|| !Fly(TEXT("unhooked, standing, bar in and the kite steered low behind"), Bad, -1.0f, Badly))
+	{
+		return false;
+	}
+
+	// The scenario is the high one (9.6 m), with the bar kept.
+	TestTrue(FString::Printf(TEXT("The sent unhooked pop is a high one, 8 to 12 m (%.1f m)"), Good.ApexM), Good.bTookOff && Good.ApexM >= 8.0f && Good.ApexM <= 12.0f);
+	TestTrue(TEXT("The bar is kept all the way"), !Good.bBarLost && Good.PeakSlip < 0.5f * FBarTunables().GripLimitSeconds);
+	// Landed and ridden away from.
+	TestTrue(TEXT("Centred and crouched, it lands and is not a crash"), Good.bLanded && !Good.bCrashed && Good.Record.Grade != ELandingGrade::Crash);
+	TestTrue(FString::Printf(TEXT("The landing approach is flown unhooked too (kite %.0f deg up at the touchdown)"), Good.KiteElevationDeg), Good.bApproach && Good.KiteElevationDeg >= 40.0f);
+	const float MaxG = 6.3f;      // 5.2 measured; 6.6 with the kite left parked, 12.1 standing under it
+	const float MaxSinkMS = 9.2f; // 8.6 measured; 9.9 with the kite left parked
+	TestTrue(FString::Printf(TEXT("at %.1f g or less (%.2f g)"), MaxG, Good.LandingG), Good.LandingG <= MaxG);
+	TestTrue(FString::Printf(TEXT("sinking at %.1f m/s or less (%.2f m/s)"), MaxSinkMS, Good.SinkMS), Good.SinkMS <= MaxSinkMS);
+	TestTrue(FString::Printf(TEXT("and rides away planing at 12 kn or more (%.1f kn)"), Good.RideAwayKnots), Good.bPlaningAfter && Good.RideAwayKnots >= 12.0f);
+	// What the hand-over is worth: the same jump with the kite left parked low comes down faster and harder.
+	TestTrue(FString::Printf(TEXT("The approach slows the fall by 1 m/s or more (%.2f against %.2f m/s parked)"), Good.SinkMS, Parked.SinkMS), Parked.SinkMS - Good.SinkMS >= 1.0f);
+	TestTrue(FString::Printf(TEXT("and takes 1 g or more off the landing (%.2f against %.2f g parked)"), Good.LandingG, Parked.LandingG), Parked.LandingG - Good.LandingG >= 1.0f);
+	TestTrue(TEXT("The parked kite's approach is never flown (the control is the old flight)"), !Parked.bApproach);
+	// The hooked-in jump, for comparison: it lands, and softer still.
+	TestTrue(FString::Printf(TEXT("Hooked in, the same send lands (%.2f g)"), Hooked.LandingG), Hooked.bLanded && !Hooked.bCrashed && Hooked.bApproach && Hooked.LandingG <= MaxG);
+	// Standing is harder than crouched (9.5 g against 12.1 before; 10 is the legs' limit, so that one is not a floor here).
+	TestTrue(FString::Printf(TEXT("Standing it lands harder than crouched (%.2f against %.2f g)"), Stood.LandingG, Good.LandingG), Stood.LandingG > Good.LandingG + 2.0f);
+	// The positive control: a landing flown badly still crashes, on the same straight legs that land the centred bar.
+	TestTrue(FString::Printf(TEXT("Bar in and the kite low behind, standing: a crash (%.2f g)"), Badly.LandingG), Badly.bCrashed && Badly.LandingG > 10.0f);
+	TestTrue(TEXT("where the centred bar, standing, is not"), !Stood.bCrashed);
+	return true;
+}
+
 // Overpowered and unhooked (the 9 m^2 in 30 kn, the owner's second rig) is hard but not an instant loss. Riding
 // in the level's gusts with the hands off keeps the bar; an unhooked pop, sent or not, keeps it and is landed;
 // holding the edge against the kite makes the hands slip and loses it, but not at once, and a rider who lets
@@ -287,12 +490,10 @@ bool FKiteSurfTrickOverpoweredUnhookedIsRecoverable::RunTest(const FString& Para
 			TestTrue(What + TEXT(": took off and landed"), O.bTookOff && O.bLanded);
 			TestTrue(What + TEXT(": the bar is kept"), !O.bBarLost);
 			TestTrue(What + TEXT(": ridden away from"), O.bPlaningAfter);
-			if (SendSteer <= 0.0f || bGusts)
-			{
-				// The sent pop in steady wind goes to 9.7 m with the kite parked low and comes down too hard:
-				// the landing's, not the grip's (it kept the bar; before, the bar went 0.5 s after the pop).
-				TestTrue(What + TEXT(": not a crash"), !O.bCrashed);
-			}
+			// The sent pop in steady wind goes to 9.6 m and is landed standing here, at 9.5 g, just inside the legs' 10:
+			// a hard landing, not a crash (12.1 g until the high fall was handed to the landing approach). Crouched
+			// it is 5.2 g: KiteSurf.Trick.SentUnhookedPopLandsAt30Kn.
+			TestTrue(What + TEXT(": not a crash"), !O.bCrashed);
 		}
 	}
 	{

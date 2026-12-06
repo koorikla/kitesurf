@@ -84,6 +84,10 @@ for stale in RETIRED:
     path = f'{DESTINATION}/{stale}'
     if editor_assets.does_asset_exist(path):
         editor_assets.delete_asset(path)
-        print(f'Deleted {path}')
+    # In a commandlet delete_asset can leave the package file behind: nothing refers to it any more.
+    stale_file = os.path.join(project_dir, 'Content', 'Audio', stale + '.uasset')
+    if os.path.exists(stale_file):
+        os.remove(stale_file)
+    print(f'Deleted {path}')
 
 print(f'=== Finished music: {len(tracks)} tracks, {total_seconds / 60.0:.1f} minutes ===')

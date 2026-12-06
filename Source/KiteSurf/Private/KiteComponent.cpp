@@ -103,6 +103,9 @@ UKiteComponent::UKiteComponent()
 	AirborneZenithMaxHeadingDeg = 45.0f;
 	LandingApproachSeconds = 1.4f;
 	LandingApproachDepthDeg = 50.0f;
+	LandingApproachFullWindKnots = 42.0f;  // the wind at the kite: 35 kn at the water is 38.5 kn up there
+	LandingApproachStormWindKnots = 55.0f;
+	LandingApproachStormClockDeg = -20.0f;
 	AirHangGravityFactor = 0.5f;
 	AirHoldForwardDeg = 25.0f;
 	AirHoldCaptureDeg = 30.0f;
@@ -978,7 +981,11 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		{
 			// A point of the sky in the true wind's frame: this far from straight up towards the side
 			// of travel. The nose is flown at it, and into the wind once the kite is nearly there.
-			const float FromZenithRad = FMath::DegreesToRadians(bLandingApproach ? LandingParkClockDeg : AirHoldForwardDeg);
+			// In a storm the approach is a flare: its point slides back over the rider's head (LandingApproachFullWindKnots).
+			// The true wind at the kite, not this step's: a loop's wind has the rider's drift added to it.
+			const float WindKnots = static_cast<float>(GetWindAt(KiteWorldPosition).Size()) / KiteUnits::CmPerKnot;
+			const float Flare = FMath::Clamp((WindKnots - LandingApproachFullWindKnots) / FMath::Max(LandingApproachStormWindKnots - LandingApproachFullWindKnots, 0.1f), 0.0f, 1.0f);
+			const float FromZenithRad = FMath::DegreesToRadians(bLandingApproach ? FMath::Lerp(LandingParkClockDeg, LandingApproachStormClockDeg, Flare) : AirHoldForwardDeg);
 			const FVector Travel = AirTravelSide * FVector::CrossProduct(FVector::UpVector, GetDownwindDir());
 			// Drifting downwind, the point leans upwind: the kite goes over the rider's head and holds
 			// them back, where a kite left downwind of them tows them up to the wind's own speed.
@@ -987,7 +994,7 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 			// The approach's point is inside the window, downwind of the line across it: a kite brought
 			// down at the very edge is left upwind of it when the fall stops feeding it, and its lines
 			// go slack as the board touches.
-			const float InRad = FMath::DegreesToRadians(bLandingApproach ? LandingApproachDepthDeg : 0.0f);
+			const float InRad = FMath::DegreesToRadians(bLandingApproach ? (1.0f - Flare) * LandingApproachDepthDeg : 0.0f);
 			const FVector Ahead = Travel * FMath::Cos(InRad) + GetDownwindDir() * FMath::Sin(InRad);
 			const FVector Target = (FVector::UpVector * FMath::Cos(FromZenithRad) + Ahead * FMath::Sin(FromZenithRad) - GetDownwindDir() * FMath::Tan(UpwindRad)).GetSafeNormal();
 			const float AwayDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Target, KiteDir), -1.0f, 1.0f)));

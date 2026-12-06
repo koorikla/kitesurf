@@ -177,11 +177,12 @@ bool FKiteSurfTrickGripLimitTiming::RunTest(const FString& Parameters)
 	using namespace TrickBarTest;
 	const FBarTunables T;
 
-	// Just over the grip limit (GripLimitBW + 0.05, 1.65 BW) for OverSeconds, then just under it
-	// (- 0.1, 1.5 BW), facing the kite on the water.
-	const float OverBW = T.GripLimitBW + 0.05f;
+	// A hard overload (GripHardOverloadFactor times the limit, 4.8 BW) for OverSeconds, then just under the
+	// limit (1.5 BW), facing the kite on the water.
+	const float HardBW = T.GripLimitBW * T.GripHardOverloadFactor;
+	const float HalfBW = 0.5f * (T.GripLimitBW + HardBW);
 	const float UnderBW = T.GripLimitBW - 0.1f;
-	const auto Burst = [OverBW, UnderBW](float OverSeconds)
+	const auto Burst = [UnderBW](float OverBW, float OverSeconds)
 	{
 		return [OverSeconds, OverBW, UnderBW](float T0, float Dt)
 		{
@@ -198,28 +199,49 @@ bool FKiteSurfTrickGripLimitTiming::RunTest(const FString& Parameters)
 		const float Dt = Rates[I];
 		const FString Rate = RateName(Dt);
 
-		Short[I] = Run(Unhooked(), Dt, 1.0f, Burst(0.14f));
-		TestEqual(Rate + TEXT(" Over the limit for 0.14 s then under it keeps the bar"), *CauseName(Short[I].Cause), *CauseName(EBarLossCause::None));
+		Short[I] = Run(Unhooked(), Dt, 1.0f, Burst(HardBW, 0.14f));
+		TestEqual(Rate + TEXT(" A hard overload for 0.14 s then under the limit keeps the bar"), *CauseName(Short[I].Cause), *CauseName(EBarLossCause::None));
 		TestTrue(Rate + TEXT(" ...still in front with both hands"), Short[I].State.Place == EBarPlace::Front && Short[I].State.Hands == EBarHands::Both);
 
-		Long[I] = Run(Unhooked(), Dt, 1.0f, Burst(0.16f));
-		TestEqual(Rate + TEXT(" Over the limit for 0.16 s loses the bar"), *CauseName(Long[I].Cause), *CauseName(EBarLossCause::OverGrip));
+		Long[I] = Run(Unhooked(), Dt, 1.0f, Burst(HardBW, 0.16f));
+		TestEqual(Rate + TEXT(" A hard overload for 0.16 s loses the bar"), *CauseName(Long[I].Cause), *CauseName(EBarLossCause::OverGrip));
 		TestEqual(Rate + TEXT(" ...and it stays lost"), *PlaceName(Long[I].State.Place), *PlaceName(EBarPlace::Lost));
 		TestTrue(FString::Printf(TEXT("%s ...after the 0.15 s limit and within a step of it (lost at %.4f s)"), *Rate, Long[I].LostAt),
 			Long[I].LostAt > T.GripLimitSeconds && Long[I].LostAt <= T.GripLimitSeconds + Dt + Dt60);
 		TestEqual(Rate + TEXT(" ...landing cause BarLost"), BarStateMachine::LandingCauseOf(Long[I].Cause), ELandingCause::BarLost);
 		TestFalse(Rate + TEXT(" A lost bar cannot be landed"), BarStateMachine::CanLandRideable(Long[I].State));
+		const FRun Harder = Run(Unhooked(), Dt, 1.0f, Burst(2.0f * HardBW, 0.14f));
+		TestEqual(Rate + TEXT(" Twice the hard overload is no quicker: 0.14 s keeps the bar"), *CauseName(Harder.Cause), *CauseName(EBarLossCause::None));
 
-		// Under the limit holds for ever; short bursts do not add up.
+		// Nearer the limit the hands slip slower: half way to the hard overload (3.2 BW) takes twice as long,
+		// and a pull just over the limit (1.65 BW, a 64th of the way) is held for seconds.
+		const FRun HalfShort = Run(Unhooked(), Dt, 1.0f, Burst(HalfBW, 0.27f));
+		TestEqual(Rate + TEXT(" Half way to the hard overload for 0.27 s keeps the bar"), *CauseName(HalfShort.Cause), *CauseName(EBarLossCause::None));
+		const FRun HalfLong = Run(Unhooked(), Dt, 1.0f, Burst(HalfBW, 0.33f));
+		TestEqual(Rate + TEXT(" ...and for 0.33 s loses it"), *CauseName(HalfLong.Cause), *CauseName(EBarLossCause::OverGrip));
+		const FRun JustOver = Run(Unhooked(), Dt, 3.0f, [&T](float, float) { return Inputs(T.GripLimitBW + 0.05f, FQuat::Identity, false); });
+		TestEqual(Rate + TEXT(" Just over the limit for 3 s keeps the bar"), *CauseName(JustOver.Cause), *CauseName(EBarLossCause::None));
+		TestTrue(FString::Printf(TEXT("%s ...slipping (%.3f s of %.2f)"), *Rate, JustOver.State.OverGripSeconds, T.GripLimitSeconds),
+			JustOver.State.OverGripSeconds > 0.02f && JustOver.State.OverGripSeconds < T.GripLimitSeconds);
+
+		// Under the limit holds for ever, and the hands get their hold back: two hard 0.1 s bursts keep the bar
+		// with GripRecoverSeconds between them and lose it 0.05 s apart.
 		const FRun Under = Run(Unhooked(), Dt, 2.0f, [&T](float, float) { return Inputs(T.GripLimitBW - 0.01f, FQuat::Identity, false); });
 		TestEqual(Rate + TEXT(" A hair under the limit for 2 s keeps the bar"), *CauseName(Under.Cause), *CauseName(EBarLossCause::None));
-		const FRun Bursts = Run(Unhooked(), Dt, 1.0f, [OverBW, UnderBW](float T0, float Step)
+		const auto TwoBursts = [HardBW, UnderBW](float Gap)
 		{
-			const float Mid = T0 + 0.5f * Step;
-			const bool bOver = Mid < 0.1f || (Mid >= 0.15f && Mid < 0.25f);
-			return Inputs(bOver ? OverBW : UnderBW, FQuat::Identity, false);
-		});
-		TestEqual(Rate + TEXT(" Two 0.1 s bursts with a gap keep the bar"), *CauseName(Bursts.Cause), *CauseName(EBarLossCause::None));
+			return [HardBW, UnderBW, Gap](float T0, float Step)
+			{
+				const float Mid = T0 + 0.5f * Step;
+				const bool bOver = Mid < 0.1f || (Mid >= 0.1f + Gap && Mid < 0.2f + Gap);
+				return Inputs(bOver ? HardBW : UnderBW, FQuat::Identity, false);
+			};
+		};
+		const FRun Apart = Run(Unhooked(), Dt, 1.5f, TwoBursts(T.GripRecoverSeconds));
+		TestEqual(Rate + TEXT(" Two hard 0.1 s bursts half a second apart keep the bar"), *CauseName(Apart.Cause), *CauseName(EBarLossCause::None));
+		TestEqual(Rate + TEXT(" ...and the slip is taken back afterwards"), Apart.State.OverGripSeconds, 0.0f);
+		const FRun Close = Run(Unhooked(), Dt, 1.5f, TwoBursts(0.05f));
+		TestEqual(Rate + TEXT(" ...and 0.05 s apart lose it"), *CauseName(Close.Cause), *CauseName(EBarLossCause::OverGrip));
 
 		// Hooked in, the harness takes it: no grip limit.
 		const FRun Hooked = Run(FBarState(), Dt, 1.0f, [](float, float) { return Inputs(3.0f, FQuat::Identity, false); });
@@ -699,7 +721,7 @@ bool FKiteSurfTrickHookOnlyOnWater::RunTest(const FString& Parameters)
 	FBarState Lost = Unhooked();
 	for (int32 K = 0; K < 60; ++K)
 	{
-		BarStateMachine::Step(Lost, Inputs(2.0f, FQuat::Identity, false), T, Dt);
+		BarStateMachine::Step(Lost, Inputs(5.0f, FQuat::Identity, false), T, Dt);
 	}
 	TestEqual(TEXT("Over the grip limit: lost"), *PlaceName(Lost.Place), *PlaceName(EBarPlace::Lost));
 	E = Press(Lost, false);

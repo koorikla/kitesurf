@@ -299,7 +299,7 @@ What it does not reach, and why:
   ends in a crash landing at 50 kn over the water (60 kn: 10.8 g), and with the approach's kite
   low in front of that crash the kite goes into the water too. A rider who keeps the kite at 12 by
   hand through the last 12 m lands the same jumps at 5 to 7 g and rides away, which is what that
-  test now flies (workstream E, below). The approach itself is not fixed for storm winds.
+  test now flies (workstream E, below). Fixed in part 3, below: the storm approach is a flare.
 
 `KiteSurf.Trick.HookedPopFloatsMore` no longer asks the hooked kite to drift up through a hop, and
 `KiteSurf.Physics.AirborneLoopYanks` holds the 30 kn loop's 1.6 body weights (0.9 before). The
@@ -434,12 +434,12 @@ What it found and did not fix (part 2, or the physics):
   to 3.5 s of the 4 s round the tack change (2.6 to 3.9 s before the epic) and the pass allows
   0.1 s. The best steady ride found (a full bar across, the board carved hard) is 1.3 s every
   turn. The threshold is the owner's to move.
-- **The landing approach in storm winds** (60 kn and over) puts the kite low in front of a
+- **The landing approach in storm winds** (fixed in part 3, below) (60 kn and over) puts the kite low in front of a
   50 kn touchdown: a crash with the bar centred, and at 60 kn the kite in the water.
 - **A loop begun in the climb of a big jump** goes slack and stalls half way round. Megaloops are
   thrown on the way up; this one is the kite's (lines slack while the rider out-climbs it). Fixed in
   part 2, below.
-- **An overpowered unhooked pop** (30 kn on the 9 m^2) still loses the bar: 85 deg of swing, a
+- **An overpowered unhooked pop** (30 kn on the 9 m^2; the grip is fixed in part 3, below) still loses the bar: 85 deg of swing, a
   crash. In 14 kn on a 12 m^2 the swing is 24 deg and there is no raley.
 - B2 still asks for five in a row (three, not in a row, since part 3), and the lessons still ride
   with the relaxed stance off (A4).
@@ -524,6 +524,55 @@ under `-nullrhi`; before is main at `12cf71a`. The detail is in `docs/tutorials.
 What A7 was: the ride, then the wind, then the criterion. The relaxed stance is not part of it
 (the same rides with it on and off are as far off the plane), and the lessons still ride with it
 off. A4 still does not teach the held edge.
+
+## Progress: a grip that slips, and storm landings (workstream E, part 3, second half)
+
+Two changes, neither of which moves a `KiteSurf.Feel.*` number (the 20 and 30 kn rigs ride hooked
+in and land under 42 kn of wind at the kite). All under `-nullrhi`; before is main at `be53d3e`.
+
+**The unhooked grip slips before it goes.** The bar was lost after 0.15 s over 1.6 body weights,
+however little over, and the time was forgotten the moment the load dipped under: on the 9 m^2 in
+30 kn that is a gust. Now the slip (`FBarState::OverGripSeconds`) fills with how far over the limit
+the load is, at full speed only from `GripHardOverloadFactor` (3) times the limit, 4.8 body weights,
+and drains in `GripRecoverSeconds` (0.5 s) once the load is back under: 4.8 BW still takes the bar
+in 0.15 s, 3.2 BW in 0.3 s, 2.4 in 0.6 s, 2.0 in 1.2 s, 1.8 in 2.4 s. The buzz in the hands and
+the HUD's grip bar already follow the slip, so the warning now comes with time to act on it.
+
+| Unhooked on the 9 m^2 in 30 kn | Before | Now | Checked by |
+| --- | --- | --- | --- |
+| Riding hands-off for 60 s, gusty wind (two seeds): bar lost at | 14.1 s and 1.2 s | never (peaks 1.69 and 1.68 BW; slip at most 0.04 of the grip) | `KiteSurf.Trick.OverpoweredUnhookedIsRecoverable` |
+| Pop with the kite sent, steady wind | bar gone 0.5 s after the pop | bar kept, 9.7 m (the landing is a crash, see below) | the same |
+| Pop with the kite sent, gusty wind / pop with the kite parked | | bar kept: 5.6 m and 4.8 m, landed Clean | the same |
+| Edge held hard (0.5) and never eased: slip starts / bar lost | 1.0 to 1.2 s, together | 1.05 s / 1.72 s | the same |
+| The same, eased 0.3 s after the slip starts | lost before the hands can answer | kept (slip to 0.94 of the grip, then drains) | the same |
+| Pop with the kite sent in 20 kn: slip | none | none | the same |
+| Timing of the limit itself (4.8 BW 0.15 s; 3.2 BW 0.3 s; just over, 3 s kept; two bursts 0.5 s apart kept) | 0.15 s at any overload | as listed | `KiteSurf.Trick.GripLimitTiming` |
+
+**The storm approach is a flare.** With the bar centred the landing approach dives the kite to 55 deg
+forward, 50 deg inside the window. Up to 35 kn that pulls a rider who is drifting slower than the
+wind forward onto the board. In 60 kn and over they come down at 50 kn over the water, the dived
+kite has nothing left to slow them with, and it is low when they hit. From
+`LandingApproachFullWindKnots` (42 kn of true wind at the kite, about 38 at the water) the
+approach's point slides back, and from `LandingApproachStormWindKnots` (55 kn) it is
+`LandingApproachStormClockDeg` (20 deg behind 12) with no depth: the kite over and behind the head,
+pulling up and against the drift to the touchdown.
+
+| Timed jump, bar centred from the pop, crouched landing (3 m^2 at 60 kn, 2 m^2 at 90 kn; 48 jumps, 30 to 90 kn, four release timings) | Before | Now | Checked by |
+| --- | --- | --- | --- |
+| 30 and 35 kn rows | | identical, to the printed digit | `KiteSurf.Wind.StormLandings` (flare on and off) |
+| 45 kn, release 0.45 s, g | 5.4 | 6.1 | sweep, not asserted |
+| 50 to 90 kn: landings that crash / kites in the water, of the sweep | 12 / 9 | 0 / 0 | `KiteSurf.Wind.StormLandings` (50, 60, 75, 90 kn x 3 timings: landed, under 7.5 g, kite up, rode away) |
+| 50 to 90 kn: landing, g | 10.8 to 15.3 from 55 kn | 3.3 to 6.1 | the same |
+| 60 kn, release 0.2 s | 10.8 g, crash, kite in the water | 4.5 to 4.7 g over the timings, rode away | the same, and `KiteSurf.Wind.StormIsRideable`, which flies the bar centred again |
+| 90 kn | 11.7 g, crash | 3.9 to 6.1 g, rode away | the same |
+
+The flare reads the true wind at the kite and not the step's wind: a loop in the air has the
+rider's drift added to its wind, and a looped 30 kn jump would otherwise read as a storm
+(`KiteSurf.Kite.AirReverseMakesSLoop` caught it).
+
+Not fixed: the sent unhooked pop in steady 30 kn (9.7 m) keeps the bar and then crashes on the
+landing; a raley that high is the landing's to solve. The 12 kn / 17 m^2 water loop and the 18 kn
+and 12 kn air loops (the list above) are untouched.
 
 ## Tightening the floors
 

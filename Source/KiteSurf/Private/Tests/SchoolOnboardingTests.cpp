@@ -24,6 +24,7 @@
 #include "School/LessonDirector.h"
 #include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
+#include "Career/CareerSubsystem.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfMainMenuWidget.h"
@@ -379,6 +380,11 @@ bool FKiteSurfChosenKiteSticksAcrossSessions::RunTest(const FString& Parameters)
 			{
 				return false;
 			}
+			// Every wind open (UNLOCK EVERYTHING), whatever career the machine's save holds: 30 kn is past a new save's 25 (CR6).
+			UCareerSubsystem* Career = NewObject<UCareerSubsystem>(T.GI);
+			Career->SetWriteToDisk(false);
+			Career->SetUnlockAll(true);
+			Gear->SetCareerSubsystem(Career);
 			Gear->SetKiteSizeM2(9.0f);
 			Gear->SetWindKnots(Knots);
 			TestEqual(FString::Printf(TEXT("%.0f kn: the gear screen keeps the chosen 9 m (m2)"), Knots), Gear->GetEffectiveKiteSizeM2(), 9.0f);

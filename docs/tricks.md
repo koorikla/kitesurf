@@ -861,7 +861,7 @@ Every value is an **estimate** unless tagged otherwise.
 | Landing grades | Section 6.7 table | No game publishes its thresholds |
 | Grab minimum hold | 0.3 s | |
 | Board-off re-catch | 0.3 s, with 0.12 s of grace | OlliOlli-style early forgiveness |
-| Unhooked grip limit | 1.6 body weights for 0.15 s | 1.3 until the feel epic (`docs/physics/feel.md`, workstream E) |
+| Unhooked grip limit | 1.6 body weights; the bar goes after 0.15 s at 3 times that, slower nearer the limit, and the slip drains in 0.5 s (`docs/movement.md`) | 1.3 until the feel epic (`docs/physics/feel.md`, workstream E) |
 | Pass slack and duration | Tension under 0.3 body weights for 0.25 s | Pass window 0.2 to 0.4 s (**typical** timing) |
 | Megaloop | Rider at 8 m or more, kite at 20° or less, tension 3 body weights or more | `research.md` C6 |
 | Air loop full bar | 0.85 of the bar, at the kite after the dead time | In the air a bar this far over loops the kite from any clock (`AirLoopFullBarThreshold`); less still flies it across, for the redirect |

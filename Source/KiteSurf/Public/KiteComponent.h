@@ -777,6 +777,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "80.0"))
 	float LandingApproachDepthDeg;
 
+	/**
+	 * The landing approach in a storm: it is flown as above up to this true wind (kn), and from
+	 * LandingApproachStormWindKnots it is a flare instead: the kite is flown to
+	 * LandingApproachStormClockDeg, back over the rider's head, at the window's edge. In between the point
+	 * it flies to slides from the one to the other. In 20 to 35 kn the dive in front carries the rider in
+	 * and lands them softly; in 60 kn and over they come down at 50 kn across the water, the dived kite is
+	 * low in front of that with nothing left to slow them, and the landing was a crash at 10 to 15 g, in
+	 * 60 kn with the kite in the water. Flown back over them it pulls up and against their speed to the
+	 * touchdown (3 to 6 g from 12 to 28 m in 50 to 90 kn). Estimates, tuned on KiteSurf.Wind.StormLandings.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float LandingApproachFullWindKnots;
+
+	/** ...the wind (kn) from which the approach is all flare. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float LandingApproachStormWindKnots;
+
+	/** ...and where the flare flies the kite: deg from straight up towards the side of travel, negative behind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "-60.0", ClampMax = "60.0"))
+	float LandingApproachStormClockDeg;
+
 	/** The stall guard (AirStallGuardMarginDeg) stays on this long after a landing (s), while the kite comes back down to ride. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
 	float StallGuardAfterLandingSeconds;

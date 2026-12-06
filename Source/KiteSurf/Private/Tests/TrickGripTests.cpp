@@ -1,0 +1,319 @@
+#include "CoreMinimal.h"
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "BoardMovementComponent.h"
+#include "KiteComponent.h"
+#include "KiteRiderPawn.h"
+#include "KiteSurfGameMode.h"
+#include "KiteSurfUnits.h"
+#include "WindComponent.h"
+#include "Tricks/BarState.h"
+#include "Tricks/JumpRecord.h"
+#include "Tricks/TrickTrackerComponent.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// The unhooked rider's grip on a ride (docs/tricks.md 6.4, docs/physics/feel.md workstream E part 3):
+// what an unhooked pop does to the hands on the default rig and overpowered.
+
+namespace TrickGripTest
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+
+	/** A player's ride in steady wind along +X on the 9 m^2, as the game mode starts it. */
+	struct FGripRide
+	{
+		UWorld* World = nullptr;
+		AKiteRiderPawn* Pawn = nullptr;
+		UKiteComponent* Kite = nullptr;
+		UBoardMovementComponent* Board = nullptr;
+		UTrickTrackerComponent* Tracker = nullptr;
+		const float FrameSeconds = 1.0f / 60.0f;
+
+		explicit FGripRide(float WindKnots, float KiteM2 = 9.0f, bool bGusts = false, int32 Seed = 1)
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false);
+			Pawn = World ? World->SpawnActor<AKiteRiderPawn>() : nullptr;
+			if (!Pawn)
+			{
+				return;
+			}
+			Kite = Pawn->GetKite();
+			Board = Pawn->GetBoardMovement();
+			Tracker = Pawn->GetTrickTracker();
+			if (UWindComponent* Wind = Pawn->GetWind())
+			{
+				Wind->BaseWind = FVector(KiteUnits::KnotsToCmS(WindKnots), 0.0f, 0.0f);
+				Wind->Seed = Seed;
+				if (!bGusts)
+				{
+					Wind->GustStrength = 0.0f;
+					Wind->DirectionDriftDeg = 0.0f;
+				}
+			}
+			AKiteSurfGameMode::InitializePlayerRide(Pawn, KiteUnits::KnotsToCmS(WindKnots * 0.7f), 1.0f);
+			Kite->SetKiteSize(KiteM2);
+			Pawn->bInterpolateRendering = false;
+		}
+
+		~FGripRide()
+		{
+			if (World)
+			{
+				World->DestroyWorld(false);
+			}
+		}
+
+		bool IsValid() const { return Pawn && Kite && Board && Tracker; }
+		void Frame() { Pawn->Tick(FrameSeconds); }
+		bool HasReached(float SimSeconds) const { return Pawn->GetSimTimeSeconds() + 0.5f * Pawn->SimStepSeconds >= SimSeconds; }
+		void SimulateUntil(float SimSeconds) { while (!HasReached(SimSeconds)) { Frame(); } }
+		float TensionBW() const { return Kite->GetLineTensionN() / (FMath::Max(Board->MassKg, 1.0f) * KiteUnits::GravityMS2); }
+	};
+
+	struct FGripOutcome
+	{
+		bool bTookOff = false;
+		bool bLanded = false;
+		bool bBarLost = false;
+		bool bCrashed = false;
+		bool bRecorded = false;
+		FJumpRecord Record;
+		float ApexM = 0.0f;
+		float AirSeconds = 0.0f;
+		float PeakBW = 0.0f;
+		/** Seconds in the air with the tension over the grip limit, in all and the longest run. */
+		float OverSeconds = 0.0f;
+		float LongestOverSeconds = 0.0f;
+		/** When the bar went, after the pop (s); negative if it did not. */
+		float LostAtSeconds = -1.0f;
+		float PeakSlip = 0.0f;
+		float RideAwayKnots = 0.0f;
+		bool bPlaningAfter = false;
+	};
+
+	/**
+	 * Unhooks at 0.5 s, rides to 6 s, loads for 0.5 s (with SendSteer > 0, the kite's stick that far towards 12 from
+	 * the load until 0.3 s after the pop) and pops with the arms at BarAtPop, flies to the touchdown and rides 3 s on.
+	 */
+	inline FGripOutcome FlyUnhookedPop(FGripRide& Ride, float BarAtPop, float SendSteer = 0.0f)
+	{
+		FGripOutcome Out;
+		AKiteRiderPawn* Pawn = Ride.Pawn;
+		Ride.SimulateUntil(0.5f);
+		Pawn->PressHook();
+		Ride.Frame();
+		Ride.SimulateUntil(6.0f);
+		Pawn->SheetKite(BarAtPop);
+		Ride.Board->SetWeightShift(-1.0f);
+		Pawn->SetLoadHeld(true);
+		Pawn->SteerKite(-SendSteer * (Ride.Kite->GetClockDeg() >= 0.0f ? 1.0f : -1.0f));
+		const float Limit = Pawn->BarTunables.GripLimitBW;
+		float Run = 0.0f;
+		auto Sample = [&]()
+		{
+			const float BW = Ride.TensionBW();
+			Out.PeakBW = FMath::Max(Out.PeakBW, BW);
+			Out.PeakSlip = FMath::Max(Out.PeakSlip, Pawn->GetBarState().OverGripSeconds);
+			if (BW > Limit && !Pawn->IsBarLost())
+			{
+				Out.OverSeconds += Ride.FrameSeconds;
+				Run += Ride.FrameSeconds;
+				Out.LongestOverSeconds = FMath::Max(Out.LongestOverSeconds, Run);
+			}
+			else
+			{
+				Run = 0.0f;
+			}
+		};
+		while (!Ride.HasReached(6.5f))
+		{
+			Ride.Frame();
+			Sample();
+		}
+		const int32 JumpsBefore = Ride.Board->GetJumpCount();
+		const int32 RecordsBefore = Ride.Tracker->GetJumpRecordCount();
+		const float PopAt = Pawn->GetSimTimeSeconds();
+		if (Pawn->IsBarLost())
+		{
+			Out.bBarLost = true;
+			Out.LostAtSeconds = 0.0f;
+		}
+		Pawn->ReleaseLoadAndPop();
+		Ride.Board->SetWeightShift(0.0f);
+		while (Ride.Board->GetJumpCount() == JumpsBefore && !Ride.HasReached(PopAt + 12.0f) && !Ride.Board->IsCrashing())
+		{
+			if (Ride.HasReached(PopAt + 0.3f))
+			{
+				Pawn->SteerKite(0.0f);
+			}
+			Ride.Frame();
+			Sample();
+			const bool bAir = Ride.Board->GetBoardState() == EBoardState::Airborne;
+			Out.bTookOff |= bAir;
+			Out.ApexM = FMath::Max(Out.ApexM, KiteUnits::CmToM(Pawn->GetActorLocation().Z - Ride.Board->GetWaterSurfaceHeightCm()));
+			Out.AirSeconds += bAir ? Ride.FrameSeconds : 0.0f;
+			if (Pawn->IsBarLost() && !Out.bBarLost)
+			{
+				Out.bBarLost = true;
+				Out.LostAtSeconds = Pawn->GetSimTimeSeconds() - PopAt;
+			}
+		}
+		Pawn->SteerKite(0.0f);
+		Out.bLanded = Ride.Board->GetJumpCount() != JumpsBefore;
+		Out.bRecorded = Ride.Tracker->GetJumpRecordCount() > RecordsBefore && Ride.Tracker->GetLastJumpRecord(Out.Record);
+		Out.bCrashed = Ride.Board->IsCrashing() || Out.bBarLost || (Out.bRecorded && Out.Record.Grade == ELandingGrade::Crash);
+		const float LandedAt = Pawn->GetSimTimeSeconds();
+		Ride.SimulateUntil(LandedAt + 3.0f);
+		Out.RideAwayKnots = KiteUnits::CmSToKnots(Ride.Board->Velocity.Size2D());
+		Out.bPlaningAfter = Ride.Board->GetBoardState() == EBoardState::Planing;
+		return Out;
+	}
+
+	inline FString Describe(const FGripOutcome& O)
+	{
+		return FString::Printf(TEXT("took off %d, apex %.1f m, %.1f s in the air, peak %.2f BW, over the grip %.2f s (longest %.2f s, slip to %.2f s), bar lost %d at %.2f s, landed %d '%s' %s (%s), crashed %d, %.1f kn after 3 s planing %d"),
+			O.bTookOff ? 1 : 0, O.ApexM, O.AirSeconds, O.PeakBW, O.OverSeconds, O.LongestOverSeconds, O.PeakSlip, O.bBarLost ? 1 : 0, O.LostAtSeconds, O.bLanded ? 1 : 0,
+			*O.Record.TrickName, *UEnum::GetDisplayValueAsText(O.Record.Grade).ToString(), *UEnum::GetDisplayValueAsText(O.Record.LandingCause).ToString(), O.bCrashed ? 1 : 0, O.RideAwayKnots, O.bPlaningAfter ? 1 : 0);
+	}
+}
+
+using namespace TrickGripTest;
+
+namespace TrickGripTest
+{
+	struct FEdgeRide
+	{
+		float PeakBW = 0.0f;
+		float PeakSlip = 0.0f;
+		/** When the tension first passed the grip limit, and when the bar went (sim s; negative: never). */
+		float SlipAt = -1.0f;
+		float LostAt = -1.0f;
+		bool bCrashed = false;
+		float EndKnots = 0.0f;
+	};
+
+	/**
+	 * Unhooks at 0.5 s and rides Seconds with the board's stick held Edge towards the wind. With ReactSeconds >= 0
+	 * the rider lets the edge go that long after the hands first slip, and holds it again once they have their grip back.
+	 */
+	inline FEdgeRide RideUnhooked(FGripRide& Ride, float Edge, float Seconds, float ReactSeconds = -1.0f)
+	{
+		FEdgeRide Out;
+		Ride.SimulateUntil(0.5f);
+		Ride.Pawn->PressHook();
+		const float Limit = Ride.Pawn->BarTunables.GripLimitBW;
+		float EaseAt = -1.0f;
+		while (!Ride.HasReached(0.5f + Seconds) && Out.LostAt < 0.0f)
+		{
+			const float Now = Ride.Pawn->GetSimTimeSeconds();
+			const float Slip = Ride.Pawn->GetBarState().OverGripSeconds;
+			if (ReactSeconds >= 0.0f && Slip > 0.0f && EaseAt < 0.0f)
+			{
+				EaseAt = Now + ReactSeconds;
+			}
+			else if (Slip <= 0.0f && EaseAt >= 0.0f && Now > EaseAt)
+			{
+				EaseAt = -1.0f;
+			}
+			const bool bEased = EaseAt >= 0.0f && Now >= EaseAt;
+			Ride.Pawn->EdgeBoard(bEased ? 0.0f : (Ride.Board->Velocity.Y >= 0.0f ? Edge : -Edge));
+			Ride.Frame();
+			const float BW = Ride.TensionBW();
+			Out.PeakBW = FMath::Max(Out.PeakBW, BW);
+			Out.PeakSlip = FMath::Max(Out.PeakSlip, Ride.Pawn->GetBarState().OverGripSeconds);
+			if (BW > Limit && Out.SlipAt < 0.0f)
+			{
+				Out.SlipAt = Ride.Pawn->GetSimTimeSeconds();
+			}
+			if (Ride.Pawn->IsBarLost())
+			{
+				Out.LostAt = Ride.Pawn->GetSimTimeSeconds();
+			}
+		}
+		Out.bCrashed = Ride.Board->IsCrashing() || Ride.Pawn->IsBarLost();
+		Out.EndKnots = KiteUnits::CmSToKnots(Ride.Board->Velocity.Size2D());
+		return Out;
+	}
+}
+
+// Overpowered and unhooked (the 9 m^2 in 30 kn, the owner's second rig) is hard but not an instant loss. Riding
+// in the level's gusts with the hands off keeps the bar; an unhooked pop, sent or not, keeps it and is landed;
+// holding the edge against the kite makes the hands slip and loses it, but not at once, and a rider who lets
+// the edge go 0.3 s after the slip starts keeps it. Before, any pull over the limit for 0.15 s took the bar:
+// lost 1.0 to 14 s after unhooking with the hands off, and 0.5 s after a sent pop.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickOverpoweredUnhookedIsRecoverable, "KiteSurf.Trick.OverpoweredUnhookedIsRecoverable", TrickGripTest::Flags)
+
+bool FKiteSurfTrickOverpoweredUnhookedIsRecoverable::RunTest(const FString& Parameters)
+{
+	const float Limit = FBarTunables().GripLimitSeconds;
+	for (const int32 Seed : { 1, 2 })
+	{
+		FGripRide Ride(30.0f, 9.0f, true, Seed);
+		if (!TestTrue(TEXT("Ride set up"), Ride.IsValid()))
+		{
+			return false;
+		}
+		const FEdgeRide O = RideUnhooked(Ride, 0.0f, 60.0f);
+		const FString What = FString::Printf(TEXT("30 kn gusts (seed %d), unhooked, hands off for 60 s: peak %.2f BW, slip to %.2f of the grip, bar lost at %.1f s, %.1f kn at the end"),
+			Seed, O.PeakBW, O.PeakSlip / Limit, O.LostAt, O.EndKnots);
+		AddInfo(What);
+		UE_LOG(LogTemp, Display, TEXT("GRIP %s"), *What);
+		TestTrue(What + TEXT(": the bar is kept"), O.LostAt < 0.0f && !O.bCrashed);
+		TestTrue(What + TEXT(": with half the grip to spare"), O.PeakSlip < 0.5f * Limit);
+	}
+	for (const bool bGusts : { false, true })
+	{
+		for (const float SendSteer : { 0.0f, 1.0f })
+		{
+			FGripRide Ride(30.0f, 9.0f, bGusts, 1);
+			if (!TestTrue(TEXT("Ride set up"), Ride.IsValid()))
+			{
+				return false;
+			}
+			const FGripOutcome O = FlyUnhookedPop(Ride, 0.5f, SendSteer);
+			const FString What = FString::Printf(TEXT("30 kn%s, unhooked pop%s: %s"), bGusts ? TEXT(" gusts") : TEXT(""), SendSteer > 0.0f ? TEXT(" with the kite sent") : TEXT(""), *Describe(O));
+			AddInfo(What);
+			UE_LOG(LogTemp, Display, TEXT("GRIP %s"), *What);
+			TestTrue(What + TEXT(": took off and landed"), O.bTookOff && O.bLanded);
+			TestTrue(What + TEXT(": the bar is kept"), !O.bBarLost);
+			TestTrue(What + TEXT(": ridden away from"), O.bPlaningAfter);
+			if (SendSteer <= 0.0f || bGusts)
+			{
+				// The sent pop in steady wind goes to 9.7 m with the kite parked low and comes down too hard:
+				// the landing's, not the grip's (it kept the bar; before, the bar went 0.5 s after the pop).
+				TestTrue(What + TEXT(": not a crash"), !O.bCrashed);
+			}
+		}
+	}
+	{
+		// The edge held against the kite from the moment of unhooking: the hard way to ride overpowered.
+		FGripRide Held(30.0f, 9.0f, true, 1);
+		FGripRide Eased(30.0f, 9.0f, true, 1);
+		if (!TestTrue(TEXT("Rides set up"), Held.IsValid() && Eased.IsValid()))
+		{
+			return false;
+		}
+		const FEdgeRide H = RideUnhooked(Held, 0.5f, 20.0f);
+		const FEdgeRide E = RideUnhooked(Eased, 0.5f, 20.0f, 0.3f);
+		const FString What = FString::Printf(TEXT("30 kn gusts, unhooked, the edge held: peak %.2f BW, over the limit from %.2f s, bar lost at %.2f s; let go 0.3 s after each slip starts: peak %.2f BW, slip to %.2f of the grip, bar lost at %.2f s, %.1f kn at the end"),
+			H.PeakBW, H.SlipAt, H.LostAt, E.PeakBW, E.PeakSlip / Limit, E.LostAt, E.EndKnots);
+		AddInfo(What);
+		UE_LOG(LogTemp, Display, TEXT("GRIP %s"), *What);
+		TestTrue(What + TEXT(": holding the edge loses the bar (it is hard)"), H.LostAt > 0.0f);
+		TestTrue(What + TEXT(": but not within 0.4 s of the first slip"), H.LostAt - H.SlipAt > 0.4f);
+		TestTrue(What + TEXT(": easing the edge keeps it"), E.LostAt < 0.0f && !E.bCrashed);
+	}
+	// The default rig has room: nothing slips in an unhooked pop in 20 kn.
+	{
+		FGripRide Ride(20.0f);
+		const FGripOutcome O = FlyUnhookedPop(Ride, 0.5f, 1.0f);
+		const FString What = FString::Printf(TEXT("20 kn, unhooked pop with the kite sent: %s"), *Describe(O));
+		AddInfo(What);
+		UE_LOG(LogTemp, Display, TEXT("GRIP %s"), *What);
+		TestTrue(What + TEXT(": the bar is kept without a slip"), !O.bBarLost && O.PeakSlip <= 0.0f && O.bLanded && !O.bCrashed);
+	}
+	return true;
+}
+
+#endif

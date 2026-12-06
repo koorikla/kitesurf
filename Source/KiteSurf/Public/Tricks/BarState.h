@@ -90,9 +90,27 @@ struct FBarTunables
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")
 	float GripLimitBW = 1.6f;
 
-	/** ...for longer than this pulls the bar from the hands (s). */
+	/**
+	 * ...pulls the bar from the hands: after this long (s) at GripHardOverloadFactor times the limit or more,
+	 * and in proportion slower nearer the limit (FBarState::OverGripSeconds, the slip, fills at the share of
+	 * the way from the limit to the hard overload the tension is).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")
 	float GripLimitSeconds = 0.15f;
+
+	/**
+	 * The tension that tears the bar out in GripLimitSeconds, as a multiple of the limit (4.8 BW). Under it
+	 * the hands slip slower: 3.2 BW takes 0.3 s, 2.4 BW 0.6 s, 2.0 BW 1.2 s, 1.8 BW 2.4 s. Before the feel
+	 * epic's part 3 any tension over the limit took the bar in 0.15 s, and an overpowered rider (the 9 m^2 in
+	 * 30 kn: 1.7 BW in the gusts, 1.8 after a sent pop, 2.5 on a held edge) lost it within a second or two
+	 * of unhooking with no time to answer. An estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")
+	float GripHardOverloadFactor = 3.0f;
+
+	/** Under the limit a full slip is taken back in this long (s): the hands get their hold again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")
+	float GripRecoverSeconds = 0.5f;
 
 	/** A pass starts only with the tension under this (body weights). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Bar")
@@ -292,7 +310,10 @@ struct FBarState
 	UPROPERTY(BlueprintReadOnly, Category = "Bar")
 	float SlackSeconds = 0.0f;
 
-	/** How long the tension has been over GripLimitBW (s). */
+	/**
+	 * The slip of the hands (s): it fills while the tension is over GripLimitBW, a second a second at
+	 * GripHardOverloadFactor times it and slower nearer the limit, drains under it, and past GripLimitSeconds the bar is gone.
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Bar")
 	float OverGripSeconds = 0.0f;
 

@@ -138,7 +138,16 @@ FBarEvents BarStateMachine::Step(FBarState& S, const FBarInputs& In, const FBarT
 	}
 
 	// Grip limit.
-	S.OverGripSeconds = TensionBW > T.GripLimitBW ? S.OverGripSeconds + Dt : 0.0f;
+	// The hands slip faster the further over the limit the lines pull, and get their hold back under it.
+	if (TensionBW > T.GripLimitBW)
+	{
+		const float Overload = (TensionBW - T.GripLimitBW) / FMath::Max(FMath::Abs(T.GripLimitBW) * (T.GripHardOverloadFactor - 1.0f), KINDA_SMALL_NUMBER);
+		S.OverGripSeconds += Dt * FMath::Clamp(Overload, 0.0f, 1.0f);
+	}
+	else
+	{
+		S.OverGripSeconds = FMath::Max(S.OverGripSeconds - Dt * T.GripLimitSeconds / FMath::Max(T.GripRecoverSeconds, KINDA_SMALL_NUMBER), 0.0f);
+	}
 	if (S.OverGripSeconds > T.GripLimitSeconds + TimerEpsSeconds)
 	{
 		LoseBar(S, E, EBarLossCause::OverGrip);

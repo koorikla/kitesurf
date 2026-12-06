@@ -193,8 +193,8 @@ bool FKiteSurfTrickCrouchedBigAirLandsClean::RunTest(const FString& Parameters)
 // The 60 kn storm jump (docs/jumping.md "In a storm the kite loads up at once"), released at 0.2 s,
 // with the kite kept at 12 by hand all the way down: the hardest landing in these tests that is not a
 // crash (8.4 g on RideLoopTests' jump), over SketchyMinLandingG and under CrashLandingG, graded
-// sketchy, too hard. With the bar centred the landing approach takes the kite low in front of a
-// 50 kn touchdown and it is a 10.8 g crash (the storm gap in docs/physics/feel.md).
+// sketchy, too hard. With the bar centred the storm's landing approach flares the kite back over the
+// rider and the same jump lands at 4.7 g (KiteSurf.Wind.StormLandings; a 10.8 g crash before it).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickStormLandingStaysHot, "KiteSurf.Trick.StormLandingStaysHot", TrickLandingGradeTest::Flags)
 
 bool FKiteSurfTrickStormLandingStaysHot::RunTest(const FString& Parameters)

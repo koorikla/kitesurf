@@ -1836,13 +1836,17 @@ namespace
 	 */
 	constexpr float KiteDownElevationDeg = 35.0f;
 	FJumpResult RunJump(bool bSend, bool bHoldEdge, float ReleaseSeconds, EKiteModel Model = EKiteModel::Loop, float TraceHz = 0.0f, float LoopAtApexSteer = 0.0f, float KiteDownSteer = 0.0f,
-		float WindKnots = 30.0f, float KiteSizeM2 = 0.0f, AKiteSurfHUD* HUD = nullptr, float KiteUpBelowCm = 0.0f)
+		float WindKnots = 30.0f, float KiteSizeM2 = 0.0f, AKiteSurfHUD* HUD = nullptr, float KiteUpBelowCm = 0.0f, TFunction<void(UKiteComponent&)> SetUpKite = nullptr)
 	{
 		FJumpResult Result;
 		FRideFixture Ride(WindKnots);
 		if (!Ride.IsValid())
 		{
 			return Result;
+		}
+		if (SetUpKite)
+		{
+			SetUpKite(*Ride.Kite);
 		}
 		Ride.Kite->SetKiteModel(Model);
 		Ride.Kite->SetKiteSize(KiteSizeM2 > 0.0f ? KiteSizeM2 : UKiteComponent::RecommendKiteSizeM2(WindKnots));
@@ -3074,13 +3078,11 @@ bool FKiteSurfStormIsRideable::RunTest(const FString& Parameters)
 		// In a storm the kite loads up at once: the moment to let go is 0.2 s after it answers. From
 		// 0.25 s (60 kn: 0.3 s) the lines out-pull the loaded rider's hold (plan-2 item 3) and pluck
 		// them off first, lower.
-		// The rider keeps the kite at 12 by hand through the last 12 m of the fall. With the bar centred
-		// the landing approach brings the kite forward and down, which lands the jumps of 20 to 35 kn
-		// softly and riding (KiteSurf.Jump.*, KiteSurf.Feel.*); at 50 kn over the water it leaves the
-		// kite low in front of a 10.8 g crash and in the water (60 kn), a known gap of the approach in
-		// storm winds (docs/physics/feel.md). Kept up by hand the same jumps land at 5 to 7 g and ride away.
-		const float KeepKiteUpBelowCm = 1200.0f;
-		const FJumpResult Storm = RunJump(true, true, 0.2f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, Knots, 0.0f, nullptr, KeepKiteUpBelowCm);
+		// The bar is centred all the way down: in a storm the landing approach is a flare, the kite flown back
+		// over the rider's head (LandingApproachStormClockDeg), and it lands these at 4 to 6 g, riding away.
+		// With the dive of 20 to 35 kn they were 10.8 and 11.7 g crashes, and until part 3 of workstream E
+		// this test kept the kite at 12 by hand (KiteSurf.Wind.StormLandings has the other timings).
+		const FJumpResult Storm = RunJump(true, true, 0.2f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, Knots);
 		const FString What = FString::Printf(TEXT("%.0f kn on a %.0f m kite: riding at %.0f kn, a jump of %.1f m and %.0f m in %.1f s, top speed %.0f kn, landing at %.1f g (sink %.1f m/s%s)"),
 			Knots, UKiteComponent::RecommendKiteSizeM2(Knots), Storm.RideSpeedKnots, Storm.PeakCm / 100.0f, Storm.DistanceCm / 100.0f, Storm.AirSeconds, Storm.MaxSpeedKnots,
 			Storm.LandingG, Storm.LandingSinkMS, Storm.bLandingClean ? TEXT("") : TEXT(", a crash"));
@@ -3104,6 +3106,58 @@ bool FKiteSurfStormIsRideable::RunTest(const FString& Parameters)
 	const FJumpResult Overpowered = RunJump(true, true, 0.3f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, 90.0f, 9.0f);
 	AddInfo(FString::Printf(TEXT("90 kn on a 9 m kite: %.0f m up, %.0f m downwind, %.1f s in the air, top speed %.0f kn"), Overpowered.PeakCm / 100.0f, Overpowered.DistanceCm / 100.0f, Overpowered.AirSeconds, Overpowered.MaxSpeedKnots));
 	TestTrue(TEXT("A 9 m kite in 90 kn: the numbers stay real and the rider comes down"), Overpowered.bFinite && Overpowered.bCameDown && Overpowered.PeakCm < CeilingCm);
+	return true;
+}
+
+// Storm landings with the bar centred (docs/physics/feel.md, workstream E part 3). From 50 kn the landing
+// approach is a flare: the kite is flown back over the rider's head and not forward and down, and every jump,
+// let go early or late, is landed under 7.5 g with the kite in the air and ridden away from. Measured 3.3 to
+// 6.1 g from 9.7 to 28.5 m; with the dive of 20 to 35 kn the same twelve jumps were 5.1 to 15.3 g, eight of
+// them crashes and five with the kite in the water. Up to 35 kn the approach is the dive it was, to the digit.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfStormLandings, "KiteSurf.Wind.StormLandings", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfStormLandings::RunTest(const FString& Parameters)
+{
+	const auto NoFlare = [](UKiteComponent& K)
+	{
+		K.LandingApproachFullWindKnots = 1000.0f;
+		K.LandingApproachStormWindKnots = 2000.0f;
+	};
+	for (const float Knots : { 50.0f, 60.0f, 75.0f, 90.0f })
+	{
+		for (const float Release : { 0.15f, 0.2f, 0.3f })
+		{
+			const FJumpResult J = RunJump(true, true, Release, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, Knots);
+			const FString What = FString::Printf(TEXT("%.0f kn on a %.0f m kite, let go %.2f s after the kite answers, bar centred: %.1f m, %.0f m far, %.1f s, landing %.1f g (sink %.1f m/s)%s%s"),
+				Knots, UKiteComponent::RecommendKiteSizeM2(Knots), Release, J.PeakCm / 100.0f, J.DistanceCm / 100.0f, J.AirSeconds, J.LandingG, J.LandingSinkMS,
+				J.bLandingClean ? TEXT("") : TEXT(", a crash"), J.bKiteDown ? TEXT(", the kite in the water") : TEXT(""));
+			AddInfo(What);
+			UE_LOG(LogKiteSurf, Log, TEXT("StormLandings: %s"), *What);
+			TestTrue(What + TEXT(": a real jump"), J.bFinite && J.bCameDown && J.PeakCm > 800.0f);
+			TestTrue(What + TEXT(": landed, not crashed"), J.bLandingClean && !J.bCrashed);
+			TestTrue(What + TEXT(": under 7.5 g"), J.LandingG < 7.5f);
+			TestTrue(What + TEXT(": the kite stays in the air"), !J.bKiteDown);
+			TestTrue(What + TEXT(": ridden away from"), J.bRodeAway);
+		}
+	}
+	// The flare is the storm's: 30 kn on the 9 m^2 and 35 kn on the 5 m^2 land exactly as with it switched off.
+	struct FCase { float Knots; float KiteM2; };
+	for (const FCase& C : { FCase{ 30.0f, 9.0f }, FCase{ 35.0f, 0.0f } })
+	{
+		const FJumpResult With = RunJump(true, true, 0.3f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, C.Knots, C.KiteM2);
+		const FJumpResult Without = RunJump(true, true, 0.3f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, C.Knots, C.KiteM2, nullptr, 0.0f, NoFlare);
+		const FString What = FString::Printf(TEXT("%.0f kn: %.2f m and %.3f g, %.2f s; without the flare %.2f m and %.3f g, %.2f s"), C.Knots, With.PeakCm / 100.0f, With.LandingG, With.AirSeconds,
+			Without.PeakCm / 100.0f, Without.LandingG, Without.AirSeconds);
+		AddInfo(What);
+		TestTrue(What + TEXT(": landed"), With.bLandingClean && With.bRodeAway);
+		TestEqual(What + TEXT(": the same landing (g)"), With.LandingG, Without.LandingG);
+		TestEqual(What + TEXT(": the same flight (s)"), With.AirSeconds, Without.AirSeconds);
+		TestEqual(What + TEXT(": the same distance (cm)"), With.DistanceCm, Without.DistanceCm);
+	}
+	// And it is the flare that does it: the storm's jump with the dive is the crash it was.
+	const FJumpResult Dived = RunJump(true, true, 0.2f, EKiteModel::Loop, 0.0f, 0.0f, 0.0f, 60.0f, 0.0f, nullptr, 0.0f, NoFlare);
+	AddInfo(FString::Printf(TEXT("60 kn with the dive of 20 to 35 kn: landing %.1f g%s%s"), Dived.LandingG, Dived.bLandingClean ? TEXT("") : TEXT(", a crash"), Dived.bKiteDown ? TEXT(", the kite in the water") : TEXT("")));
+	TestTrue(TEXT("60 kn with the dive lands harder than 9 g"), Dived.LandingG > 9.0f);
 	return true;
 }
 

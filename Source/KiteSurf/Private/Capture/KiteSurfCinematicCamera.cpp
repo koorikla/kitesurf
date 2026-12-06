@@ -91,6 +91,7 @@ bool AKiteSurfCinematicCamera::ParseShot(const FString& Name, EKiteSurfShot& Out
 		{ TEXT("Close"), EKiteSurfShot::Close },
 		{ TEXT("KiteClose"), EKiteSurfShot::KiteClose },
 		{ TEXT("Shallows"), EKiteSurfShot::Shallows },
+		{ TEXT("Underwater"), EKiteSurfShot::Underwater },
 	};
 	for (const TPair<const TCHAR*, EKiteSurfShot>& Entry : Names)
 	{
@@ -157,6 +158,12 @@ FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputeShotFrame(EKiteSurfShot InSh
 		Frame.LookAt = InShotAnchor;
 		Frame.FieldOfViewDeg = 70.0f;
 		break;
+	case EKiteSurfShot::Underwater:
+		Frame.Location = RiderLocation - Axes.Heading * 600.0f + Axes.Upwind * 250.0f;
+		Frame.Location.Z = WaterZ - 200.0f;
+		Frame.LookAt = RiderLocation;
+		Frame.FieldOfViewDeg = 75.0f;
+		break;
 	case EKiteSurfShot::KiteView:
 		Frame.Location = KiteLocation + RiderToKite.GetSafeNormal() * 1300.0f + Up * 400.0f;
 		Frame.LookAt = RiderLocation;
@@ -188,7 +195,7 @@ FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputeShotFrame(EKiteSurfShot InSh
 		Frame.FieldOfViewDeg = 90.0f;
 		break;
 	}
-	if (InShot != EKiteSurfShot::KiteView && InShot != EKiteSurfShot::Close && InShot != EKiteSurfShot::KiteClose && InShot != EKiteSurfShot::Shallows)
+	if (InShot != EKiteSurfShot::KiteView && InShot != EKiteSurfShot::Close && InShot != EKiteSurfShot::KiteClose && InShot != EKiteSurfShot::Shallows && InShot != EKiteSurfShot::Underwater)
 	{
 		// The rider first; then the kite too, by opening the lens as far as needed (to a point) and,
 		// if that is not enough, by standing further back. A planted shot stays where it is.
@@ -307,7 +314,7 @@ void AKiteSurfCinematicCamera::UpdateFrame(float DeltaTime, bool bSnap)
 		SmoothedLocationOffset = FMath::VInterpTo(SmoothedLocationOffset, LocationOffset, DeltaTime, 3.0f);
 		SmoothedLookAtOffset = FMath::VInterpTo(SmoothedLookAtOffset, LookAtOffset, DeltaTime, 4.0f);
 	}
-	SmoothedLocation = (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Shallows) ? Frame.Location : RiderLocation + SmoothedLocationOffset;
+	SmoothedLocation = (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Shallows || Shot == EKiteSurfShot::Underwater) ? Frame.Location : RiderLocation + SmoothedLocationOffset;
 	SmoothedLookAt = RiderLocation + SmoothedLookAtOffset;
 
 	SetActorLocationAndRotation(SmoothedLocation, (SmoothedLookAt - SmoothedLocation).Rotation());

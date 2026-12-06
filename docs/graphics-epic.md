@@ -350,13 +350,33 @@ sun, strong at midday, faint in the storm. A horizon haze beyond 600 m. `kitesur
 down on the nearest sand. Measured on the phone preset (window tiled to 466 x 504): GPU 2.42 to 2.43 ms
 on open water, 2.41 to 2.41 ms in the storm; no translucent overdraw added.
 
+The third part adds `UOceanSurfaceComponent` on the pawn, which writes the sea's per-frame parameters
+and drives the underwater look (looks only: it reads the pawn, the wind and the water height).
+Shoreline foam off the board: the depth read sees anything floating as a floor just under the
+surface, so `M_Ocean` now clears its shoreline foam inside `FoamExclude` (round the board, 2.6 m)
+and `FoamExclude2` (round the kite when it is down on the water, 6.5 m); the fringe comes only from
+sand and rocks, and the board shows its own wake and spray. `kitesurf.Ocean.FoamExclusion 0` turns
+it off for before and after pictures. Far whitecaps: beyond 75 m, soft 4 m patches of foam in 15 m
+clusters (two scales of the 64 x 64 noise), as many as the spot's `FarFoam` (storm 1.0, open 0.85,
+flat 0.15) times the wind's `WindFoam` (none below 14 kn, full from 40 kn) allow. Where a pixel
+covers more sea than a patch (far off, at grazing angles) the mips flatten the noise and no patch
+would pass the threshold, so there the material draws the patches' average instead, a faint
+streaky whitening broken up by a very large noise. It switches on the pixel's footprint (world
+derivatives), not on distance. `kitesurf.Ocean.WindFoam <0..1>` fixes the wind's share for tuning.
+Underwater: `M_Underwater`, a post process after tonemapping (one full-screen pass, mobile-safe),
+tints the scene turquoise and fades it into a turquoise fog with distance, paler looking up. An
+unbound post process component blends it in over the camera's first 35 cm under the surface, so
+the waterline has no hard cut. `kitesurf.Shot Underwater` films from 2 m under the rest level.
+
 Still open: caustics over the shallows on desktop (the plugin's `Caustics` switch is a static switch,
-so it needs a desktop-only instance); the underwater tint and fog (the Water plugin's underwater post
-process was not looked at); whitecaps beyond 95 m of the rider; a look at the flat-water spot with the
-new material (only storm and open water were filmed); the landing ring reads as a patch more than a
-ring from the chase camera; whether single layer water's depth read, which the shoreline foam uses,
-works on the iPhone's renderer (not checked on a device); the shoreline foam also fringes anything
-else that sits in the water, the board included, which reads as contact foam but was not tuned.
+so it needs a desktop-only instance). A look at the flat-water spot with the new material (only
+storm and open water were filmed). The landing ring reads as a patch more than a ring from the
+chase camera. Whether single layer water's depth read, which the shoreline foam uses, works on the
+iPhone's renderer (not checked on a device). The storm's far sea is mostly hidden by its fog in
+the chase and wide shots, so its far whitecaps show little there. On-screen captures tile to
+466 x 503, too small to judge the board's fringe closely; the exclusion is checked by
+`KiteSurf.WaterFx.OceanSurfaceParameters` and by A/B frames with the cvar, not by eye at full
+resolution.
 
 ### D. Lighting, post and readability
 

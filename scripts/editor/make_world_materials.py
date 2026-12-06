@@ -164,6 +164,8 @@ def make_ocean_master():
     - Sun sparkle: glints of SunColor on the faces that mirror the sun (SunDirection) to the eye,
       broken into twinkling points by two noise samples drifting through each other. Emissive, so bloom
       makes them glow; near only, the noise fades to nothing in the distance, so no shimmer far off.
+    - Far whitecaps: patches of foam beyond the instanced whitecaps' range, as many as FarFoam (the
+      spot) times WindFoam (the wind, set at run time) allow, drawn as the shoreline foam's layer.
     - Horizon: beyond HorizonStart the sea fades towards HorizonColor (the haze at the sky's foot), so
       the sea does not end in a line.
     """
@@ -210,6 +212,79 @@ def make_ocean_master():
                       m, unreal.MaterialExpressionMultiply, shallow, const(m, 4.0, X + 1350, Y + 1400), X + 1500, Y + 1350),
                       X + 1650, Y + 1350), X + 1800, Y + 1250)
     shore = binary(m, unreal.MaterialExpressionMultiply, lace, scalar(m, 'ShoreFoam', 1.0, X + 1650, Y + 1500), X + 1950, Y + 1250)
+    # The depth read sees anything floating as a floor just under the surface: kept off the board and
+    # the kite (FoamExclude, FoamExclude2: x, y, radius; UOceanSurfaceComponent sets them each frame),
+    # so the fringe comes only from the sand and rocks and the board shows only its own wake.
+    for k, name in enumerate(('FoamExclude', 'FoamExclude2')):
+        ex, ey = X + 900 + 450 * k, Y + 4100
+        exclude = vector(m, name, unreal.LinearColor(0.0, 0.0, 0.0, 0.0), ex, ey)
+        centre = unary(m, unreal.MaterialExpressionComponentMask, exclude, ex + 150, ey, r=True, g=True, b=False, a=False)
+        radius = unary(m, unreal.MaterialExpressionComponentMask, exclude, ex + 150, ey + 100, r=False, g=False, b=True, a=False)
+        away = binary(m, unreal.MaterialExpressionDistance, xy, centre, ex + 300, ey)
+        # Clear inside 0.6 of the radius, back to full at the radius: no edge to see.
+        inner = binary(m, unreal.MaterialExpressionMultiply, radius, const(m, 0.6, ex + 150, ey + 200), ex + 300, ey + 100)
+        band = binary(m, unreal.MaterialExpressionMax, binary(
+            m, unreal.MaterialExpressionMultiply, radius, const(m, 0.4, ex + 150, ey + 300), ex + 300, ey + 200),
+            const(m, 1.0, ex + 300, ey + 300), ex + 450, ey + 200)
+        keep = unary(m, unreal.MaterialExpressionSaturate, binary(
+            m, unreal.MaterialExpressionDivide, binary(m, unreal.MaterialExpressionSubtract, away, inner, ex + 450, ey), band, ex + 600, ey),
+            ex + 750, ey)
+        shore = binary(m, unreal.MaterialExpressionMultiply, shore, keep, ex + 900, ey)
+
+    # --- far whitecaps: beyond the instanced foam round the rider (UWaveFoamComponent, ~95 m) the sea
+    # would look empty. Soft patches of foam where two drifting noises are high together, as many as
+    # the spot's FarFoam times the wind's WindFoam (UOceanSurfaceComponent; 1 on the far mesh) allow,
+    # fading in from FarFoamStart over FarFoamRange.
+    fx, fy = X, Y + 4600
+    strength = binary(m, unreal.MaterialExpressionMultiply, scalar(m, 'FarFoam', 0.0, fx, fy),
+                      scalar(m, 'WindFoam', 1.0, fx, fy + 100), fx + 150, fy)
+    # Two scales of the small 64 x 64 noise (one texel is one feature; not the foam texture, whose fine
+    # lace averages away in the mips within a few tens of metres): blobs of about 4 m in clusters of about
+    # 15 m, soft cartoon foam that holds out to a few hundred metres.
+    caps_tex = world_texture(m, SPARKLE_NOISE, xy, 25600.0, (0.0006, 0.00035), fx, fy + 250)
+    caps_noise = world_texture(m, SPARKLE_NOISE, xy, 96000.0, (0.0002, -0.00013), fx, fy + 500)
+    caps = binary(m, unreal.MaterialExpressionAdd, caps_tex, caps_noise, fx + 700, fy + 300, a_out='R', b_out='R')
+    threshold = binary(m, unreal.MaterialExpressionSubtract, const(m, 1.95, fx + 550, fy + 650),
+                       binary(m, unreal.MaterialExpressionMultiply, strength, const(m, 0.75, fx + 400, fy + 750), fx + 550, fy + 750),
+                       fx + 700, fy + 650)
+    caps = binary(m, unreal.MaterialExpressionSubtract, caps, threshold, fx + 850, fy + 300)
+    caps = unary(m, unreal.MaterialExpressionSaturate,
+                 binary(m, unreal.MaterialExpressionMultiply, caps, const(m, 3.0, fx + 850, fy + 450), fx + 1000, fy + 300), fx + 1150, fy + 300)
+    caps = binary(m, unreal.MaterialExpressionMultiply, caps, unary(m, unreal.MaterialExpressionSaturate, binary(
+        m, unreal.MaterialExpressionMultiply, strength, const(m, 3.0, fx + 1000, fy + 550), fx + 1150, fy + 500), fx + 1300, fy + 500),
+        fx + 1450, fy + 300)
+    # Where a pixel covers more sea than a patch (far off, at grazing angles) the mips flatten both
+    # noises to their mean and no patch would pass the threshold: there the caps become what they
+    # would average to, about half of (2 - threshold) squared, a faint whitening by the wind's share
+    # as a field of small whitecaps reads from afar, broken up by a very large noise so it is not a flat
+    # haze. Which of the two is chosen by the pixel's footprint on the water (its world derivatives).
+    left = binary(m, unreal.MaterialExpressionSubtract, const(m, 2.0, fx + 850, fy + 900), threshold, fx + 1000, fy + 900)
+    coverage = binary(m, unreal.MaterialExpressionMultiply, binary(m, unreal.MaterialExpressionMultiply, left, left, fx + 1150, fy + 900),
+                      const(m, 1.2, fx + 1150, fy + 1000), fx + 1300, fy + 900)
+    broad = world_texture(m, SPARKLE_NOISE, xy, 640000.0, (0.00004, 0.00002), fx, fy + 1100)
+    coverage = binary(m, unreal.MaterialExpressionMultiply, coverage, binary(
+        m, unreal.MaterialExpressionAdd, broad, const(m, 0.5, fx + 600, fy + 1250), fx + 750, fy + 1100, a_out='R'), fx + 1450, fy + 900)
+    coverage = binary(m, unreal.MaterialExpressionMin, coverage, const(m, 0.55, fx + 1450, fy + 1000), fx + 1600, fy + 900)
+    origin = expr(m, unreal.MaterialExpressionConstant2Vector, fx + 600, fy + 1500, r=0.0, g=0.0)
+    step_x = binary(m, unreal.MaterialExpressionDistance, unary(m, unreal.MaterialExpressionDDX, xy, fx + 600, fy + 1350), origin, fx + 750, fy + 1350)
+    step_y = binary(m, unreal.MaterialExpressionDistance, unary(m, unreal.MaterialExpressionDDY, xy, fx + 600, fy + 1450), origin, fx + 750, fy + 1450)
+    footprint = binary(m, unreal.MaterialExpressionMax, step_x, step_y, fx + 900, fy + 1400)
+    # Patches while a pixel is under 0.6 m of sea, their average from 3 m.
+    blur = unary(m, unreal.MaterialExpressionSaturate, binary(
+        m, unreal.MaterialExpressionDivide, binary(m, unreal.MaterialExpressionSubtract, footprint, const(m, 60.0, fx + 900, fy + 1500), fx + 1050, fy + 1400),
+        const(m, 240.0, fx + 1050, fy + 1500), fx + 1200, fy + 1400), fx + 1350, fy + 1400)
+    blend = expr(m, unreal.MaterialExpressionLinearInterpolate, fx + 1600, fy + 300)
+    mel.connect_material_expressions(caps, '', blend, 'A')
+    mel.connect_material_expressions(coverage, '', blend, 'B')
+    mel.connect_material_expressions(blur, '', blend, 'Alpha')
+    caps = blend
+    far_in = unary(m, unreal.MaterialExpressionSaturate, binary(
+        m, unreal.MaterialExpressionDivide,
+        binary(m, unreal.MaterialExpressionSubtract, pixel_depth, scalar(m, 'FarFoamStart', 7500.0, fx + 1150, fy + 700), fx + 1300, fy + 700),
+        scalar(m, 'FarFoamRange', 4000.0, fx + 1150, fy + 800), fx + 1450, fy + 700), fx + 1600, fy + 700)
+    caps = binary(m, unreal.MaterialExpressionMultiply, caps, far_in, fx + 1750, fy + 300)
+    caps = binary(m, unreal.MaterialExpressionMultiply, caps, scalar(m, 'FarFoamOpacity', 0.8, fx + 1750, fy + 450), fx + 1900, fy + 300)
+    shore = binary(m, unreal.MaterialExpressionMax, shore, caps, fx + 2050, fy + 300)
     shore_color = vector(m, 'ShoreFoamColor', unreal.LinearColor(0.93, 0.97, 1.0, 1.0), X + 1650, Y + 1600)
 
     # --- gust patches: 0..GustDarkness
@@ -281,7 +356,9 @@ def make_ocean_master():
     mel.connect_material_expressions(emissive, '', make, 'EmissiveColor')
 
     mel.connect_material_property(make, '', prop)
-    mel.recompile_material(m)
+    errors = mel.recompile_material(m)
+    if errors:
+        raise RuntimeError(f'M_Ocean does not compile: {list(errors)}')
     save(m, f'{MATERIAL_DIR}/M_Ocean')
     for name, source_path, parent_name in OCEAN_CHAIN:
         mi = duplicate(source_path, name)
@@ -317,6 +394,7 @@ def make_ocean(preset):
                              ('SparkleStrength', o['sparkle']),
                              ('GustDarkness', o['gust_darkness']),
                              ('ShoreFoam', o['shore_foam']),
+                             ('FarFoam', o['far_foam']),
                              ('HorizonStrength', o['horizon'])):
             mel.set_material_instance_scalar_parameter_value(mi, param, value)
         mel.update_material_instance(mi)

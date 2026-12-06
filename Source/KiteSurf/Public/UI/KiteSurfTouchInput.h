@@ -420,13 +420,19 @@ struct KITESURF_API FKiteTiltBar
 	float GetSheet(const FVector& ScreenUp) const;
 
 	/**
-	 * The default angles, before Sensitivity. Full lock is a small wrist turn, not a 45 deg bar: a
-	 * phone held in both hands rolls comfortably about 15 to 20 deg, so the full bar comes at 16 deg
-	 * and anything past it stays full; 2 deg either side of the hold is a hand's tremor (was 28 and 3,
-	 * which left a 15 deg roll at under half a bar). Estimate, tuned from playtest feedback.
+	 * The default angles, before Sensitivity. Full lock is a firm wrist turn: a phone held in both
+	 * hands rolls comfortably about 20 to 25 deg, so the full bar comes at 22 deg and anything past
+	 * it stays full; 3 deg either side of the hold is a hand's tremor. Between them the steering
+	 * follows SteerCurve, gentle near the hold and steep towards full lock, so riding along and
+	 * nudging the kite do not throw it into a loop by accident (was 16 and 2, linear: a 9 deg roll
+	 * was half a bar and looped the kite). Estimate, tuned from playtest feedback.
 	 */
-	static constexpr float BaseSteerFullDeg = 16.0f;
-	static constexpr float BaseSteerDeadzoneDeg = 2.0f;
+	static constexpr float BaseSteerFullDeg = 22.0f;
+	static constexpr float BaseSteerDeadzoneDeg = 3.0f;
+	/** Share of the steering that grows with the roll; the rest grows with its square (0..1, 1 is linear). */
+	static constexpr float SteerCurveLinearShare = 0.4f;
+	/** The tilt's response curve on a linear 0..1 steer: SteerCurveLinearShare of it as is, the rest squared. Odd, so left mirrors right. */
+	static float SteerCurve(float LinearSteer);
 	static constexpr float BaseSheetFullDeg = 20.0f;
 
 private:

@@ -22,6 +22,8 @@
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
+#include "Career/CareerCards.h"
+#include "Engine/Texture2D.h"
 #include "Career/CareerCatalog.h"
 #include "Career/CareerRules.h"
 #include "Career/CareerSessionDirector.h"
@@ -787,6 +789,18 @@ void AKiteSurfHUD::DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime)
 	const float Size = L.Px(KiteHUDType::Body);
 	// The jump guide is the lowest thing in the stack; the pills go above it.
 	float Bottom = DrawJumpGuide(L.AlertBottomY);
+	// A character card (CR5) stands left of the rider's column; while it is up the pills keep out of it
+	// like a touch control (CentreBand), so a long notice moves right instead of crossing it.
+	DrawCharacterCard();
+	const int32 ReservedBefore = Layout.Reserved.Num();
+	if (CharacterCardView.bVisible && CharacterCardGeometry.IsValid())
+	{
+		Layout.Reserved.Add(CharacterCardGeometry.Box);
+	}
+	ON_SCOPE_EXIT
+	{
+		Layout.Reserved.SetNum(ReservedBefore);
+	};
 	// One pill per message, stacked upwards; each fades out over its last moments instead of blinking off.
 	auto Push = [&](const FString& Label, const FLinearColor& Color, float Alpha)
 	{
@@ -2063,6 +2077,15 @@ void AKiteSurfHUD::UpdateCareerLayer(float DeltaTime)
 	CareerInput.bAirborne = CareerInput.bAirborne || !JumpReadoutText.IsEmpty() || !JumpCardText.IsEmpty() || !TickerText.IsEmpty();
 	if (!Director || CareerInput.Phase == ECareerSessionPhase::Idle)
 	{
+		// No session: a character card left on screen goes.
+		const UGameInstance* GameInstance = GetGameInstance();
+		if (UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr)
+		{
+			Career->TickCards(DeltaTime, false);
+		}
+		CharacterCardView = FCareerCharacterCardView();
+		CharacterCardGeometry = FCareerCharacterCardGeometry();
+		CareerResultsLineSerial = -1;
 		CareerView = FCareerHUDView();
 		CareerCardGeometry = FCareerCardGeometry();
 		CareerNoticeQueue.Reset();
@@ -2117,6 +2140,38 @@ void AKiteSurfHUD::UpdateCareerLayer(float DeltaTime)
 		CareerNoticeHold = 2.0f;
 	}
 	CareerResultsAge = bFinished && !CareerInput.bAirborne ? CareerResultsAge + DeltaTime : (bFinished ? CareerResultsAge : 0.0f);
+	// The cast (CR5). On the water a card shows only while the battery runs, the rider is down and no jump
+	// readout, trick card or lesson has the screen; the results card carries one line of its own.
+	UCareerSubsystem* Career = Director->GetCareerSubsystem();
+	const bool bRunning = CareerInput.Phase == ECareerSessionPhase::Running || CareerInput.Phase == ECareerSessionPhase::Overtime;
+	const FCareerCard* Showing = Career ? Career->TickCards(DeltaTime, bRunning && !CareerInput.bAirborne && !LessonLayer.IsVisible()) : nullptr;
+	CharacterCardView = CareerHUD::BuildCharacterCard(Showing, Career ? Career->GetCardQueue().GetAge() : 0.0f, Career ? Career->GetCardQueue().GetLife() : 0.0f);
+	if (!CharacterCardView.bVisible)
+	{
+		CharacterCardGeometry = FCareerCharacterCardGeometry();
+	}
+	if (!bFinished)
+	{
+		CareerResultsLineSerial = -1;
+	}
+	else if (!CareerInput.bAirborne && CareerResultsLineSerial != Director->GetRunSerial())
+	{
+		CareerResultsLineSerial = Director->GetRunSerial();
+		int32 BankedThisRun = 0;
+		for (const FCareerHUDGoal& Goal : CareerInput.Goals)
+		{
+			BankedThisRun += Goal.bBankedThisRun ? 1 : 0;
+		}
+		const FCareerCard* Line = Career ? Career->TakeResultsCard(Director->GetStopId(), BankedThisRun, CareerInput.bNewBest) : nullptr;
+		const FCareerCharacter* Who = Line ? CareerCards::FindCharacter(Line->Character) : nullptr;
+		CareerResultsName = Who ? Who->Name.ToString() : FString();
+		CareerResultsLine = Line ? Line->Line.ToString() : FString();
+	}
+	if (bFinished && CareerResultsLineSerial == Director->GetRunSerial())
+	{
+		CareerInput.CharacterName = CareerResultsName;
+		CareerInput.CharacterLine = CareerResultsLine;
+	}
 	CareerView = CareerHUD::BuildView(CareerInput, CareerResultsAge);
 	if (!CareerView.bCard)
 	{
@@ -2134,6 +2189,23 @@ float AKiteSurfHUD::DrawCareerRow(float Top)
 	const float PipPop = 1.0f - FMath::Clamp(CareerPipAge / 0.6f, 0.0f, 1.0f);
 	const FCareerRowGeometry Row = CareerHUD::DrawRow(Canvas, CareerView, Layout, PipPop);
 	return Row.IsValid() ? static_cast<float>(Row.Box.Max.Y) : Top;
+}
+
+void AKiteSurfHUD::DrawCharacterCard()
+{
+	if (!CharacterCardView.bVisible || !Canvas)
+	{
+		return;
+	}
+	TObjectPtr<UTexture2D>& Portrait = CareerPortraits.FindOrAdd(CharacterCardView.Character);
+	if (!Portrait)
+	{
+		if (const FCareerCharacter* Who = CareerCards::FindCharacter(CharacterCardView.Character))
+		{
+			Portrait = LoadObject<UTexture2D>(nullptr, *Who->PortraitPath());
+		}
+	}
+	CharacterCardGeometry = CareerHUD::DrawCharacterCard(Canvas, CharacterCardView, Layout, Portrait);
 }
 
 void AKiteSurfHUD::DrawCareerCard()

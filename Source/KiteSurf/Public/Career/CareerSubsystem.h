@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Career/CareerCards.h"
 #include "Career/CareerRules.h"
 #include "Career/CareerSave.h"
 #include "Career/CareerTypes.h"
@@ -122,6 +123,51 @@ public:
 	/** Broadcast by BankGoal the first time a goal is banked, before the save is written. */
 	FOnCareerGoalBanked OnGoalBanked;
 
+	// --- Character cards and postcards (CR5, Career/CareerCards.h). ---
+
+	/**
+	 * Offers the trigger's next card for a context (CareerCards::NextCard) to the queue. False when every
+	 * card of the trigger has been played, or the queue is full.
+	 */
+	bool OfferCard(ECareerCardTrigger Trigger, FName Context = NAME_None);
+	/** Puts one card in the queue by id. False for an unknown card, one already seen or waiting, or a full queue. */
+	bool QueueCard(FName CardId);
+	/** As QueueCard for a card that may have been seen (the console's kitesurf.Career card <id>). */
+	bool QueueCardAgain(FName CardId);
+	/**
+	 * Advances the queue (FCareerCardQueue::Tick; the HUD calls it once a frame) and marks the card that came
+	 * on screen as seen, writing the save. Returns the card on screen, null when there is none.
+	 */
+	const FCareerCard* TickCards(float DeltaSeconds, bool bCanShow);
+	const FCareerCardQueue& GetCardQueue() const { return CardQueue; }
+	/** Takes the card on screen off (a tap). */
+	void DismissCard() { CardQueue.Dismiss(); }
+	/** Empties the queue; what was seen stays seen. */
+	void ClearCards() { CardQueue.Reset(); }
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsCardSeen(FName CardId) const { return Save.SeenCards.Contains(CardId); }
+	/** Marks a card as played and writes the save. False for one already seen or not in the table. */
+	bool MarkCardSeen(FName CardId);
+
+	/**
+	 * The results card's line for a run (docs/story.md section 7): the first card still waiting that is news of the run
+	 * (CareerCards::SuitsResults: a stamp, a record, a tier or a goal that had no time on the water), else the stop's reaction to the run
+	 * (CareerCards::ResultTrigger). It is marked seen. Null when there is nothing left to say.
+	 */
+	const FCareerCard* TakeResultsCard(FName StopId, int32 GoalsBankedThisRun, bool bNewBest);
+
+	/** A session's run begins: the season's first card, then the stop's and the session's. */
+	void NotifySessionStarted(FName StopId, FName SessionId);
+	/** The rider crashed in a session at a stop. */
+	void NotifyCrash(FName StopId);
+
+	/** The postcard the map shows on arrival (CareerCards::NextPostcard); null when there is none. */
+	const FCareerPostcard* GetArrivalPostcard() const;
+	/** The postcard has been shown: it goes in the album. Writes the save. False for one already there or unknown. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool MarkPostcardSeen(FName PostcardId);
+
 	// --- Starting a session (CR2). ---
 
 	/**
@@ -180,5 +226,6 @@ private:
 	bool bMapRequested = false;
 
 	FCareerSave Save;
+	FCareerCardQueue CardQueue;
 	bool bWriteToDisk = true;
 };

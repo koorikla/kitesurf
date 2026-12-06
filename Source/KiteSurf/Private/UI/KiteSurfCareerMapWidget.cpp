@@ -1,4 +1,6 @@
 #include "UI/KiteSurfCareerMapWidget.h"
+#include "Career/CareerCards.h"
+#include "UI/KiteSurfCareerArt.h"
 #include "Career/CareerCatalog.h"
 #include "Career/CareerHUD.h"
 #include "Career/CareerRules.h"
@@ -87,6 +89,14 @@ const FCareerSave& UKiteSurfCareerMapWidget::GetSave() const
 
 void UKiteSurfCareerMapWidget::Refresh()
 {
+	// The postcard that arrived, once per opening of the map.
+	if (!bPostcardTaken)
+	{
+		bPostcardTaken = true;
+		const UCareerSubsystem* PostcardCareer = GetCareer();
+		const FCareerPostcard* Postcard = PostcardCareer ? PostcardCareer->GetArrivalPostcard() : nullptr;
+		ArrivalPostcardId = Postcard ? Postcard->Id : NAME_None;
+	}
 	bRefreshed = true;
 	const FCareerData& Data = CareerCatalog::Get();
 	Nodes = CareerMap::BuildNodes(GetSave(), Data);
@@ -174,6 +184,19 @@ bool UKiteSurfCareerMapWidget::StartSession(FName StopId, FName SessionId)
 	OnSessionStartedDelegate.Broadcast(StopId, SessionId);
 	RemoveFromParent();
 	return true;
+}
+
+void UKiteSurfCareerMapWidget::DismissPostcard()
+{
+	if (ArrivalPostcardId.IsNone())
+	{
+		return;
+	}
+	if (UCareerSubsystem* Career = GetCareer())
+	{
+		Career->MarkPostcardSeen(ArrivalPostcardId);
+	}
+	ArrivalPostcardId = NAME_None;
 }
 
 void UKiteSurfCareerMapWidget::Close()
@@ -364,6 +387,13 @@ void UKiteSurfCareerMapWidget::NativeConstruct()
 FReply UKiteSurfCareerMapWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
+	// A postcard is up: any key puts it away, and does nothing else.
+	if (!ArrivalPostcardId.IsNone())
+	{
+		KiteSurfMenuStyle::PlayMenuSound(this, EKiteMenuSound::Select);
+		DismissPostcard();
+		return FReply::Handled();
+	}
 	if (GetNavigator().HandleKey(Key))
 	{
 		return FReply::Handled();
@@ -414,6 +444,61 @@ TSharedRef<SWidget> UKiteSurfCareerMapWidget::BuildHeader()
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
 				.ColorAndOpacity(KiteHUDPalette::InkDim)
 				.AutoWrapText(true)
+			]
+			// The Storm Pass (CR5): a slot per stamp.
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.Padding(0.0f, 3.0f, 0.0f, 0.0f)
+			[
+				KiteSurfCareerArt::BuildStormPass(GetSave(), Layout.bTouch)
+			]
+		];
+}
+
+TSharedRef<SWidget> UKiteSurfCareerMapWidget::BuildArrivalPostcard()
+{
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const FCareerPostcard* Postcard = CareerCards::FindPostcard(ArrivalPostcardId);
+	if (!Postcard)
+	{
+		return SNullWidget::NullWidget;
+	}
+	ArrivalPostcardTexture = KiteSurfCareerArt::LoadPostcardPicture(*Postcard);
+	// As large as the screen takes with its two lines under it: the picture is 16:9.
+	const float Width = FMath::Clamp(FMath::Min(static_cast<float>(Layout.ContentSize.X) * 0.62f, (static_cast<float>(Layout.ContentSize.Y) - 150.0f) * 16.0f / 9.0f), 220.0f, 640.0f);
+	return SNew(SBorder)
+		.Visibility_Lambda([this]() { return ArrivalPostcardId.IsNone() ? EVisibility::Collapsed : EVisibility::Visible; })
+		.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+		.BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.72f))
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent&)
+		{
+			DismissPostcard();
+			return FReply::Handled();
+		})
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+			.BorderBackgroundColor(FLinearColor(0.02f, 0.06f, 0.11f, 0.96f))
+			.Padding(FMargin(12.0f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					KiteSurfCareerArt::BuildPostcard(*Postcard, ArrivalPostcardTexture, Width, false, true, false, Layout.bTouch)
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.HAlign(HAlign_Center)
+				.Padding(0.0f, 8.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
+					.Text(Layout.bTouch ? LOCTEXT("PostcardTap", "Tap to keep it") : LOCTEXT("PostcardKey", "Any key to keep it"))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+					.ColorAndOpacity(KiteHUDPalette::InkDim)
+				]
 			]
 		];
 }
@@ -824,7 +909,16 @@ TSharedRef<SWidget> UKiteSurfCareerMapWidget::RebuildWidget()
 				KiteSurfMenuStyle::BuildPanel(Panel)
 			]
 		]);
-	return KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root);
+	// The postcard of a stop that has just opened (taken by Refresh), over everything.
+	return SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			KiteSurfMenuStyle::BuildBackdrop(&BackgroundBrush, BackgroundTexture != nullptr, KiteSurfMenuStyle::MenuLoopBrush(GetGameInstance()), Root)
+		]
+		+ SOverlay::Slot()
+		[
+			BuildArrivalPostcard()
+		];
 }
 
 #undef LOCTEXT_NAMESPACE

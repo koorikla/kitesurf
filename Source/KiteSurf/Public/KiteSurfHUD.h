@@ -537,6 +537,11 @@ public:
 	void LayOutCareerCard(const FKiteHUDLayout& InLayout, float MinButtonHeight);
 	const FCareerCardGeometry& GetCareerCardGeometry() const { return CareerCardGeometry; }
 
+	/** The character card on the water (CR5): what UCareerSubsystem's queue has on screen, never in the air. */
+	const FCareerCharacterCardView& GetCharacterCardView() const { return CharacterCardView; }
+	/** Where it was last drawn; invalid when it is not up. */
+	const FCareerCharacterCardGeometry& GetCharacterCardGeometry() const { return CharacterCardGeometry; }
+
 	// --- The card on screen, the lesson's or the career's (one mode at a time): what SKiteLessonCardInput makes tappable. ---
 
 	/** Button Index of the card that is up, as fractions of the viewport; invalid when there is none. */
@@ -573,6 +578,17 @@ protected:
 	float CareerResultsAge = 0.0f;
 	/** Seconds since a goal last banked (the pips swell). */
 	float CareerPipAge = 100.0f;
+	/** Draws the character card in its place left of the rider's column. */
+	void DrawCharacterCard();
+	FCareerCharacterCardView CharacterCardView;
+	FCareerCharacterCardGeometry CharacterCardGeometry;
+	/** Portraits loaded so far, by character. */
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<class UTexture2D>> CareerPortraits;
+	/** The run whose results line has been taken, and the line. */
+	int32 CareerResultsLineSerial = -1;
+	FString CareerResultsName;
+	FString CareerResultsLine;
 	/** The rider's input component the lesson actions are bound on. */
 	TWeakObjectPtr<UInputComponent> LessonInputComponent;
 	/** Binds the lesson actions to the rider's existing jump and reset actions, beside the rider's own handlers. */

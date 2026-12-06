@@ -29,7 +29,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCareerSessionStarted, FName, Sto
  *
  * Opened from the main menu's CAREER, and by the main menu when a session was left with MAP. Built
  * in Slate like the school's lesson menu; the widget keeps keyboard focus and routes keys through
- * FKiteMenuNavigator. The navigator's items, top to bottom: the ROAD (left and right move along
+ * FKiteMenuNavigator. Under the title, the Storm Pass's stamp slots; over the map when it opens, the
+ * postcard of a stop that has just opened (CR5), which any key or a tap puts away. The navigator's items, top to bottom: the ROAD (left and right move along
  * the stops, accept starts the session in focus), the SESSIONS (left and right move along them,
  * accept starts), START, BACK. A tap on a node or a session puts it in focus; START starts it.
  */
@@ -126,6 +127,18 @@ public:
 	/** "CONTINUE  ·  Upside down" or "START  ·  Something with a grab"; empty when nothing can start. */
 	FText GetStartLabel() const;
 
+	// --- The postcard on arrival (CR5). ---
+
+	/**
+	 * The postcard shown over the map: the first one sent and not yet seen (CareerCards::NextPostcard),
+	 * taken by the first Refresh, one per opening. None when there is none or it has been dismissed.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Career")
+	FName GetArrivalPostcardId() const { return ArrivalPostcardId; }
+	/** A tap or any key on the postcard: it goes into the album (UCareerSubsystem::MarkPostcardSeen) and off the map. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	void DismissPostcard();
+
 	/** The most sessions a stop has: how many session buttons the panel builds. */
 	static int32 MaxSessionsPerStop();
 
@@ -147,6 +160,12 @@ private:
 	TSharedRef<SWidget> BuildNode(int32 NodeIndex);
 	TSharedRef<SWidget> BuildStopPanel();
 	TSharedRef<SWidget> BuildSession(int32 Index);
+	TSharedRef<SWidget> BuildArrivalPostcard();
+
+	FName ArrivalPostcardId;
+	bool bPostcardTaken = false;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> ArrivalPostcardTexture;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCareerSubsystem> CareerOverride;

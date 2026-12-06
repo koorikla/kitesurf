@@ -12,7 +12,7 @@ jump gives.
 
 ```
 scripts/build.sh Development
-scripts/run-tests.sh -nullrhi KiteSurf.Feel      # or the whole suite
+KITESURF_TEST_FILTER=KiteSurf.Feel scripts/run-tests.sh -nullrhi   # or without the filter, the whole suite
 grep -o "FEEL .*" <the log>                       # the table
 ```
 
@@ -50,7 +50,8 @@ Limits to keep in mind when reading the numbers:
 | send-across | Settle with the kite at 50 to 65 deg on the riding side, then bar hard over the other way | Latency: time until the nose is 2 deg from where a twin ride with the bar left alone has it. Time to 12 and to 45 deg on the far side. Peak rate round the window and peak nose turn rate (smoothed over 0.1 s). Peak pull, and how high the send lifted the rider |
 | water-loop | Bar held towards the kite's side from a settled ride | Whether the nose came once round, the time for 360 deg, the pull, crashes |
 | water-start | From rest with the kite at 12: dive it and keep it working | Seconds to planing, share of the next 20 s spent planing, take-offs nobody asked for |
-| hands-off 30 s | Start riding, touch nothing | Share of the time planing, speed at the end, where the kite ended up |
+| hands-off 30 s | Start riding, touch nothing | Share of the time planing, speed at the end, where the kite ended up (12 since 2026-12-06: a centred bar flies the kite back there) |
+| steer held 30 s | Start riding, hold 0.15 of the bar towards the kite's side and nothing else | The same numbers, and the kite's elevation |
 | cruise +0 / +20 / -30 deg | Hold a course that many degrees upwind of the beam, working the kite | Planing share, mean speed, velocity made good upwind (negative is downwind), take-offs without a pop, hardest pull |
 | edged cruise +0 / +20 / +35 deg | The same courses with the carve stick held towards the wind as far as it takes to keep them (`ECruiseEdge::Hard`) and the kite parked low, 55 to 70 deg, on half the bar; once more at +20 with the bar a quarter in | The same numbers, the share of the stick the course took, where the board points at the end, and the pull: mean, the band it is in nine tenths of the time, and the share of the ride under a quarter of a body weight |
 | gusty cruise 120 s | The +0 cruise in the level's gusts | Take-offs without a pop a minute and how high, hardest pull, crashes |
@@ -420,7 +421,7 @@ Scripts re-timed (tests only):
   pluck a standing rider off. It no longer does (workstream B). They now check that it does not,
   and that the same send with the jump button held lifts the rider (8.2 m in 26 kn, landed at
   2.2 g; in 30 kn the loaded edge is torn free, a take-off that is not a pop).
-- **`KiteSurf.Kite.ComesDownToRideAfterALanding`**: a second in the air leaves the kite at clock
+- **`KiteSurf.Kite.ComesDownToRideAfterALanding`** (since 2026-12-06 `ParksAtTwelveAfterALanding`: the kite parks at 12 after a landing, and comes down only under the school's auto-park): a second in the air leaves the kite at clock
   24, the hold's 25 deg forward, and not at 12 (limits 30 and, with the landing clock off, 45).
 - **Kite school mistake rides.** B5's "Pop harder to kill your speed" is a hard send popped at
   once (33 deg): held to 45 deg the send now takes the board down to 2.1 m/s first, under B5's
@@ -573,6 +574,84 @@ rider's drift added to its wind, and a looped 30 kn jump would otherwise read as
 Not fixed: the sent unhooked pop in steady 30 kn (9.7 m) keeps the bar and then crashes on the
 landing; a raley that high is the landing's to solve. The 12 kn / 17 m^2 water loop and the 18 kn
 and 12 kn air loops (the list above) are untouched.
+
+## Progress: a centred bar returns to 12 (owner decision, 2026-12-06)
+
+The owner's decision: "it should try to go back to 12 when I centre the phone", and asked where,
+everywhere. Like a real kite, a centred bar (inside the 0.05 dead zone) flies the kite back to the
+zenith the short way and parks it there, on the water, in the air and after loops; riding powered
+is a slight steer held towards the kite's side. This replaces workstream A's hold
+(`bParkHoldAssist`, now off by default) and with it the post-landing park-low
+(`LandingParkClockDeg` after touchdown, which only ran under the hold).
+
+What changed in the kite: `bParkHoldAssist` false; the return that was already under it is firmer
+(`ZenithDriftGain` 1 -> 2 deg of nose lean per deg of clock, `ZenithDriftMaxHeadingDeg` 20 -> 45,
+the same as the hold in the air) and leads the kite by `ZenithReturnLeadSeconds` (0.2 s of its own
+travel round the clock), which eases the nose off before 12 so a kite coming up fast out of a loop
+is caught there. In the air nothing changed: a centred bar already flew the kite overhead. All
+numbers under `-nullrhi`, 9 m^2, `KiteSurf.Kite.CentredBarReturnsToTwelve` (`FEEL return` lines);
+"before" is the old return (gain 1, 20 deg, no lead) with the hold switched off, since with the
+hold on (main's default) the kite never returned at all.
+
+| Bar centred, time until within 10 deg of 12 for good / furthest past 12 | Before, 20 kn | Now, 20 kn | Before, 30 kn | Now, 30 kn | Floor in the test |
+| --- | --- | --- | --- | --- | --- |
+| Standing, on the water, from clock 65 | 7.65 s / 0 deg | 3.30 s / 0 deg | 4.65 s / 0 deg | 2.20 s / 0 deg | 5.5 s / 5 deg |
+| Standing, on the water, from clock 80 (9 or 3 o'clock, at the floor; at 90 the kite is in the water) | not measured (6.27 s from 90, crashed) | 4.15 s / 0 deg | not measured | 2.70 s / 0 deg | 5.5 s / 5 deg |
+| Standing, on the water, from clock 30 | 2.97 s / 0 deg | 1.72 s / 0 deg | 1.87 s / 0 deg | 1.17 s / 0 deg | 5.5 s / 5 deg |
+| Standing, on the water, a loop let go 300 deg round | 1.37 s / 0 deg | 0.75 s / 0 deg | 0.80 s / 0 deg | 0.55 s / 0 deg | 2.0 s / 5 deg |
+| Riding, let go from the riding clock | 4.17 s / 0.2 deg | 1.90 s / 0.4 deg | 2.62 s / 0.7 deg | 1.60 s / 0.6 deg | 5.5 s / 5 deg |
+| Riding, a water loop let go 300 deg round, as the kite comes back up | 1.98 s / 0.3 deg | 0.97 s / 0.4 deg | 0.95 s / 0.7 deg | 0.82 s / 0.4 deg | 2.0 s / 5 deg |
+| Standing, in the air (unchanged), from clock 65 / 80 / 30 | 3.12 / not measured / 1.58 s, 0 deg | 3.12 / 3.97 / 1.58 s, 0 deg | 1.98 / not measured / 1.02 s, 0 deg | 1.98 / 2.50 / 1.02 s, 0 deg | 5.5 s / 5 deg |
+| Standing, in the air (unchanged), a loop let go 300 deg round | 0.47 s / 0 deg | 0.47 s / 0 deg | 0.27 s / 0 deg | 0.27 s / 0 deg | 2.0 s / 5 deg |
+
+Without the lead the firmer return swung 12.0 deg (20 kn) and 15.6 deg (30 kn) past 12 after a
+riding water loop (measured at gain 2.5 and 50 deg). "12" is the top of the window the rider
+feels: riding at 8 m/s across 20 kn it sits about 18 deg forward of the true wind's 12
+(`KiteSurf.Kite.ParksAtTwelveAfterALanding`), and in the air with speed across the hold still
+leans 25 deg forward (`AirHoldForwardDeg`).
+
+What it moved, and the floors that changed with it:
+
+| Measure | Before | Now | Floor before | Floor now |
+| --- | --- | --- | --- | --- |
+| Hands-off 30 s, planing share, 20 kn | 1.00, ending at 13.5 kn with the kite at clock 66 | 0.13, ending at 1.9 kn with the kite at 12 | 0.95 | none: the row asserts the kite parked within 10 deg of 12 and no take-off. The owner's choice |
+| The same at 12 kn on 17 m^2 / 18 / 25 / 35 kn and 30 kn on the 9 m^2 | 0.94 / 1.00 / 1.00 / 1.00 / 1.00 | 0.16 / 0.13 / 0.13 / 0.13 / 0.16 | none | none |
+| A steer of 0.15 held 30 s, planing share, 20 kn (new row) | not measured | 1.00, mean 14.2 kn, the kite down at its floor (clock 79, elevation 10 deg) | | 0.95 |
+| The same at 12 kn on 17 m^2 / 18 / 25 / 35 kn and 30 kn on the 9 m^2 | not measured | 1.00 each, at 9.2 / 13.1 / 16.5 / 21.2 / 24.9 kn, no kite in the water | | none |
+| Storm sea, 30 kn, bar at the middle: furthest clear of the water without a take-off, m | 1.4 | 2.15, at the same 23.5 kn | 1.7 | 2.6 |
+| `Kite.DriftsToZenithWithBarCentred`: clock 65 to 12, standing in 15 kn on the 12 m^2, s | 11.4 | 5.5 | 8 to 15 | 3 to 8 |
+| `Ride.PlanesFromBarMiddleStart`, hands off: planing for, s | over 5 | 4.25 | 5 | 3 |
+| `Ride.KeepsPlaningWithoutInput` at 5 s | planing | parked within 10 deg of 12 | planing | parked |
+| One-button pop, 20 kn: apex, m / airtime, s / rides away, kn | 1.6 / 1.2 / 12.9 | 1.8 / 1.5 / 13.3 | 1.5 to 2.5 / 1.1 / 10 | unchanged |
+| Loop jump from the apex (`Feel.AirLoopCompletes`), 20 kn: pull, BW / landing, g / rides away, kn | 2.52 / 3.1 / 8.0 | 2.27 / 2.3 / 15.3 | 2.0 / 5.0 / 7.5 | unchanged |
+
+How the harness flies it now: `HoldKiteBetween` holds 0.15 of the bar towards the kite's side
+inside its band instead of letting go, the one-button pop keeps the kite in its band through the
+load, and every jump's ride-away is flown with the kite steered back down and held on the side of
+travel for the 3 s (it was hands off). So "rides away" is no longer a hands-off claim anywhere.
+
+Read with care:
+
+- The loop jump's pull at 20 kn reads lower (2.27 from 2.52 BW; 5.18 BW in 30 kn, where main was
+  not re-measured). Nothing in the kite's air code changed; the script's pre-jump hold now rests
+  the kite at the low edge of its band (clock 60) where the old hold left it near 50, and the row
+  is sensitive to that (1.75 BW from a 40 to 50 band). The floors (2.0 / 3.5 BW) hold. A harness
+  hand that holds a clock position proportionally would make the row comparable again.
+- A held steer has no resting place short of the floor: any bar past the dead zone lowers the kite
+  to 10 deg of elevation. Holding the kite at, say, 45 deg takes working the bar. A part bar that
+  maps to a clock position (tilt is where the kite sits, centre is 12) would fit a phone better
+  and is not built.
+- The landing approach is kept: in the last 1.4 s of a jump a centred bar still flies the kite
+  forward and down (`LandingApproachSeconds`), then after touchdown it climbs back to 12 unless
+  the rider steers. If the owner wants a centred bar at 12 through the landing too, that is
+  `LandingApproachSeconds` 0 and a re-tune of the landings.
+- The kite school is not on the firm return yet. Lessons with auto-park (A1 to A4) keep the hold
+  as their named assist, and in every lesson the director sets the old gentle return (gain 1,
+  20 deg, no lead; `LessonDirectorPrivate::LessonZenithDriftGain`): on the firm one
+  `School.CoarseCarvePassesA7` (kite stick 0.6, board stick 1.0 together: "You sank waiting for
+  pull"), `School.RideB6` and, with a held-steer hand, `School.RideB1`'s lifted-kite case do not
+  pass. Re-tuning those three and removing the override is left.
+- Nothing here was seen in a `-game` run or on a phone.
 
 ## Tightening the floors
 

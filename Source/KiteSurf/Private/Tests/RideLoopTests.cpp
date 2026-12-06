@@ -101,9 +101,10 @@ namespace
 	};
 }
 
-// Hands off: the rider starts planing across the wind and needs no input for the opening seconds.
-// With the bar centred the kite then drifts up the window edge towards 12, as a real one does, and
-// takes the power with it.
+// Hands off: with the bar centred the kite flies back to 12, as a real one does, and takes the power
+// with it (everywhere and by default since the owner's decision of 2026-12-06; riding powered is a
+// slight steer held, KiteSurf.Feel.GetsUpAndRides). It is parked there within 5 s; the board, which
+// used to plane through the opening 5 s under the slower drift, runs down under it.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfRideKeepsPlaningWithoutInput, "KiteSurf.Ride.KeepsPlaningWithoutInput", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfRideKeepsPlaningWithoutInput::RunTest(const FString& Parameters)
@@ -135,7 +136,7 @@ bool FKiteSurfRideKeepsPlaningWithoutInput::RunTest(const FString& Parameters)
 
 	// Riding, the kite has more air over it than for a rider standing still and climbs faster, so the
 	// board drops off the plane before 10 s; at 5 s it is still going.
-	TestTrue(FString::Printf(TEXT("Still planing 5 s into the ride with no input (clock %.0f)"), ClockAt[0]), bPlaningAt[0]);
+	TestTrue(FString::Printf(TEXT("Parked within 10 deg of 12 5 s into the ride with no input (clock %.0f)"), ClockAt[0]), FMath::Abs(ClockAt[0]) <= 10.0f);
 	TestTrue(FString::Printf(TEXT("The kite has climbed from clock %.0f by 10 s (clock %.0f)"), StartClockDeg, ClockAt[1]), FMath::Abs(ClockAt[1]) < FMath::Abs(StartClockDeg));
 	TestTrue(FString::Printf(TEXT("and by 20 s (clock %.0f)"), ClockAt[3]), FMath::Abs(ClockAt[3]) < FMath::Abs(StartClockDeg));
 	return true;
@@ -274,8 +275,7 @@ bool FKiteSurfKiteDriftsToZenithWithBarCentred::RunTest(const FString& Parameter
 		{
 			return false;
 		}
-		// The hold is on by default since the feel epic (KiteSurf.Kite.HoldsItsClockByDefault); this is
-		// the kite without it, as the kite school flies it in lessons that have no auto-park.
+		// The kite as it flies by default (KiteSurf.Kite.CentredBarReturnsToTwelve): no park hold.
 		Kite->bParkHoldAssist = false;
 
 		Kite->SetWindowPosition(StartClockDeg * Side, 8.0f);
@@ -301,7 +301,7 @@ bool FKiteSurfKiteDriftsToZenithWithBarCentred::RunTest(const FString& Parameter
 
 		TestTrue(FString::Printf(TEXT("From clock %.0f the kite is within %.0f deg of 12 after %.0f s (clock %.1f)"), StartClockDeg * Side, NearZenithDeg, FlySeconds, Kite->GetClockDeg()),
 			FMath::Abs(Kite->GetClockDeg()) < NearZenithDeg);
-		TestTrue(FString::Printf(TEXT("It got there in 8 to 15 s (%.1f s)"), SecondsToZenith), SecondsToZenith >= 8.0f && SecondsToZenith <= 15.0f);
+		TestTrue(FString::Printf(TEXT("It got there in 3 to 8 s (%.1f s)"), SecondsToZenith), SecondsToZenith >= 3.0f && SecondsToZenith <= 8.0f); // 5.5 s since the firmer return of 2026-12-06 (ZenithDriftGain 2, 45 deg); 11.4 s before
 		TestTrue(TEXT("The lines are tight"), Kite->AreLinesTaut());
 		TestTrue(FString::Printf(TEXT("It sits near the window edge (depth %.1f deg)"), Kite->GetWindowDepthDeg()), Kite->GetWindowDepthDeg() < 25.0f);
 		TestFalse(TEXT("It stays out of the water"), Kite->IsCrashed());

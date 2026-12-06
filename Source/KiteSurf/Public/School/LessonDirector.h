@@ -367,6 +367,9 @@ private:
 		EBoardSize BoardSize = EBoardSize::Medium;
 		bool bParkHoldAssist = false;
 		bool bNoWaterLoopAssist = false;
+		float ZenithDriftGain = 2.0f;
+		float ZenithDriftMaxHeadingDeg = 45.0f;
+		float ZenithReturnLeadSeconds = 0.2f;
 		bool bAutoEdge = true;
 		bool bRelaxedStance = false;
 		float LandingAssistStrength = 1.0f;

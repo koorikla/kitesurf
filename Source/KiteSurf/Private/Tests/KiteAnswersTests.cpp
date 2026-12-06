@@ -4,8 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-// The kite answers and holds (feel epic, workstream A; docs/physics/feel.md): with the bar centred
-// the kite stays where it was put, a part bar towards the kite's own side lowers it rather than
+// The kite answers (feel epic, workstream A; docs/physics/feel.md): with the bar centred the kite
+// flies back to 12 (it held its clock until the owner's decision of 2026-12-06), a part bar towards the kite's own side lowers it rather than
 // looping it, the bar's middle steers as well as the bar right in, and a kite with no airspeed
 // still turns.
 
@@ -66,36 +66,154 @@ namespace KiteAnswers
 	}
 }
 
-// Bar centred, nothing switched on: the kite stays at the clock position it was left at. It used
-// to drift up the window edge to 12 and take the power with it (bParkHoldAssist was off by default).
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteHoldsItsClockByDefault, "KiteSurf.Kite.HoldsItsClockByDefault", KiteAnswers::Flags)
+// Bar centred, nothing switched on: the kite flies back to 12 o'clock on the shortest way and parks
+// there, on the water, in the air and after a loop (owner decision 2026-12-06: "it should try to go
+// back to 12 when I centre the phone", everywhere; docs/physics/feel.md). Workstream A had a centred
+// bar hold the kite where it was (bParkHoldAssist, now off by default and left as the kite school's
+// auto-park). Measured per case: the seconds until the kite is within 10 deg of 12 for good, and how
+// far past 12 it swung.
+namespace KiteAnswers
+{
+	struct FReturn
+	{
+		float SettleSeconds = -1.0f; // the last moment the kite was more than SettleBandDeg from 12; -1 never settled
+		float OvershootDeg = 0.0f;   // the furthest past 12, on the side it did not come from
+		float StartClockDeg = 0.0f;
+		float EndClockDeg = 0.0f;
+		bool bCrashed = false;
+	};
 
-bool FKiteSurfKiteHoldsItsClockByDefault::RunTest(const FString& Parameters)
+	constexpr float SettleBandDeg = 10.0f;
+
+	/** Bar centred from now: steps with Step for WatchSeconds and reads the return off the kite's clock. */
+	template <typename StepType>
+	FReturn MeasureReturn(UKiteComponent* Kite, StepType Step, float WatchSeconds = 12.0f)
+	{
+		FReturn Out;
+		Out.StartClockDeg = Kite->GetClockDeg();
+		const float FromSide = Out.StartClockDeg >= 0.0f ? 1.0f : -1.0f;
+		float LastOutside = 0.0f;
+		for (float T = KiteFeel::FrameSeconds; T <= WatchSeconds; T += KiteFeel::FrameSeconds)
+		{
+			Step();
+			const float Clock = Kite->GetClockDeg();
+			if (FMath::Abs(Clock) > SettleBandDeg)
+			{
+				LastOutside = T;
+			}
+			Out.OvershootDeg = FMath::Max(Out.OvershootDeg, -Clock * FromSide);
+			Out.bCrashed |= Kite->IsCrashed();
+		}
+		Out.EndClockDeg = Kite->GetClockDeg();
+		// Outside the band in the last second is "not settled".
+		Out.SettleSeconds = LastOutside <= WatchSeconds - 1.0f ? LastOutside : -1.0f;
+		return Out;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteCentredBarReturnsToTwelve, "KiteSurf.Kite.CentredBarReturnsToTwelve", KiteAnswers::Flags)
+
+bool FKiteSurfKiteCentredBarReturnsToTwelve::RunTest(const FString& Parameters)
 {
 	using namespace KiteAnswers;
-	const float HoldSeconds = 20.0f;
-	const float MaxDriftDeg = 6.0f;
-	for (const float ClockDeg : { 65.0f, -65.0f, 30.0f })
+	using namespace KiteFeel;
+	// Floors about 20% the safe side of the measurements in docs/physics/feel.md.
+	const float MaxSettleSeconds = 5.5f;      // from just off the water at 9 or 3 o'clock, standing
+	const float MaxLoopSettleSeconds = 2.0f;  // from letting go of a loop
+	const float MaxOvershootDeg = 5.0f;       // well inside the settle band on the far side
+	const float KiteAreaM2 = 9.0f;
+	auto Check = [this, MaxOvershootDeg](const FString& What, const FReturn& R, float MaxSeconds)
 	{
-		FStanding Standing(20.0f, 9.0f);
-		TestTrue(TEXT("Fixture created"), Standing.IsValid());
-		if (!Standing.IsValid())
+		UE_LOG(LogKiteSurf, Display, TEXT("FEEL return %s: from clock %.0f, within %.0f deg of 12 after %.2f s, overshoot %.1f deg, ends at clock %.1f"),
+			*What, R.StartClockDeg, SettleBandDeg, R.SettleSeconds, R.OvershootDeg, R.EndClockDeg);
+		TestTrue(FString::Printf(TEXT("%s: the kite parks within %.0f deg of 12 in %.1f s or less (%.2f s, ends at clock %.1f)"), *What, SettleBandDeg, MaxSeconds, R.SettleSeconds, R.EndClockDeg),
+			R.SettleSeconds >= 0.0f && R.SettleSeconds <= MaxSeconds);
+		TestTrue(FString::Printf(TEXT("%s: it swings no more than %.0f deg past 12 (%.1f deg)"), *What, MaxOvershootDeg, R.OvershootDeg), R.OvershootDeg <= MaxOvershootDeg);
+		TestFalse(FString::Printf(TEXT("%s: the kite stays out of the water"), *What), R.bCrashed);
+	};
+
+	for (const float WindKnots : { 20.0f, 30.0f })
+	{
+		// Standing, on the water and in the air: from 9 and 3 o'clock just off the water (clock 80, at the
+		// floor; at 90 the kite is in the water), from low on each side, from 1 o'clock.
+		for (const bool bAir : { false, true })
 		{
-			return false;
+			for (const float ClockDeg : { 80.0f, -80.0f, 65.0f, -65.0f, 30.0f })
+			{
+				FStanding Standing(WindKnots, KiteAreaM2);
+				TestTrue(TEXT("Fixture created"), Standing.IsValid());
+				if (!Standing.IsValid())
+				{
+					return false;
+				}
+				TestFalse(TEXT("The park hold is off by default"), Standing.Kite->bParkHoldAssist);
+				Standing.Kite->SetWindowPosition(ClockDeg, 8.0f);
+				Standing.Kite->SetRiderAirborne(bAir);
+				const FReturn R = MeasureReturn(Standing.Kite, [&Standing]() { Standing.Kite->UpdateKite(FrameSeconds); });
+				Check(FString::Printf(TEXT("%.0f kn standing %s from clock %.0f"), WindKnots, bAir ? TEXT("in the air") : TEXT("on the water"), ClockDeg), R, MaxSettleSeconds);
+				TestTrue(TEXT("with tight lines"), Standing.Kite->AreLinesTaut());
+			}
+
+			// After a loop, standing: the bar hard over towards the kite until the nose is most of the way
+			// round and the kite is coming back up, then let go.
+			for (const float Side : { 1.0f, -1.0f })
+			{
+				FStanding Standing(WindKnots, KiteAreaM2);
+				if (!Standing.IsValid())
+				{
+					return false;
+				}
+				Standing.Kite->SetWindowPosition(Side * 45.0f, 8.0f);
+				Standing.Kite->SetRiderAirborne(bAir);
+				Standing.Fly(0.5f);
+				Standing.Kite->SetLoopHeld(true);
+				Standing.Kite->SteerKite(Side);
+				float T = 0.0f;
+				for (; T < 6.0f && FMath::Abs(Standing.Kite->GetTurnDeg()) < 300.0f && !Standing.Kite->IsCrashed(); T += FrameSeconds)
+				{
+					Standing.Kite->UpdateKite(FrameSeconds);
+				}
+				TestTrue(FString::Printf(TEXT("%.0f kn, standing %s: the loop came round (%.0f deg in %.2f s)"), WindKnots, bAir ? TEXT("in the air") : TEXT("on the water"), FMath::Abs(Standing.Kite->GetTurnDeg()), T),
+					FMath::Abs(Standing.Kite->GetTurnDeg()) >= 300.0f);
+				Standing.Kite->SetLoopHeld(false);
+				Standing.Kite->SteerKite(0.0f);
+				const FReturn R = MeasureReturn(Standing.Kite, [&Standing]() { Standing.Kite->UpdateKite(FrameSeconds); });
+				Check(FString::Printf(TEXT("%.0f kn standing %s after a loop to the %s"), WindKnots, bAir ? TEXT("in the air") : TEXT("on the water"), Side > 0.0f ? TEXT("right") : TEXT("left")), R, MaxLoopSettleSeconds);
+			}
 		}
-		TestTrue(TEXT("The hold is on by default"), Standing.Kite->bParkHoldAssist);
-		Standing.Kite->SetWindowPosition(ClockDeg, 8.0f);
-		float WorstDriftDeg = 0.0f;
-		for (float T = 0.0f; T < HoldSeconds; T += KiteFeel::FrameSeconds)
+
+		// Riding: the kite held low on the riding side as a player holds it, then the bar let go; and
+		// the same after a water loop let go as the kite comes back up.
+		for (const bool bLoop : { false, true })
 		{
-			Standing.Kite->UpdateKite(KiteFeel::FrameSeconds);
-			WorstDriftDeg = FMath::Max(WorstDriftDeg, FMath::Abs(FMath::FindDeltaAngleDegrees(Standing.Kite->GetClockDeg(), ClockDeg)));
+			FFeelRide Ride(WindKnots, KiteAreaM2);
+			TestTrue(TEXT("Ride created"), Ride.IsValid());
+			if (!Ride.IsValid())
+			{
+				return false;
+			}
+			const float Side = Ride.RidingSide();
+			for (float T = 0.0f; T < 4.0f; T += FrameSeconds)
+			{
+				Ride.HoldKiteBetween(Side, 40.0f, 55.0f, 0.5f); // the band MeasureWaterLoop loops from
+				Ride.Frame();
+			}
+			if (bLoop)
+			{
+				Ride.Kite->SetLoopHeld(true);
+				Ride.Pawn->SteerKite(Side);
+				for (float T = 0.0f; T < 6.0f && FMath::Abs(Ride.Kite->GetTurnDeg()) < 300.0f && !Ride.Kite->IsCrashed(); T += FrameSeconds)
+				{
+					Ride.Frame();
+				}
+				TestTrue(FString::Printf(TEXT("%.0f kn, riding: the water loop came round (%.0f deg)"), WindKnots, FMath::Abs(Ride.Kite->GetTurnDeg())), FMath::Abs(Ride.Kite->GetTurnDeg()) >= 300.0f);
+				Ride.Kite->SetLoopHeld(false);
+			}
+			Ride.Pawn->SteerKite(0.0f);
+			const FReturn R = MeasureReturn(Ride.Kite, [&Ride]() { Ride.Frame(); });
+			Check(FString::Printf(TEXT("%.0f kn riding %s"), WindKnots, bLoop ? TEXT("after a water loop") : TEXT("from the riding clock")), R, bLoop ? MaxLoopSettleSeconds : MaxSettleSeconds);
+			TestFalse(TEXT("Nothing went NaN"), Ride.bNaN);
 		}
-		UE_LOG(LogKiteSurf, Display, TEXT("HoldsItsClockByDefault: left at clock %.0f, %.0f s later at %.1f (worst drift %.1f deg), elevation %.0f deg"),
-			ClockDeg, HoldSeconds, Standing.Kite->GetClockDeg(), WorstDriftDeg, Standing.Kite->GetElevationDeg());
-		TestTrue(FString::Printf(TEXT("Left at clock %.0f with the bar centred, the kite never drifts more than %.0f deg in %.0f s (%.1f deg)"), ClockDeg, MaxDriftDeg, HoldSeconds, WorstDriftDeg), WorstDriftDeg <= MaxDriftDeg);
-		TestTrue(TEXT("with tight lines"), Standing.Kite->AreLinesTaut());
-		TestFalse(TEXT("out of the water"), Standing.Kite->IsCrashed());
 	}
 	return true;
 }
@@ -124,8 +242,13 @@ bool FKiteSurfKitePartBarLowersTheKite::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
-		Ride.Simulate(3.0f);
-		const float Side = Ride.Kite->GetClockDeg() >= 0.0f ? 1.0f : -1.0f;
+		// Held low on the riding side first, as a player rides (a centred bar would fly it to 12).
+		const float Side = Ride.RidingSide();
+		for (float T = 0.0f; T < 3.0f; T += KiteFeel::FrameSeconds)
+		{
+			Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
+			Ride.Frame();
+		}
 		const float StartClockDeg = Ride.Kite->GetClockDeg() * Side;
 		const float StartElevationDeg = Ride.Kite->GetElevationDeg();
 		TestTrue(FString::Printf(TEXT("%s: the kite starts far enough round for the loop rule (clock %.0f)"), Rig.Name, StartClockDeg), StartClockDeg >= Ride.Kite->LoopClockDeg);
@@ -282,28 +405,29 @@ bool FKiteSurfKiteSlowKiteStillTurns::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif // WITH_DEV_AUTOMATION_TESTS
 
 // After a short jump the kite is high: a centred bar in the air holds it a little in front of 12
 // (AirHoldForwardDeg, 25 deg), and this second in the air is over before the landing approach would
 // bring it down (no height is reported here, so there is none). Landing with the bar still centred,
-// the hold brings it down to the riding clock on the side the board is travelling, where it pulls,
-// instead of keeping it high where the rider stops under it. A kite parked at 12 that never left the
-// water stays there (the water start), and so does one with the landing clock off.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteComesDownToRideAfterALanding, "KiteSurf.Kite.ComesDownToRideAfterALanding", KiteAnswers::Flags)
+// the kite flies back to 12 and parks, as it does everywhere (owner decision 2026-12-06): the rider
+// steers it down to ride away. Only the kite school's auto-park (bParkHoldAssist) still brings it
+// down to the riding clock on the side of travel, and a kite parked at 12 that never left the water
+// stays there under either.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfKiteParksAtTwelveAfterALanding, "KiteSurf.Kite.ParksAtTwelveAfterALanding", KiteAnswers::Flags)
 
-bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameters)
+bool FKiteSurfKiteParksAtTwelveAfterALanding::RunTest(const FString& Parameters)
 {
 	using namespace KiteAnswers;
 	const float AirSeconds = 1.0f;
 	const float AfterSeconds = 4.0f;
 	const float RideSpeedCmS = 800.0f;
-	struct FCase { const TCHAR* Name; float Side; bool bJumped; float LandingClockDeg; };
+	struct FCase { const TCHAR* Name; float Side; bool bJumped; bool bAutoPark; };
 	const FCase Cases[] = {
-		{ TEXT("landing, riding right"), 1.0f, true, -1.0f },
-		{ TEXT("landing, riding left"), -1.0f, true, -1.0f },
-		{ TEXT("landing with the landing clock off"), 1.0f, true, 0.0f },
-		{ TEXT("never left the water"), 1.0f, false, -1.0f } };
+		{ TEXT("landing, riding right"), 1.0f, true, false },
+		{ TEXT("landing, riding left"), -1.0f, true, false },
+		{ TEXT("never left the water"), 1.0f, false, false },
+		{ TEXT("landing with the school's auto-park, riding right"), 1.0f, true, true },
+		{ TEXT("landing with the school's auto-park, riding left"), -1.0f, true, true } };
 	for (const FCase& Case : Cases)
 	{
 		FStanding Standing(20.0f, 9.0f);
@@ -313,10 +437,7 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 			return false;
 		}
 		UKiteComponent* Kite = Standing.Kite;
-		if (Case.LandingClockDeg >= 0.0f)
-		{
-			Kite->LandingParkClockDeg = Case.LandingClockDeg;
-		}
+		Kite->bParkHoldAssist = Case.bAutoPark;
 		// The wind is along +X: +Y is the right of the window, where the clock is positive.
 		Standing.Pawn->GetBoardMovement()->Velocity = FVector(0.0f, Case.Side * RideSpeedCmS, 0.0f);
 		Kite->SetWindowPosition(0.0f, 10.0f);
@@ -326,11 +447,11 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 		Kite->SetRiderAirborne(false);
 		Standing.Fly(AfterSeconds);
 		const float ClockAfter = Kite->GetClockDeg() * Case.Side;
-		UE_LOG(LogKiteSurf, Display, TEXT("ComesDownToRideAfterALanding %s: clock %.0f after %.0f s in the air, %.0f on the riding side %.0f s after landing (elevation %.0f deg)"),
+		UE_LOG(LogKiteSurf, Display, TEXT("ParksAtTwelveAfterALanding %s: clock %.0f after %.0f s in the air, %.0f on the riding side %.0f s after landing (elevation %.0f deg)"),
 			Case.Name, ClockInTheAir, AirSeconds, ClockAfter, AfterSeconds, Kite->GetElevationDeg());
 		// Measured 24 on the side of travel after a jump (the hold's 25 deg forward), 0 on the water.
 		TestTrue(FString::Printf(TEXT("%s: the kite is high at the landing, no further forward than the air hold flies it (clock %.0f)"), Case.Name, ClockInTheAir), FMath::Abs(ClockInTheAir) <= Kite->AirHoldForwardDeg + 5.0f);
-		if (Case.bJumped && Case.LandingClockDeg != 0.0f)
+		if (Case.bAutoPark)
 		{
 			// Measured 67: the hold leans against the wind the moving rider feels and settles a little low of 55.
 			TestTrue(FString::Printf(TEXT("%s: %.0f s later it is down at the riding clock on the side of travel (%.0f, wanted about %.0f)"), Case.Name, AfterSeconds, ClockAfter, Kite->LandingParkClockDeg),
@@ -338,11 +459,16 @@ bool FKiteSurfKiteComesDownToRideAfterALanding::RunTest(const FString& Parameter
 		}
 		else
 		{
-			// Measured 37 after the jump (left at 24 by the air hold) and 15 on the water: held where it
-			// was left, high in the window and well short of the riding clock.
-			TestTrue(FString::Printf(TEXT("%s: it stays high, where it was left (clock %.0f)"), Case.Name, ClockAfter), FMath::Abs(ClockAfter) <= 45.0f);
+			// Measured 18 on the side of travel: the rider is moving at 8 m/s across a 20 kn wind, and the
+			// top of the window they feel leans that far forward of the true wind's 12. Stopped, it is 0
+			// (CentredBarReturnsToTwelve).
+			const float MaxForwardOfTwelveDeg = 25.0f;
+			TestTrue(FString::Printf(TEXT("%s: %.0f s later it is parked at the top of the window the moving rider feels (clock %.1f)"), Case.Name, AfterSeconds, ClockAfter),
+				ClockAfter >= -SettleBandDeg && ClockAfter <= MaxForwardOfTwelveDeg);
 		}
 		TestFalse(TEXT("out of the water"), Kite->IsCrashed());
 	}
 	return true;
 }
+
+#endif // WITH_DEV_AUTOMATION_TESTS

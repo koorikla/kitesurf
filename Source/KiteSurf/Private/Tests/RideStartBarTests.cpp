@@ -176,8 +176,9 @@ bool FKiteSurfInputRideStartsBarMiddle::RunTest(const FString& Parameters)
 
 // The bar at the middle still rides: in the default gear and wind (the 9 m in 20 kn) a player's ride
 // that starts at the middle keeps planing. Held at the start's clock (park-hold, as a rider holding
-// the kite low) it settles at a riding speed; hands off, the kite climbs to 12 as it does from any
-// start, and the rider is still planing after 5 s.
+// the kite low) it settles at a riding speed; hands off, the kite flies back to 12 as it does from any
+// start (in about 2 s since the firmer return of 2026-12-06), and the rider is still planing after 3 s
+// (4.25 s measured; 5 s under the slower drift).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfRidePlanesFromBarMiddleStart, "KiteSurf.Ride.PlanesFromBarMiddleStart", RideStartBarTest::Flags)
 
 bool FKiteSurfRidePlanesFromBarMiddleStart::RunTest(const FString& Parameters)
@@ -233,7 +234,7 @@ bool FKiteSurfRidePlanesFromBarMiddleStart::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("Bar at the middle, kite held: still planing after 20 s (%.1f kn)"), HeldSpeedKn[0]), bHeldPlaning[0]);
 	TestTrue(FString::Printf(TEXT("at a riding speed (%.1f kn, over 10)"), HeldSpeedKn[0]), HeldSpeedKn[0] > 10.0f);
 	TestTrue(FString::Printf(TEXT("slower than from the old start's bar (%.1f against %.1f kn)"), HeldSpeedKn[0], HeldSpeedKn[1]), HeldSpeedKn[0] < HeldSpeedKn[1]);
-	TestTrue(FString::Printf(TEXT("Hands off from the middle: still planing after 5 s (%.2f s)"), HandsOffPlaningSeconds[0]), HandsOffPlaningSeconds[0] > 5.0f);
+	TestTrue(FString::Printf(TEXT("Hands off from the middle: still planing after 3 s (%.2f s)"), HandsOffPlaningSeconds[0]), HandsOffPlaningSeconds[0] > 3.0f);
 	return true;
 }
 

@@ -648,8 +648,10 @@ void ALessonDirector::OnAttemptFailed(const FJumpRecord* Jump, const FLessonJump
 	// A missed tack change or kite dive is the event its Event-anchored rules read; other misses have none
 	// (DiagnoseFault then reads only a recent tack change).
 	float EventTime = std::numeric_limits<float>::quiet_NaN();
+	float EventSettle = LessonEval::TransitionSettleSeconds;
 	if (const FLessonObjective* Objective = GetCurrentObjective())
 	{
+		EventSettle = LessonEval::SettleSecondsOf(*Objective);
 		switch (Objective->Metric)
 		{
 		case ELessonMetric::Transition:
@@ -665,7 +667,7 @@ void ALessonDirector::OnAttemptFailed(const FJumpRecord* Jump, const FLessonJump
 	}
 	if (Jump)
 	{
-		Fault = LessonEval::DiagnoseFault(Lesson.Faults, Telemetry, *Jump, Extras, EventTime);
+		Fault = LessonEval::DiagnoseFault(Lesson.Faults, Telemetry, *Jump, Extras, EventTime, EventSettle);
 	}
 	else
 	{
@@ -678,7 +680,7 @@ void ALessonDirector::OnAttemptFailed(const FJumpRecord* Jump, const FLessonJump
 				RideFaults.Add(F);
 			}
 		}
-		const FLessonFault* Found = LessonEval::DiagnoseFault(RideFaults, Telemetry, FJumpRecord(), FLessonJumpExtras(), EventTime);
+		const FLessonFault* Found = LessonEval::DiagnoseFault(RideFaults, Telemetry, FJumpRecord(), FLessonJumpExtras(), EventTime, EventSettle);
 		if (Found)
 		{
 			Fault = Lesson.Faults.FindByPredicate([Found](const FLessonFault& F) { return F.Id == Found->Id; });

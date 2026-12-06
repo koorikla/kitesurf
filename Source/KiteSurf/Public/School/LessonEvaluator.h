@@ -148,6 +148,12 @@ namespace LessonEval
 
 	KITESURF_API ELessonMetricSource GetMetricSource(ELessonMetric Metric);
 
+	/** How long after a tack change the objective judges it (s): its own SettleSeconds, or TransitionSettleSeconds. */
+	inline float SettleSecondsOf(const FLessonObjective& Objective)
+	{
+		return Objective.SettleSeconds > 0.0f ? Objective.SettleSeconds : TransitionSettleSeconds;
+	}
+
 	/** The channel a Held metric holds: SpeedHeld Speed, KiteElevationHeld KiteElevation, ChannelHeld the objective's own. */
 	KITESURF_API ELessonChannel HeldChannel(const FLessonObjective& Objective);
 
@@ -187,10 +193,13 @@ namespace LessonEval
 	 * The highest-priority fault whose measure compares true, the earlier on a tie; null when none matches.
 	 * EventTimeSeconds is the ride event being judged (a tack change, a dive's start), read by rules at the Event
 	 * anchor. Without one (not finite) those rules read the newest settled tack change only when it is at most
-	 * FaultEventMaxAgeSeconds old, and do not match otherwise.
+	 * FaultEventMaxAgeSeconds old, and do not match otherwise. EventSettleSeconds is the lesson's settle time
+	 * (SettleSecondsOf its objective): a change counts as settled from that age, and as recent for as long after
+	 * it as with the default.
 	 */
 	KITESURF_API const FLessonFault* DiagnoseFault(const TArray<FLessonFault>& Faults, const FLessonTelemetry& Telemetry,
-		const FJumpRecord& Jump, const FLessonJumpExtras& Extras = FLessonJumpExtras(), float EventTimeSeconds = std::numeric_limits<float>::quiet_NaN());
+		const FJumpRecord& Jump, const FLessonJumpExtras& Extras = FLessonJumpExtras(), float EventTimeSeconds = std::numeric_limits<float>::quiet_NaN(),
+		float EventSettleSeconds = TransitionSettleSeconds);
 
 	/** The measure is read at the Event anchor: a channel window placed there, or a transition metric. */
 	KITESURF_API bool ReadsEvent(const FLessonMeasure& Measure);

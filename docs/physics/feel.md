@@ -571,8 +571,9 @@ The flare reads the true wind at the kite and not the step's wind: a loop in the
 rider's drift added to its wind, and a looped 30 kn jump would otherwise read as a storm
 (`KiteSurf.Kite.AirReverseMakesSLoop` caught it).
 
-Not fixed: the sent unhooked pop in steady 30 kn (9.7 m) keeps the bar and then crashes on the
-landing; a raley that high is the landing's to solve. The 12 kn / 17 m^2 water loop and the 18 kn
+Not fixed here: the sent unhooked pop in steady 30 kn (9.7 m) keeps the bar and then crashes on the
+landing; a raley that high is the landing's to solve (solved since: "A high unhooked fall is landed
+on the approach" below). The 12 kn / 17 m^2 water loop and the 18 kn
 and 12 kn air loops (the list above) are untouched.
 
 ## Progress: a centred bar returns to 12 (owner decision, 2026-12-06)
@@ -667,7 +668,11 @@ after the tack changes (`LessonEval::TransitionSettleSeconds`; faults stop match
 `FaultEventMaxAgeSeconds`). The kite pulls the slow board (3.3 m/s, off the plane after the kite
 was flown up) across as the loop starts, so the first turn is judged with the loop half flown and
 does not count; the pass comes on the board's swing back as the loop ends. It was so on main too.
-B6 needs its turn judged when the loop ends (a settle time per objective), or more wind.
+B6 needs its turn judged when the loop ends (a settle time per objective), or more wind. Done the
+same day: B6's objective judges its turn 6 s after the tack changes (`FLessonObjective::SettleSeconds`),
+and the first correct downloop passes with no missed turn at 16.9 s (`docs/tutorials.md`). A7's line
+(0.8 s, 0.17 s clear of the slowest passing turn and 0.22 s of the quickest failing one) was left: the
+two groups are 0.4 s apart on the one measure the lesson has, and no second measure was looked for.
 
 **The loop row is flown from a parked kite again** (`FFeelRide::bParkKiteBeforeJump`, set by
 `KiteSurf.Feel.AirLoopCompletes` only): before the jump the kite is parked in its band by the hold
@@ -689,6 +694,55 @@ keep the kite at 58 gives 2.25, 2.27, 2.30 or 2.53 BW with its gain and damping 
 the jump (26.3 against 22.7 kn) with the kite still moving. So the parked kite is a fixture that
 makes the row comparable with its history, and the 2.27 / 5.18 BW of a held steer are as real for
 a player who rides that way. The other jump rows still fly from the held steer.
+
+## Progress: a high unhooked fall is landed on the approach (2026-12-06)
+
+**Why the sent unhooked pop in 30 kn crashed.** Unhooked, the low park comes before the airborne hold
+in `UKiteComponent::ComputeSteering`, so the landing approach (`LandingApproachSeconds`) was never
+flown: the kite stayed at the window's edge, 47 to 50 deg up, with 0.55 body weights in the lines
+from the top of the jump to the water, and the rider fell from 9.6 m almost freely. The board came
+in at 9.9 m/s, level (tilt 9.7 deg, yaw 2.8 deg) with the kite 50 deg up: nothing wrong with the
+landing but its speed. `KiteSurf.Trick.OverpoweredUnhookedIsRecoverable` lands with straight legs
+(45 cm to stop in), which is 12.1 g against the legs' 10; crouched (90 cm) the same fall was already
+6.6 g. The hooked-in send from the same ride is held up by the kite overhead and comes in at 6.6 m/s.
+
+**The change.** Falling unhooked with the bar centred, once the touchdown under the parked kite
+would be at `LowParkHighFallSinkMS` (8 m/s: from the height and the fall's speed, under
+`AirHangGravityFactor` of gravity, as the approach times itself) or faster, the low park gives way
+for the rest of the flight to the airborne hold and its landing approach. 8 m/s is a fall from
+6.5 m, so the unhooked pops of the trick list (to 4.8 m, 7.2 m/s at most in the grip test) stay
+ballistic under the parked kite, and only the climb's end and the fall of a high one change: the
+pop, the height and the grip numbers are the same. The grip rules and the storm landings are
+untouched.
+
+| Sent pop, steady 30 kn, 9 m^2, bar centred from 0.3 s after the pop (`-nullrhi`) | Unhooked, before | Unhooked, now | Hooked in |
+| --- | --- | --- | --- |
+| Apex, m / airtime, s | 9.6 / 3.85 | 9.6 / 4.10 | 13.0 / 5.63 |
+| Kite in the fall | parked, 47 to 50 deg up, 0.55 BW | up to 62 deg, then the approach, 0.75 to 0.83 BW | overhead to 79 deg, then the approach, to 1.36 BW |
+| Touchdown: sink, m/s | 9.91 | 8.64 | 6.67 |
+| Touchdown: board tilt / yaw, deg | 9.7 / 2.8 | 8.7 / 2.9 | 1.1 / 0.5 |
+| Touchdown: kite clock / elevation, deg / line, BW | 21 / 50 / 0.61 | 20 / 53 / 0.58 | 18 / 49 / 0.53 |
+| Landing crouched, g / grade / rides away, kn | 6.6 / Clean / 19.0 | 5.2 / Clean / 18.9 | 3.5 / Stomped / 16.0 |
+| Landing standing, g / grade | 12.1 / Crash (too hard) | 9.5 / Sketchy (too hard), rides away at 15.4 kn | |
+| Slip of the grip / bar | none / kept | none / kept | |
+
+Checked by `KiteSurf.Trick.SentUnhookedPopLandsAt30Kn`: centred and crouched it lands at 6.3 g or
+less and 9.2 m/s or less with the approach flown and rides away planing; the same jump with the
+hand-over off (the kite left parked) is 1 m/s and 1 g worse; and a landing flown badly (bar pulled
+in, the kite steered low behind, legs straight) is a crash at 12.9 g with the bar gone.
+`OverpoweredUnhookedIsRecoverable` now asserts "not a crash" for the steady sent pop too.
+
+Read with care:
+
+- The crash was the straight legs as much as the kite: crouched, the old flight already landed. What
+  the hand-over buys is 1.3 m/s of sink, and a standing landing that is inside the limit by 0.5 g.
+- Crouched, even the badly flown landing is not a crash (7.0 g, Sketchy, kite too low, the board
+  stopped at 3 kn): the control is flown standing, against the centred bar standing (9.5 g).
+- The unhooked fall is still 2 m/s faster than the hooked-in one: the hand-over starts at the top
+  (the kite is at 47 deg and has 1.9 s to climb and dive), where hooked in the kite is overhead from
+  the pop. Handing over on the way up would add height and load to the hands and was not tried.
+- Not seen in a `-game` run. Step-rate independence was not re-measured for this row (the pawn steps
+  the rig at its own fixed step whatever the frame time).
 
 ## Tightening the floors
 

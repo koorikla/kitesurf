@@ -58,9 +58,10 @@ namespace SchoolCatalogTest
 	}
 
 	/** Tack +1 until 5 s, then -1, up to 9 s. */
-	FSchoolScene Transition(TFunction<void(FLessonSample&, float)> Change = nullptr)
+	/** A tack change at 5 s in a ride EndT long: 9 s, or longer for a lesson that judges its turn later (B6: 6 s on). */
+	FSchoolScene Transition(TFunction<void(FLessonSample&, float)> Change = nullptr, float EndT = 9.0f)
 	{
-		return SteadyRide(9.0f, [&Change](FLessonSample& S, float T)
+		return SteadyRide(EndT, [&Change](FLessonSample& S, float T)
 		{
 			S.Tack = T < 5.0f ? 1 : -1;
 			S.KiteClockDeg = (T - 4.8f) * 20.0f; // the kite crosses 12 a fifth of a second before the board turns
@@ -149,7 +150,7 @@ namespace SchoolCatalogTest
 			{
 				L.CompletedLoops = T < 4.5f ? 0 : 1;
 				L.KiteElevationDeg = 45.0f - 15.0f * FMath::Max(0.0f, 1.0f - FMath::Abs(T - 4.5f));
-			});
+			}, 12.0f);
 			return true;
 		}
 		return false;
@@ -240,7 +241,7 @@ namespace SchoolCatalogTest
 			{
 				S.CompletedLoops = 0;
 				S.KiteElevationDeg = 45.0f - 35.0f * FMath::Max(0.0f, 1.0f - FMath::Abs(T - 4.5f));
-			});
+			}, 12.0f);
 			return true;
 		}
 		return false;
@@ -395,7 +396,7 @@ bool FKiteSurfSchoolCatalogFaultRules::RunTest(const FString& Parameters)
 			continue;
 		}
 		TestTrue(Id + TEXT(": the passing ride meets the pass objective"), PassMet(L.Pass, Good));
-		const FLessonFault* None = LessonEval::DiagnoseFault(L.Faults, Good.Telemetry, Good.Jump, Good.Extras);
+		const FLessonFault* None = LessonEval::DiagnoseFault(L.Faults, Good.Telemetry, Good.Jump, Good.Extras, std::numeric_limits<float>::quiet_NaN(), LessonEval::SettleSecondsOf(L.Pass));
 		TestNull(Id + TEXT(": no fault on the passing ride") + (None ? TEXT(" (got ") + None->Id.ToString() + TEXT(")") : FString()), None);
 		for (const FLessonFault& F : L.Faults)
 		{
@@ -413,7 +414,7 @@ bool FKiteSurfSchoolCatalogFaultRules::RunTest(const FString& Parameters)
 			}
 			++RulesChecked;
 			TestTrue(Where + TEXT(": fires on its failing ride"), RuleMatches(F, Bad));
-			const FLessonFault* Shown = LessonEval::DiagnoseFault(L.Faults, Bad.Telemetry, Bad.Jump, Bad.Extras);
+			const FLessonFault* Shown = LessonEval::DiagnoseFault(L.Faults, Bad.Telemetry, Bad.Jump, Bad.Extras, std::numeric_limits<float>::quiet_NaN(), LessonEval::SettleSecondsOf(L.Pass));
 			TestNotNull(Where + TEXT(": a line is shown"), Shown);
 			if (Shown)
 			{

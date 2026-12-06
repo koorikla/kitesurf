@@ -121,6 +121,7 @@ UKiteComponent::UKiteComponent()
 	AirLoopMinSteeringFlowMS = 18.0f;
 	bLowParkAssist = false;
 	LowParkElevationDeg = 45.0f;
+	LowParkHighFallSinkMS = 8.0f;
 	LowParkSide = 1.0f;
 	FlickSeconds = 0.3f;
 	FlickTrimDropDeg = 8.0f;
@@ -922,6 +923,19 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	}
 	const FVector Outward = TangentTowards(KiteDir, -CrossLineWind);
 
+	// Unhooked and falling from high: the low park gives way to the airborne hold (LowParkHighFallSinkMS),
+	// for the rest of the flight, so the fall is held up and landed on the approach like a hooked-in jump.
+	if (!bRiderAirborne || !bLowParkAssist)
+	{
+		bLowParkHighFall = false;
+	}
+	else if (!bLowParkHighFall && LowParkHighFallSinkMS > 0.0f && RiderHeightAboveWaterCm >= 0.0f && RiderVelocity.Z <= 0.0f)
+	{
+		const float FallCmS2 = FMath::Max(AirHangGravityFactor, 0.05f) * GravityMS2 * CmPerM;
+		const float SinkCmS = FMath::Sqrt(FMath::Square(RiderVelocity.Z) + 2.0f * FallCmS2 * RiderHeightAboveWaterCm);
+		bLowParkHighFall = SinkCmS >= LowParkHighFallSinkMS * CmPerM;
+	}
+
 	float OffsetDeg = 0.0f;
 	bool bAirHoldHeading = false;
 	FVector AirHoldHeading = FVector::ZeroVector;
@@ -945,7 +959,7 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		const float ClimbMaxHeadingDeg = 60.0f; // nose well up the edge, as a rider climbs a relaunched kite
 		OffsetDeg = FMath::Clamp(ZenithDriftGain * DriftDeg, -ClimbMaxHeadingDeg, ClimbMaxHeadingDeg);
 	}
-	else if (bLowParkAssist)
+	else if (bLowParkAssist && !bLowParkHighFall)
 	{
 		// Bar centred, unhooked: park the kite low at the window edge, on the water and in the air,
 		// ahead of the airborne overhead hold, so an unhooked pop stays near ballistic and the kite

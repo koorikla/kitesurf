@@ -573,7 +573,7 @@ namespace LessonEvalPrivate
 		{
 			for (const float Change : Telemetry.FindTackChanges())
 			{
-				if (Change < Start || Change <= P.LastEventTimeSeconds || Change + LessonEval::TransitionSettleSeconds > Latest.TimeSeconds)
+				if (Change < Start || Change <= P.LastEventTimeSeconds || Change + LessonEval::SettleSecondsOf(Objective) > Latest.TimeSeconds)
 				{
 					continue;
 				}
@@ -832,7 +832,7 @@ bool LessonEval::ReadsEvent(const FLessonMeasure& Measure)
 }
 
 const FLessonFault* LessonEval::DiagnoseFault(const TArray<FLessonFault>& Faults, const FLessonTelemetry& Telemetry,
-	const FJumpRecord& Jump, const FLessonJumpExtras& Extras, float EventTimeSeconds)
+	const FJumpRecord& Jump, const FLessonJumpExtras& Extras, float EventTimeSeconds, float EventSettleSeconds)
 {
 	// The event the Event-anchored rules read: the one judged, or a recent settled tack change, or none.
 	float EventTime = EventTimeSeconds;
@@ -843,9 +843,9 @@ const FLessonFault* LessonEval::DiagnoseFault(const TArray<FLessonFault>& Faults
 		for (int32 I = Changes.Num() - 1; I >= 0; --I)
 		{
 			const float Age = Telemetry.LatestTime() - Changes[I];
-			if (Age >= TransitionSettleSeconds)
+			if (Age >= EventSettleSeconds)
 			{
-				bHasEvent = Age <= FaultEventMaxAgeSeconds;
+				bHasEvent = Age <= FaultEventMaxAgeSeconds + (EventSettleSeconds - TransitionSettleSeconds);
 				EventTime = Changes[I];
 				break;
 			}

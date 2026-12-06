@@ -136,14 +136,19 @@ public:
 	bool StartSession(FName StopId, FName SessionId, bool bIgnoreLocks = false);
 
 	/**
-	 * MAP on the results card and the pause menu: ends the session on the water and leaves it. Until
-	 * the career map exists (CR4) that is the main menu, where the map will be; with travel off (tests)
-	 * the session only ends.
+	 * MAP on the results card and the pause menu: ends the session on the water and leaves it for
+	 * the career map (CR4): the main menu's level, where the menu opens the map in place of itself
+	 * (ConsumeMapRequest). With travel off (tests) the session ends and the request is left set.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Career")
 	void OpenMap();
 	/** OpenMap from World, the ride's (the game instance's own world when null). */
 	void LeaveForMap(UWorld* World);
+
+	/** Whether the main menu should open the career map when it next comes up (set by LeaveForMap). */
+	bool IsMapRequested() const { return bMapRequested; }
+	/** Reads and clears the request. */
+	bool ConsumeMapRequest() { const bool bWas = bMapRequested; bMapRequested = false; return bWas; }
 
 	/** The session waiting for its rider; None when there is none. */
 	UFUNCTION(BlueprintPure, Category = "Career")
@@ -172,6 +177,7 @@ private:
 	FName PendingStopId;
 	FName PendingSessionId;
 	bool bTravelEnabled = true;
+	bool bMapRequested = false;
 
 	FCareerSave Save;
 	bool bWriteToDisk = true;

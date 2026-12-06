@@ -4,7 +4,9 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "UI/KiteSurfMenuLayout.h"
+#include "UI/KiteSurfCareerMapWidget.h"
 #include "UI/KiteSurfControlsWidget.h"
+#include "UI/KiteSurfShackWidget.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfMainMenuWidget.h"
 #include "UI/KiteSurfPauseMenuWidget.h"
@@ -237,8 +239,12 @@ namespace KiteSurfMenuFitTests
 		return Out;
 	}
 
-	enum class EMenu : uint8 { Main, Pause, Settings, Gear, GearInRide, School, Controls };
-	const EMenu AllMenus[] = { EMenu::Main, EMenu::Pause, EMenu::Settings, EMenu::Gear, EMenu::GearInRide, EMenu::School, EMenu::Controls };
+	enum class EMenu : uint8 { Main, Pause, Settings, Gear, GearInRide, School, Controls, CareerMap, Shack };
+	const EMenu AllMenus[] = { EMenu::Main, EMenu::Pause, EMenu::Settings, EMenu::Gear, EMenu::GearInRide, EMenu::School, EMenu::Controls, EMenu::CareerMap, EMenu::Shack };
+
+	// The devices' own pixels (content scale 1), as the career map's layout test asks for them.
+	const FScreen IPhone17ProNative = { TEXT("iPhone 17 Pro 2622x1206"), 2622.0, 1206.0, true, 402.0f, FMargin(62.0f, 0.0f, 62.0f, 21.0f) };
+	const FScreen IPadPro13Native = { TEXT("iPad Pro 13 inch 2752x2064"), 2752.0, 2064.0, true, 1032.0f, FMargin(0.0f, 24.0f, 0.0f, 20.0f) };
 
 	const TCHAR* MenuName(EMenu Menu)
 	{
@@ -250,6 +256,8 @@ namespace KiteSurfMenuFitTests
 		case EMenu::Gear: return TEXT("gear");
 		case EMenu::GearInRide: return TEXT("gear over a ride");
 		case EMenu::School: return TEXT("school");
+		case EMenu::CareerMap: return TEXT("career map");
+		case EMenu::Shack: return TEXT("kite shack");
 		default: return TEXT("how to play");
 		}
 	}
@@ -272,6 +280,8 @@ namespace KiteSurfMenuFitTests
 			return Gear;
 		}
 		case EMenu::School: return CreateWidget<UKiteSurfSchoolWidget>(World, UKiteSurfSchoolWidget::StaticClass());
+		case EMenu::CareerMap: return CreateWidget<UKiteSurfCareerMapWidget>(World, UKiteSurfCareerMapWidget::StaticClass());
+		case EMenu::Shack: return CreateWidget<UKiteSurfShackWidget>(World, UKiteSurfShackWidget::StaticClass());
 		default: return CreateWidget<UKiteSurfControlsWidget>(World, UKiteSurfControlsWidget::StaticClass());
 		}
 	}
@@ -383,6 +393,143 @@ bool FKiteSurfMenusFitSafeAreaTest::RunTest(const FString& Parameters)
 					// the body text is 14 pt Slate, 12 pt on the phone).
 					TestTrue(FString::Printf(TEXT("%s is at least 9.5 pt (%.1f pt)"), *What, Out.ToPoints(Text.FontUnits)), Out.ToPoints(Text.FontUnits) >= 9.45f);
 				}
+			}
+		}
+	}
+	Held.Empty();
+	World->DestroyWorld(false);
+	return true;
+}
+
+// The career map on an iPhone (2622x1206, Dynamic Island and home indicator) and an iPad Pro 13
+// (2752x2064): the six stops in one row in road order, the stop's three sessions in a row under
+// it, START and BACK, all inside the safe area, thumb-sized, readable, not overlapping, and all in
+// view without scrolling. The main menu's four entries and the shack's two are in view there too.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfCareerMapLayoutTest, "KiteSurf.UI.CareerMapLayoutOnIPhoneAndIPad", KiteSurfMenuFitTests::Flags)
+
+bool FKiteSurfCareerMapLayoutTest::RunTest(const FString& Parameters)
+{
+	using namespace KiteSurfMenuFitTests;
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	if (!TestNotNull(TEXT("World created"), World))
+	{
+		return false;
+	}
+	FHeldScreens Held;
+	for (const FScreen* Screen : { &IPhone17ProNative, &IPadPro13Native, &IPhone17Pro, &IPadPro13 })
+	{
+		FScopedScreen Scoped(*Screen);
+		const FString Where = Screen->Name;
+		auto Find = [](const FLaidOut& Out, const TCHAR* LabelStart) -> const FPlaced*
+		{
+			return Out.Controls.FindByPredicate([LabelStart](const FPlaced& C) { return C.Label.StartsWith(LabelStart); });
+		};
+		auto CheckControl = [this, &Where](const FLaidOut& Out, const FPlaced* Control, const TCHAR* Name)
+		{
+			if (!TestNotNull(FString::Printf(TEXT("%s: %s is on the screen"), *Where, Name), Control))
+			{
+				return;
+			}
+			const FString What = FString::Printf(TEXT("%s: %s (%.0f,%.0f)-(%.0f,%.0f)"), *Where, Name, Control->Rect.Left, Control->Rect.Top, Control->Rect.Right, Control->Rect.Bottom);
+			TestTrue(What + TEXT(" is inside the safe area"), Contains(Out.Safe, Control->Rect));
+			TestTrue(What + TEXT(" is in view without scrolling"), Contains(Control->Clip, Control->Rect));
+			TestTrue(FString::Printf(TEXT("%s is at least 44 pt tall (%.1f pt)"), *What, Out.ToPoints(Control->Rect.GetSize().Y)), Out.ToPoints(Control->Rect.GetSize().Y) >= 43.5f);
+			TestTrue(FString::Printf(TEXT("%s is at least 44 pt wide (%.1f pt)"), *What, Out.ToPoints(Control->Rect.GetSize().X)), Out.ToPoints(Control->Rect.GetSize().X) >= 43.5f);
+		};
+
+		FLaidOut Map;
+		if (!TestTrue(Where + TEXT(": career map built"), BuildAndLayOut(World, *Screen, EMenu::CareerMap, Map, Held)))
+		{
+			continue;
+		}
+		// The road: six nodes, left to right, on one line.
+		const TCHAR* Stops[] = { TEXT("1  Shack Bay"), TEXT("2  Mirror Lagoon"), TEXT("3  Tradewind Channel"), TEXT("4  Pier Point"), TEXT("5  Loop Reef"), TEXT("6  Stormbreak") };
+		const FPlaced* Before = nullptr;
+		for (const TCHAR* Stop : Stops)
+		{
+			const FPlaced* Node = Find(Map, Stop);
+			CheckControl(Map, Node, Stop);
+			if (Node && Before)
+			{
+				TestTrue(FString::Printf(TEXT("%s: %s is to the right of the stop before it"), *Where, Stop), Node->Rect.Left >= Before->Rect.Right - 0.75f);
+				TestTrue(FString::Printf(TEXT("%s: %s is on the road's line"), *Where, Stop), FMath::Abs(Node->Rect.GetCenter().Y - Before->Rect.GetCenter().Y) < 1.0f);
+			}
+			Before = Node ? Node : Before;
+		}
+		// The stop panel: Mirror Lagoon's three sessions in a row under the road, then START.
+		const FPlaced* Road = Find(Map, Stops[1]);
+		const FPlaced* Start = Find(Map, TEXT("START"));
+		CheckControl(Map, Start, TEXT("START"));
+		const FPlaced* PrevSession = nullptr;
+		for (const TCHAR* Session : { TEXT("1  "), TEXT("2  "), TEXT("3  ") })
+		{
+			const FPlaced* Found = Map.Controls.FindByPredicate([Session, Road](const FPlaced& C) { return C.Label.StartsWith(Session) && Road && C.Rect.Top >= Road->Rect.Bottom; });
+			CheckControl(Map, Found, *FString::Printf(TEXT("session %s"), Session));
+			if (Found && PrevSession)
+			{
+				TestTrue(FString::Printf(TEXT("%s: session %s is beside the one before it"), *Where, Session),
+					Found->Rect.Left >= PrevSession->Rect.Right - 0.75f && FMath::Abs(Found->Rect.GetCenter().Y - PrevSession->Rect.GetCenter().Y) < 1.0f);
+			}
+			if (Found && Start)
+			{
+				TestTrue(FString::Printf(TEXT("%s: START is under session %s"), *Where, Session), Start->Rect.Top >= Found->Rect.Bottom - 0.75f);
+			}
+			PrevSession = Found ? Found : PrevSession;
+		}
+		const FPlaced* Back = Find(Map, TEXT("BACK"));
+		CheckControl(Map, Back, TEXT("BACK"));
+		if (Back)
+		{
+			TestTrue(Where + TEXT(": BACK is in the top left"), Back->Rect.Right < Map.Size.X * 0.5f && Back->Rect.Bottom < Map.Size.Y * 0.5f);
+		}
+		TestEqual(Where + TEXT(": six stops, three sessions, START and BACK"), Map.Controls.Num(), 11);
+		for (int32 List = 0; List < Map.ScrollViews.Num(); ++List)
+		{
+			TestTrue(FString::Printf(TEXT("%s: the map fits its view (%.0f of %.0f)"), *Where, Map.ScrollContentHeights[List], Map.ScrollViews[List].GetSize().Y),
+				Map.ScrollContentHeights[List] <= Map.ScrollViews[List].GetSize().Y + 1.0f);
+		}
+		for (int32 A = 0; A < Map.Controls.Num(); ++A)
+		{
+			for (int32 B = A + 1; B < Map.Controls.Num(); ++B)
+			{
+				TestFalse(FString::Printf(TEXT("%s: \"%s\" and \"%s\" overlap"), *Where, *Map.Controls[A].Label, *Map.Controls[B].Label), Overlaps(Map.Controls[A], Map.Controls[B]));
+			}
+		}
+		for (const FPlaced& Text : Map.Texts)
+		{
+			if (Text.Label.IsEmpty())
+			{
+				continue;
+			}
+			const FString What = FString::Printf(TEXT("%s: text \"%s\""), *Where, *Text.Label.Left(40));
+			TestTrue(What + TEXT(" is inside the safe area"), Contains(Map.Safe, Text.Rect));
+			TestTrue(What + TEXT(" is in view"), Contains(Text.Clip, Text.Rect));
+			TestTrue(FString::Printf(TEXT("%s is at least 9.5 pt (%.1f pt)"), *What, Map.ToPoints(Text.FontUnits)), Map.ToPoints(Text.FontUnits) >= 9.45f);
+			if (!Text.bWraps)
+			{
+				TestTrue(FString::Printf(TEXT("%s has the width it wants (%.1f of %.1f)"), *What, Text.GivenWidth, Text.DesiredWidth), Text.GivenWidth >= Text.DesiredWidth - 0.5f);
+			}
+		}
+
+		// The main menu's four entries and the shack's two, in view on the same screens.
+		FLaidOut Main;
+		if (TestTrue(Where + TEXT(": main menu built"), BuildAndLayOut(World, *Screen, EMenu::Main, Main, Held)))
+		{
+			for (const TCHAR* Entry : { TEXT("FREE RIDE"), TEXT("CAREER"), TEXT("KITE SHACK"), TEXT("SETTINGS") })
+			{
+				CheckControl(Main, Find(Main, Entry), Entry);
+			}
+			const FPlaced* FreeRide = Find(Main, TEXT("FREE RIDE"));
+			const FPlaced* Career = Find(Main, TEXT("CAREER"));
+			TestTrue(Where + TEXT(": CAREER is beside FREE RIDE"), FreeRide && Career && Career->Rect.Left >= FreeRide->Rect.Right - 0.75f
+				&& FMath::Abs(Career->Rect.GetCenter().Y - FreeRide->Rect.GetCenter().Y) < 1.0f);
+		}
+		FLaidOut Shack;
+		if (TestTrue(Where + TEXT(": shack built"), BuildAndLayOut(World, *Screen, EMenu::Shack, Shack, Held)))
+		{
+			for (const TCHAR* Entry : { TEXT("TIPS"), TEXT("GEAR"), TEXT("BACK") })
+			{
+				CheckControl(Shack, Find(Shack, Entry), Entry);
 			}
 		}
 	}

@@ -15,6 +15,9 @@
 #include "WindComponent.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "UI/KiteSurfMainMenuWidget.h"
+#include "UI/KiteSurfCareerMapWidget.h"
+#include "Career/CareerSubsystem.h"
+#include "Career/CareerTypes.h"
 #include "Framework/Application/SlateApplication.h"
 #include "UI/KiteSurfSettingsWidget.h"
 #include "UI/KiteSurfGearWidget.h"
@@ -581,6 +584,43 @@ public:
 			ECVF_Default
 		);
 		IConsoleManager::Get().RegisterConsoleCommand(
+			TEXT("kitesurf.OpenCareer"),
+			TEXT("Opens the career map from the main menu (CAREER). With a stop id or number it puts that stop in focus: kitesurf.OpenCareer [stop]."),
+			FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+			{
+				for (TObjectIterator<UKiteSurfMainMenuWidget> It; It; ++It)
+				{
+					if (It->IsInViewport())
+					{
+						It->OnCareerClicked();
+						const FCareerStopDef* Stop = Args.IsValidIndex(0) ? UCareerSubsystem::FindStopByText(Args[0]) : nullptr;
+						if (Stop && It->ActiveCareerMapWidget)
+						{
+							It->ActiveCareerMapWidget->FocusStop(Stop->Id);
+						}
+						return;
+					}
+				}
+			}),
+			ECVF_Default
+		);
+		IConsoleManager::Get().RegisterConsoleCommand(
+			TEXT("kitesurf.OpenShack"),
+			TEXT("Opens the kite shack from the main menu (KITE SHACK)."),
+			FConsoleCommandDelegate::CreateLambda([]()
+			{
+				for (TObjectIterator<UKiteSurfMainMenuWidget> It; It; ++It)
+				{
+					if (It->IsInViewport())
+					{
+						It->OnShackClicked();
+						return;
+					}
+				}
+			}),
+			ECVF_Default
+		);
+		IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("kitesurf.OpenSettings"),
 			TEXT("Opens the settings screen from whichever menu is on screen."),
 			FConsoleCommandDelegate::CreateLambda([]()
@@ -614,6 +654,8 @@ public:
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.TogglePause"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.OpenSettings"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.OpenGear"));
+		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.OpenCareer"));
+		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.OpenShack"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.MenuKey"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.Input"));
 		IConsoleManager::Get().UnregisterConsoleObject(TEXT("kitesurf.Jump"));

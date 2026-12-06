@@ -16,6 +16,7 @@
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfSettingsWidget.h"
 #include "UI/KiteSurfMainMenuWidget.h"
+#include "UI/KiteSurfCareerMapWidget.h"
 #include "UI/KiteSurfPauseMenuWidget.h"
 #include "UI/KiteSurfMainMenuGameMode.h"
 #include "WindComponent.h"
@@ -604,7 +605,7 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         return false;
     }
 
-    // Main menu: PLAY, GEAR, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS). No game instance
+    // Main menu: FREE RIDE (named PLAY), CAREER, KITE SHACK, SETTINGS, CONTROLS, QUIT (no QUIT on iOS). No game instance
     // here, so no first-run KITE SCHOOL offer.
     UKiteSurfMainMenuWidget* MainMenu = CreateWidget<UKiteSurfMainMenuWidget>(World, UKiteSurfMainMenuWidget::StaticClass());
     if (MainMenu)
@@ -621,10 +622,10 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Back on the menu the selection is PLAY again"), MainMenu->GetNavigator().GetSelected(), 0);
         MainMenu->GetNavigator().HandleKey(EKeys::Down);
         MainMenu->GetNavigator().HandleKey(EKeys::Gamepad_FaceButton_Bottom);
-        TestNotNull(TEXT("Accept on GEAR, under PLAY, opens the gear screen"), MainMenu->ActiveGearWidget.Get());
-        if (MainMenu->ActiveGearWidget)
+        TestNotNull(TEXT("Accept on CAREER, beside FREE RIDE, opens the career map"), MainMenu->ActiveCareerMapWidget.Get());
+        if (MainMenu->ActiveCareerMapWidget)
         {
-            MainMenu->ActiveGearWidget->Cancel();
+            MainMenu->ActiveCareerMapWidget->Close();
         }
         MainMenu->GetNavigator().Select(0);
         MainMenu->GetNavigator().HandleKey(EKeys::Gamepad_FaceButton_Bottom);

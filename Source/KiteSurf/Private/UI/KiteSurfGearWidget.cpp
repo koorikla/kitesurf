@@ -17,6 +17,10 @@
 #include "KiteRiderPawn.h"
 #include "WindComponent.h"
 #include "KiteSurfSpot.h"
+#include "Career/CareerCatalog.h"
+#include "Career/CareerGear.h"
+#include "Career/CareerSessionDirector.h"
+#include "Career/CareerSubsystem.h"
 #include "EngineUtils.h"
 #include "Blueprint/WidgetTree.h"
 #include "Engine/Texture2D.h"
@@ -68,6 +72,140 @@ void UKiteSurfGearWidget::LoadChoices()
 		CurrentMapName = GI->PendingMapName;
 	}
 	CurrentWindKnots = FMath::Clamp(CurrentWindKnots, MinWindKnots, MaxWindKnots);
+
+	// In a career session the stop's default loadout is on loan.
+	if (LoanerStopId.IsNone() && World)
+	{
+		for (TActorIterator<ACareerSessionDirector> It(const_cast<UWorld*>(World)); It; ++It)
+		{
+			if (It->IsSessionOn())
+			{
+				LoanerStopId = It->GetStopId();
+				break;
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Career locks
+// ---------------------------------------------------------------------------------------------
+
+UCareerSubsystem* UKiteSurfGearWidget::GetCareer() const
+{
+	if (CareerOverride)
+	{
+		return CareerOverride.Get();
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	return GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+}
+
+const FCareerLoadout* UKiteSurfGearWidget::GetLoaner() const
+{
+	const FCareerStopDef* Stop = LoanerStopId.IsNone() ? nullptr : CareerCatalog::Get().FindStop(LoanerStopId);
+	return Stop ? &Stop->Loadout : nullptr;
+}
+
+bool UKiteSurfGearWidget::IsKiteModelUsableImpl(EKiteModel Model, bool bWithLoaner) const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	const FCareerLoadout* Loaner = bWithLoaner ? GetLoaner() : nullptr;
+	return !Career || CareerRules::IsKiteModelUnlocked(Career->GetSave(), Model, CareerCatalog::Get()) || (Loaner && Loaner->Kite == Model);
+}
+
+bool UKiteSurfGearWidget::IsKiteSizeUsableImpl(float SizeM2, bool bWithLoaner) const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	const FCareerLoadout* Loaner = bWithLoaner ? GetLoaner() : nullptr;
+	return !Career || CareerRules::IsKiteSizeUnlocked(Career->GetSave(), SizeM2, CareerCatalog::Get()) || (Loaner && FMath::IsNearlyEqual(Loaner->KiteSizeM2, SizeM2, 0.05f));
+}
+
+bool UKiteSurfGearWidget::IsBoardUsableImpl(EBoardSize Board, bool bWithLoaner) const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	const FCareerLoadout* Loaner = bWithLoaner ? GetLoaner() : nullptr;
+	return !Career || CareerRules::IsBoardUnlocked(Career->GetSave(), Board, CareerCatalog::Get()) || (Loaner && Loaner->Board == Board);
+}
+
+bool UKiteSurfGearWidget::IsKiteModelUsable(EKiteModel Model) const { return IsKiteModelUsableImpl(Model, true); }
+bool UKiteSurfGearWidget::IsBoardUsable(EBoardSize Board) const { return IsBoardUsableImpl(Board, true); }
+
+bool UKiteSurfGearWidget::IsKiteSizeUsable(float SizeM2) const
+{
+	return SizeM2 <= 0.0f || IsKiteSizeUsableImpl(SizeM2, true);
+}
+
+bool UKiteSurfGearWidget::IsRiderUsable(ERiderCharacter Rider) const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	return !Career || CareerRules::IsRiderUnlocked(Career->GetSave(), Rider, CareerCatalog::Get());
+}
+
+bool UKiteSurfGearWidget::IsMapUsable(const FString& MapName) const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	return !Career || CareerRules::IsFreeRideMapUnlocked(Career->GetSave(), FName(*MapName), CareerCatalog::Get());
+}
+
+FCareerWindRange UKiteSurfGearWidget::GetUsableWindRange() const
+{
+	FCareerWindRange Range;
+	Range.MinKnots = MinWindKnots;
+	Range.MaxKnots = MaxWindKnots;
+	if (const UCareerSubsystem* Career = GetCareer())
+	{
+		Range = CareerRules::WindRange(Career->GetSave(), CareerCatalog::Get());
+		if (Range.MaxKnots <= Range.MinKnots)
+		{
+			// No wind unlock in the data: the default wind only, never nothing.
+			Range.MinKnots = Range.MaxKnots = UKiteSurfGameInstance::DefaultWindKnots;
+		}
+		if (const FCareerLoadout* Loaner = GetLoaner())
+		{
+			Range.MinKnots = FMath::Min(Range.MinKnots, Loaner->WindKnots);
+			Range.MaxKnots = FMath::Max(Range.MaxKnots, Loaner->WindKnots);
+		}
+		Range.MinKnots = FMath::Max(Range.MinKnots, MinWindKnots);
+		Range.MaxKnots = FMath::Min(Range.MaxKnots, MaxWindKnots);
+	}
+	return Range;
+}
+
+FString UKiteSurfGearWidget::GetLockedText(ECareerUnlockKind Kind) const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	if (!Career)
+	{
+		return FString();
+	}
+	static const FName GearMaps[] = { TEXT("L_OpenWater"), TEXT("L_FlatWater"), TEXT("L_StormWater") };
+	return CareerGear::LockedLine(Career->GetSave(), CareerCatalog::Get(), Kind, GearMaps);
+}
+
+bool UKiteSurfGearWidget::IsOnLoan() const
+{
+	return !IsKiteModelUsableImpl(CurrentKiteModel, false) || !IsBoardUsableImpl(CurrentBoardSize, false)
+		|| (CurrentKiteSizeM2 > 0.0f && !IsKiteSizeUsableImpl(CurrentKiteSizeM2, false));
+}
+
+float UKiteSurfGearWidget::StepKiteSize(int32 Direction) const
+{
+	const TConstArrayView<float> Sizes = UKiteComponent::GetKiteSizesM2();
+	// Position in the cycle: 0 is AUTO, then the sizes.
+	const int32 Count = Sizes.Num() + 1;
+	int32 Position = Sizes.IndexOfByKey(CurrentKiteSizeM2) + 1;
+	const int32 Step = Direction < 0 ? -1 : 1;
+	for (int32 Tries = 0; Tries < Count; ++Tries)
+	{
+		Position = ((Position + Step) % Count + Count) % Count;
+		const float Size = Position == 0 ? 0.0f : Sizes[Position - 1];
+		if (IsKiteSizeUsable(Size))
+		{
+			return Size;
+		}
+	}
+	return CurrentKiteSizeM2;
 }
 
 void UKiteSurfGearWidget::NativeConstruct()
@@ -274,9 +412,9 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildPreviewPanel()
 		];
 }
 
-TSharedRef<SWidget> UKiteSurfGearWidget::BuildChoiceRow(const TCHAR* Label, TSharedPtr<SButton>& OutButton, TSharedPtr<STextBlock>& OutValueText, TSharedPtr<STextBlock>& OutDescriptionText, TFunction<void()> OnClicked)
+TSharedRef<SWidget> UKiteSurfGearWidget::BuildChoiceRow(const TCHAR* Label, TSharedPtr<SButton>& OutButton, TSharedPtr<STextBlock>& OutValueText, TSharedPtr<STextBlock>& OutDescriptionText, TFunction<void()> OnClicked, TSharedPtr<STextBlock>* OutLockText)
 {
-	return SNew(SVerticalBox)
+	const TSharedRef<SVerticalBox> Box = SNew(SVerticalBox)
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		[
@@ -320,6 +458,25 @@ TSharedRef<SWidget> UKiteSurfGearWidget::BuildChoiceRow(const TCHAR* Label, TSha
 			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 10))
 			.ColorAndOpacity(HintColor)
 			.AutoWrapText(true)
+		];
+	if (OutLockText)
+	{
+		Box->AddSlot().AutoHeight()[MakeLockLine(*OutLockText, 120.0f)];
+	}
+	return Box;
+}
+
+TSharedRef<SWidget> UKiteSurfGearWidget::MakeLockLine(TSharedPtr<STextBlock>& OutLockText, float LeftPadding)
+{
+	// One quiet line under the row, gone when nothing in it is locked.
+	return SNew(SBox)
+		.Padding(FMargin(LeftPadding, 2.0f, 0.0f, 0.0f))
+		[
+			SAssignNew(OutLockText, STextBlock)
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 10))
+			.ColorAndOpacity(FLinearColor(KiteHUDPalette::Gold.R, KiteHUDPalette::Gold.G, KiteHUDPalette::Gold.B, 0.8f))
+			.AutoWrapText(true)
+			.Visibility(EVisibility::Collapsed)
 		];
 }
 
@@ -431,21 +588,25 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 				]
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 0.0f)
 		[
-			BuildChoiceRow(TEXT("KITE SIZE"), KiteSizeButton, KiteSizeText, KiteSizeDescription, [this]() { CycleKiteSize(); })
+			MakeLockLine(WindLockText, 120.0f)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
 		[
-			BuildChoiceRow(TEXT("KITE"), KiteModelButton, KiteModelText, KiteModelDescription, [this]() { CycleKiteModel(); })
+			BuildChoiceRow(TEXT("KITE SIZE"), KiteSizeButton, KiteSizeText, KiteSizeDescription, [this]() { CycleKiteSize(); }, &KiteSizeLockText)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
 		[
-			BuildChoiceRow(TEXT("BOARD"), BoardButton, BoardText, BoardDescription, [this]() { CycleBoardSize(); })
+			BuildChoiceRow(TEXT("KITE"), KiteModelButton, KiteModelText, KiteModelDescription, [this]() { CycleKiteModel(); }, &KiteModelLockText)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
 		[
-			BuildChoiceRow(TEXT("RIDER"), RiderButton, RiderText, RiderDescription, [this]() { CycleRider(); })
+			BuildChoiceRow(TEXT("BOARD"), BoardButton, BoardText, BoardDescription, [this]() { CycleBoardSize(); }, &BoardLockText)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
+		[
+			BuildChoiceRow(TEXT("RIDER"), RiderButton, RiderText, RiderDescription, [this]() { CycleRider(); }, &RiderLockText)
 		]
 		;
 
@@ -483,7 +644,7 @@ TSharedRef<SWidget> UKiteSurfGearWidget::RebuildWidget()
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
 		[
-			BuildChoiceRow(TEXT("MAP"), MapButton, MapText, MapDescription, [this]() { CycleMap(); })
+			BuildChoiceRow(TEXT("MAP"), MapButton, MapText, MapDescription, [this]() { CycleMap(); }, &MapLockText)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(20.0f, 8.0f)
 		[
@@ -636,7 +797,15 @@ void UKiteSurfGearWidget::CycleMap()
 	const TArray<FString> Maps = { TEXT("L_OpenWater"), TEXT("L_FlatWater"), TEXT("L_StormWater") };
 	int32 Index = Maps.IndexOfByKey(CurrentMapName);
 	if (Index == INDEX_NONE) Index = 0;
-	CurrentMapName = Maps[(Index + 1) % Maps.Num()];
+	for (int32 Step = 1; Step < Maps.Num(); ++Step)
+	{
+		const FString& Next = Maps[(Index + Step) % Maps.Num()];
+		if (IsMapUsable(Next))
+		{
+			CurrentMapName = Next;
+			break;
+		}
+	}
 	UpdateTexts();
 }
 
@@ -660,29 +829,54 @@ void UKiteSurfGearWidget::ToggleSharks()
 
 void UKiteSurfGearWidget::CycleRider()
 {
-	CurrentRider = RiderCharacter::Next(CurrentRider);
+	ERiderCharacter Rider = CurrentRider;
+	for (int32 Step = 0; Step < static_cast<int32>(ERiderCharacter::Count); ++Step)
+	{
+		Rider = RiderCharacter::Next(Rider);
+		if (IsRiderUsable(Rider))
+		{
+			CurrentRider = Rider;
+			break;
+		}
+	}
 	UpdateTexts();
 }
 
 void UKiteSurfGearWidget::CycleRiderBack()
 {
 	const int32 Count = static_cast<int32>(ERiderCharacter::Count);
-	CurrentRider = RiderCharacter::FromIndex((static_cast<int32>(CurrentRider) + Count - 1) % Count);
+	int32 Index = static_cast<int32>(CurrentRider);
+	for (int32 Step = 0; Step < Count; ++Step)
+	{
+		Index = (Index + Count - 1) % Count;
+		if (IsRiderUsable(RiderCharacter::FromIndex(Index)))
+		{
+			CurrentRider = RiderCharacter::FromIndex(Index);
+			break;
+		}
+	}
 	UpdateTexts();
 }
 
 void UKiteSurfGearWidget::CycleKiteModel()
 {
-	CurrentKiteModel = KiteGear::Next(CurrentKiteModel);
+	EKiteModel Model = CurrentKiteModel;
+	for (int32 Step = 0; Step < static_cast<int32>(EKiteModel::Count); ++Step)
+	{
+		Model = KiteGear::Next(Model);
+		if (IsKiteModelUsable(Model))
+		{
+			CurrentKiteModel = Model;
+			break;
+		}
+	}
 	UpdateTexts();
 }
 
 void UKiteSurfGearWidget::CycleKiteSize()
 {
-	const TConstArrayView<float> Sizes = UKiteComponent::GetKiteSizesM2();
-	const int32 Index = Sizes.IndexOfByKey(CurrentKiteSizeM2);
-	// Recommended, then smallest to biggest, then back to recommended.
-	CurrentKiteSizeM2 = Index == INDEX_NONE ? Sizes[0] : (Index + 1 < Sizes.Num() ? Sizes[Index + 1] : 0.0f);
+	// AUTO, then smallest to biggest of the usable sizes, then back to AUTO.
+	CurrentKiteSizeM2 = StepKiteSize(1);
 	UpdateTexts();
 }
 
@@ -700,12 +894,7 @@ FKiteMenuNavigator::FItem UKiteSurfGearWidget::MakeKiteSizeItem()
 	Item.Activate = [this]() { CycleKiteSize(); };
 	Item.Adjust = [this](int32 Direction)
 	{
-		const TConstArrayView<float> Sizes = UKiteComponent::GetKiteSizesM2();
-		// Position in the cycle: 0 is "recommended", then the sizes.
-		const int32 Position = Sizes.IndexOfByKey(CurrentKiteSizeM2) + 1;
-		const int32 Count = Sizes.Num() + 1;
-		const int32 Next = ((Position + Direction) % Count + Count) % Count;
-		SetKiteSizeM2(Next == 0 ? 0.0f : Sizes[Next - 1]);
+		SetKiteSizeM2(StepKiteSize(Direction));
 	};
 	const TWeakPtr<SButton> WeakButton = KiteSizeButton;
 	Item.Highlight = [WeakButton](bool bSelected)
@@ -721,13 +910,23 @@ FKiteMenuNavigator::FItem UKiteSurfGearWidget::MakeKiteSizeItem()
 
 void UKiteSurfGearWidget::CycleBoardSize()
 {
-	CurrentBoardSize = KiteGear::Next(CurrentBoardSize);
+	EBoardSize Board = CurrentBoardSize;
+	for (int32 Step = 0; Step < static_cast<int32>(EBoardSize::Count); ++Step)
+	{
+		Board = KiteGear::Next(Board);
+		if (IsBoardUsable(Board))
+		{
+			CurrentBoardSize = Board;
+			break;
+		}
+	}
 	UpdateTexts();
 }
 
 void UKiteSurfGearWidget::SetWindKnots(float Knots)
 {
-	CurrentWindKnots = FMath::Clamp(FMath::RoundToFloat(Knots), MinWindKnots, MaxWindKnots);
+	const FCareerWindRange Range = GetUsableWindRange();
+	CurrentWindKnots = FMath::Clamp(FMath::RoundToFloat(Knots), Range.MinKnots, Range.MaxKnots);
 	UpdateTexts();
 }
 
@@ -755,7 +954,27 @@ FText UKiteSurfGearWidget::GetDefaultGearLabel()
 
 float UKiteSurfGearWidget::GetEffectiveKiteSizeM2() const
 {
-	return CurrentKiteSizeM2 > 0.0f ? CurrentKiteSizeM2 : UKiteComponent::RecommendKiteSizeM2(CurrentWindKnots);
+	if (CurrentKiteSizeM2 > 0.0f)
+	{
+		return CurrentKiteSizeM2;
+	}
+	// AUTO rigs the recommended size, or the usable size nearest to it.
+	const float Recommended = UKiteComponent::RecommendKiteSizeM2(CurrentWindKnots);
+	if (IsKiteSizeUsableImpl(Recommended, true))
+	{
+		return Recommended;
+	}
+	float Best = Recommended;
+	float BestGap = TNumericLimits<float>::Max();
+	for (const float Size : UKiteComponent::GetKiteSizesM2())
+	{
+		if (IsKiteSizeUsableImpl(Size, true) && FMath::Abs(Size - Recommended) < BestGap)
+		{
+			Best = Size;
+			BestGap = FMath::Abs(Size - Recommended);
+		}
+	}
+	return Best;
 }
 
 FString UKiteSurfGearWidget::GetKiteSizeText() const
@@ -763,7 +982,7 @@ FString UKiteSurfGearWidget::GetKiteSizeText() const
 	const float Recommended = UKiteComponent::RecommendKiteSizeM2(CurrentWindKnots);
 	if (CurrentKiteSizeM2 <= 0.0f)
 	{
-		return FString::Printf(TEXT("AUTO: %.0f m"), Recommended);
+		return FString::Printf(TEXT("AUTO: %.0f m"), GetEffectiveKiteSizeM2());
 	}
 	return FString::Printf(TEXT("%.0f m"), CurrentKiteSizeM2);
 }
@@ -827,6 +1046,33 @@ void UKiteSurfGearWidget::UpdateTexts()
 	Set(IslandsDescription, TEXT("Sand islands with palms, further out. Something to ride round."));
 	Set(SharksText, bSharks ? TEXT("ON") : TEXT("OFF"));
 	Set(SharksDescription, TEXT("They patrol in circles, and come for a rider who is down in the water."));
+
+	// What is locked, row by row, and where it comes from.
+	auto SetLock = [](const TSharedPtr<STextBlock>& Block, const FString& Locked)
+	{
+		if (Block.IsValid())
+		{
+			Block->SetText(Locked.IsEmpty() ? FText::GetEmpty() : FText::FromString(FString::Printf(TEXT("LOCKED  %s"), *Locked)));
+			Block->SetVisibility(Locked.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible);
+		}
+	};
+	SetLock(WindLockText, GetLockedText(ECareerUnlockKind::WindRange));
+	SetLock(KiteSizeLockText, GetLockedText(ECareerUnlockKind::KiteSize));
+	SetLock(KiteModelLockText, GetLockedText(ECareerUnlockKind::KiteModel));
+	SetLock(BoardLockText, GetLockedText(ECareerUnlockKind::Board));
+	SetLock(RiderLockText, GetLockedText(ECareerUnlockKind::Rider));
+	SetLock(MapLockText, GetLockedText(ECareerUnlockKind::FreeRideMap));
+	// Mags's loaner: the stop's own gear, lent for its sessions.
+	auto Loan = [](const TSharedPtr<STextBlock>& Block, bool bOnLoan)
+	{
+		if (Block.IsValid() && bOnLoan)
+		{
+			Block->SetText(FText::FromString(Block->GetText().ToString() + TEXT("  ·  LOANER")));
+		}
+	};
+	Loan(KiteModelText, !IsKiteModelUsableImpl(CurrentKiteModel, false));
+	Loan(KiteSizeText, CurrentKiteSizeM2 > 0.0f && !IsKiteSizeUsableImpl(CurrentKiteSizeM2, false));
+	Loan(BoardText, !IsBoardUsableImpl(CurrentBoardSize, false));
 	UpdatePreview();
 }
 
@@ -836,11 +1082,30 @@ void UKiteSurfGearWidget::Confirm()
 	{
 		if (UKiteSurfGameInstance* GI = Cast<UKiteSurfGameInstance>(World->GetGameInstance()))
 		{
-			GI->SetPendingWindKnots(CurrentWindKnots);
+			// The loaner rigs this ride only: free ride keeps its own choice of what is on loan.
+			const UCareerSubsystem* Career = GetCareer();
+			const FCareerWindRange OwnedWind = Career ? CareerRules::WindRange(Career->GetSave(), CareerCatalog::Get()) : FCareerWindRange{ MinWindKnots, MaxWindKnots };
+			const bool bWindOwned = !Career || CareerRules::HasEverything(Career->GetSave()) || (CurrentWindKnots >= OwnedWind.MinKnots && CurrentWindKnots <= OwnedWind.MaxKnots);
+			if (bWindOwned || LoanerStopId.IsNone())
+			{
+				GI->SetPendingWindKnots(CurrentWindKnots);
+			}
 			GI->SetRiderCharacter(CurrentRider);
-			GI->SetKiteModel(CurrentKiteModel);
-			GI->SetKiteSizeM2(CurrentKiteSizeM2);
-			GI->SetBoardSize(CurrentBoardSize);
+			if (IsKiteModelUsableImpl(CurrentKiteModel, false))
+			{
+				GI->SetKiteModel(CurrentKiteModel);
+			}
+			// AUTO stays AUTO unless the size it would rig is locked; then the usable one is stored.
+			const bool bAutoLocked = CurrentKiteSizeM2 <= 0.0f && !FMath::IsNearlyEqual(GetEffectiveKiteSizeM2(), UKiteComponent::RecommendKiteSizeM2(CurrentWindKnots));
+			const float StoredSize = bAutoLocked ? GetEffectiveKiteSizeM2() : CurrentKiteSizeM2;
+			if (StoredSize <= 0.0f || IsKiteSizeUsableImpl(StoredSize, false))
+			{
+				GI->SetKiteSizeM2(StoredSize);
+			}
+			if (IsBoardUsableImpl(CurrentBoardSize, false))
+			{
+				GI->SetBoardSize(CurrentBoardSize);
+			}
 			GI->SetSpotFeatures(bIslands, bSandbars, bSharks);
 			GI->SetPendingMapName(CurrentMapName);
 			GI->SaveSettingsToDisk();

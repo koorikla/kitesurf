@@ -5,6 +5,7 @@
 #include "UI/KiteSurfMenuNavigator.h"
 #include "KiteGear.h"
 #include "RiderCharacter.h"
+#include "Career/CareerRules.h"
 #include "Styling/SlateBrush.h"
 #include "KiteSurfGearWidget.generated.h"
 
@@ -12,6 +13,7 @@ class SButton;
 class SSlider;
 class STextBlock;
 class UTexture2D;
+class UCareerSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnGearConfirmed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnGearCancelled);
@@ -155,6 +157,34 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Gear")
 	void FocusFirst();
 
+	// --- Career locks (docs/story.md section 5, "Gear"; CR6) ---
+	//
+	// A locked item is shown in its row's LOCKED line with where it comes from, and the row's
+	// arrows step over it, so it cannot be chosen. Without a career (or with UNLOCK EVERYTHING, or
+	// on a save from before the career) nothing is locked. The default loadout is in the starter
+	// set, so DEFAULT GEAR always works. A choice stored before the locks applied stays as it was.
+
+	/** The stop whose default loadout is on loan ("Mags's loaner"): usable owned or not. None in free ride; LoadChoices sets it from a career session that is on. */
+	UPROPERTY(BlueprintReadWrite, Category = "Gear")
+	FName LoanerStopId;
+
+	/** Tests hand in a career; otherwise the game instance's. */
+	void SetCareerSubsystem(UCareerSubsystem* InCareer) { CareerOverride = InCareer; }
+	UCareerSubsystem* GetCareer() const;
+
+	bool IsKiteModelUsable(EKiteModel Model) const;
+	/** 0 (AUTO) is always usable: it rigs the nearest usable size to the one recommended. */
+	bool IsKiteSizeUsable(float SizeM2) const;
+	bool IsBoardUsable(EBoardSize Board) const;
+	bool IsRiderUsable(ERiderCharacter Rider) const;
+	bool IsMapUsable(const FString& MapName) const;
+	/** The wind the slider may choose: the career's free ride range, widened to the loaner's wind. */
+	FCareerWindRange GetUsableWindRange() const;
+	/** The row's LOCKED line without the prefix, empty when nothing in it is locked. */
+	FString GetLockedText(ECareerUnlockKind Kind) const;
+	/** Whether the chosen kite, size or board is usable only as the stop's loaner. */
+	bool IsOnLoan() const;
+
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
@@ -185,7 +215,25 @@ private:
 	bool bDraggingPreview = false;
 	/** How wide the preview is drawn (local units): 400 with room, less on a short screen. */
 	float PreviewDisplayWidth = 400.0f;
-	TSharedRef<SWidget> BuildChoiceRow(const TCHAR* Label, TSharedPtr<SButton>& OutButton, TSharedPtr<STextBlock>& OutValueText, TSharedPtr<STextBlock>& OutDescriptionText, TFunction<void()> OnClicked);
+	TSharedRef<SWidget> BuildChoiceRow(const TCHAR* Label, TSharedPtr<SButton>& OutButton, TSharedPtr<STextBlock>& OutValueText, TSharedPtr<STextBlock>& OutDescriptionText, TFunction<void()> OnClicked, TSharedPtr<STextBlock>* OutLockText = nullptr);
+	static TSharedRef<SWidget> MakeLockLine(TSharedPtr<STextBlock>& OutLockText, float LeftPadding);
+
+	/** The kite size after Direction steps through AUTO, then each size, skipping locked ones; the current one when nothing else is usable. */
+	float StepKiteSize(int32 Direction) const;
+	/** Usable with the loaner or without it. */
+	bool IsKiteModelUsableImpl(EKiteModel Model, bool bWithLoaner) const;
+	bool IsKiteSizeUsableImpl(float SizeM2, bool bWithLoaner) const;
+	bool IsBoardUsableImpl(EBoardSize Board, bool bWithLoaner) const;
+	const struct FCareerLoadout* GetLoaner() const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCareerSubsystem> CareerOverride;
+	TSharedPtr<STextBlock> WindLockText;
+	TSharedPtr<STextBlock> KiteSizeLockText;
+	TSharedPtr<STextBlock> KiteModelLockText;
+	TSharedPtr<STextBlock> BoardLockText;
+	TSharedPtr<STextBlock> RiderLockText;
+	TSharedPtr<STextBlock> MapLockText;
 
 	bool bChoicesLoaded = false;
 

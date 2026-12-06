@@ -1,4 +1,5 @@
 #include "UI/KiteSurfSettingsWidget.h"
+#include "Career/CareerSubsystem.h"
 #include "KiteGear.h"
 #include "KiteSurfUnits.h"
 #include "UI/KiteSurfMainMenuGameMode.h"
@@ -99,6 +100,10 @@ void UKiteSurfSettingsWidget::InitializeSettings()
 			TiltSensitivity = GI->TiltSensitivity;
 			bHaptics = GI->bHaptics;
 			bJumpGuide = GI->bJumpGuide;
+			if (const UCareerSubsystem* Career = GetCareer())
+			{
+				bUnlockAll = Career->GetSave().bUnlockAll;
+			}
 		}
 		else
 		{
@@ -866,6 +871,53 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						]
 					]
 				]
+				// UNLOCK EVERYTHING: all the career's gear in free ride
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(20.0f, 6.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(170.0f)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("UNLOCK ALL:")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(10.0f, 0.0f)
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SlateUnlockAllButton, SButton)
+						.IsFocusable(false)
+						.HAlign(HAlign_Center)
+						.OnClicked_Lambda([this]()
+						{
+							ToggleUnlockAll();
+							return FReply::Handled();
+						})
+						[
+							SAssignNew(SlateUnlockAllText, STextBlock)
+							.Text(FText::FromString(bUnlockAll ? TEXT("ON") : TEXT("OFF")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+						]
+					]
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(200.0f, 0.0f, 20.0f, 6.0f)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("Every kite, board, rider, spot and wind in free ride. Career progress is kept.")))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", KiteSurfMenuLayout::IsTouchUI() ? 12 : 10))
+					.ColorAndOpacity(KiteHUDPalette::InkDim)
+					.AutoWrapText(true)
+				]
 				;
 
 	// A phone in landscape is short and wide: a single column of thumb-sized rows shows five of the
@@ -962,7 +1014,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 		];
 
 	// Pill toggles, a rounded drop-down and round slider thumbs (KiteSurfMenuStyle).
-	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateUnlockAllButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 	{
 		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
 	}
@@ -978,7 +1030,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	{
 		// Thumb-sized: the toggles and drop-downs padded to the touch target, the sliders given a
 		// thumb a finger can find.
-		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateUnlockAllButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
 		{
 			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
 		}
@@ -1124,6 +1176,34 @@ void UKiteSurfSettingsWidget::SetResolutionByIndex(int32 Index)
 	{
 		SetResolution(SupportedResolutions[Index]);
 	}
+}
+
+void UKiteSurfSettingsWidget::ToggleUnlockAll()
+{
+	bUnlockAll = !bUnlockAll;
+	// The career writes the save; the gear screen reads the career when it opens.
+	if (UCareerSubsystem* Career = GetCareer())
+	{
+		Career->SetUnlockAll(bUnlockAll);
+	}
+	UpdateTextDisplays();
+}
+
+UCareerSubsystem* UKiteSurfSettingsWidget::GetCareer() const
+{
+	if (CareerOverride)
+	{
+		return CareerOverride.Get();
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	return GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+}
+
+void UKiteSurfSettingsWidget::SetCareerSubsystem(UCareerSubsystem* InCareer)
+{
+	CareerOverride = InCareer;
+	bUnlockAll = InCareer && InCareer->GetSave().bUnlockAll;
+	UpdateTextDisplays();
 }
 
 void UKiteSurfSettingsWidget::ToggleJumpGuide()
@@ -1424,6 +1504,10 @@ void UKiteSurfSettingsWidget::UpdateTextDisplays()
 	{
 		SlateHapticsText->SetText(FText::FromString(bHaptics ? TEXT("ON") : TEXT("OFF")));
 	}
+	if (SlateUnlockAllText.IsValid())
+	{
+		SlateUnlockAllText->SetText(FText::FromString(bUnlockAll ? TEXT("ON") : TEXT("OFF")));
+	}
 	if (SlateJumpGuideText.IsValid())
 	{
 		SlateJumpGuideText->SetText(FText::FromString(bJumpGuide ? TEXT("ON") : TEXT("OFF")));
@@ -1599,6 +1683,7 @@ void UKiteSurfSettingsWidget::BuildNavigation()
 		Navigator.AddButton(SlateVSyncButton, [this]() { ToggleVSync(); }, true);
 	}
 	Navigator.AddText(SlateQualityText, [this](int32 Direction) { SetQualityPreset(CurrentQualityPreset + Direction); });
+	Navigator.AddButton(SlateUnlockAllButton, [this]() { ToggleUnlockAll(); }, true);
 	Navigator.AddButton(SlateBackButton, [this]() { OnBackClicked(); });
 }
 

@@ -649,12 +649,12 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         }
     }
 
-    // Settings: four volumes, window mode, resolution, motion bar, motion power, touch kite, touch power, jump guide, tilt sensitivity, bar to middle, vibration, vsync, quality, back.
+    // Settings: four volumes, window mode, resolution, motion bar, motion power, touch kite, touch power, jump guide, tilt sensitivity, bar to middle, vibration, vsync, quality, unlock all, back.
     UKiteSurfSettingsWidget* Settings = CreateWidget<UKiteSurfSettingsWidget>(World, UKiteSurfSettingsWidget::StaticClass());
     if (Settings)
     {
         FKiteMenuNavigator& Navigator = Settings->GetNavigator();
-        TestEqual(TEXT("Settings has seventeen items"), Navigator.Num(), 17);
+        TestEqual(TEXT("Settings has eighteen items"), Navigator.Num(), 18);
         TestEqual(TEXT("and opens on the first"), Navigator.GetSelected(), 0);
 
         Settings->OnVolumeSliderChanged(1.0f);

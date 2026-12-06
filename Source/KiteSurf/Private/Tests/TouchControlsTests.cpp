@@ -405,10 +405,10 @@ bool FKiteSurfTiltDeadzone::RunTest(const FString& Parameters)
 	auto Steer = [&Bar, HoldPitch](float Roll) { return Bar.GetSteer(KiteTilt::ScreenUpFor(Roll, HoldPitch)); };
 	auto Sheet = [&Bar, HoldPitch](float Pitch) { return Bar.GetSheet(KiteTilt::ScreenUpFor(0.0f, HoldPitch + Pitch)); };
 
-	// The steering deadzone is 2 deg (was 3), so the tremor is checked just inside it.
-	TestEqual(TEXT("A hand's tremor (1.8 deg) does not steer"), Steer(1.8f), 0.0f);
+	// The steering deadzone is 3 deg, so the tremor is checked just inside it.
+	TestEqual(TEXT("A hand's tremor (2.8 deg) does not steer"), Steer(2.8f), 0.0f);
 	TestEqual(TEXT("or move the bar"), Sheet(2.0f), 0.0f);
-	TestNearlyEqual(TEXT("16 deg of roll is full lock"), Steer(FKiteTiltBar::BaseSteerFullDeg), 1.0f, 1e-3f);
+	TestNearlyEqual(TEXT("22 deg of roll is full lock"), Steer(FKiteTiltBar::BaseSteerFullDeg), 1.0f, 1e-3f);
 	TestNearlyEqual(TEXT("past it, still full"), Steer(70.0f), 1.0f, 1e-4f);
 	TestNearlyEqual(TEXT("20 deg towards you is the bar fully in"), Sheet(FKiteTiltBar::BaseSheetFullDeg), 1.0f, 1e-3f);
 	TestNearlyEqual(TEXT("20 deg away, fully out"), Sheet(-FKiteTiltBar::BaseSheetFullDeg), -1.0f, 1e-3f);
@@ -419,6 +419,9 @@ bool FKiteSurfTiltDeadzone::RunTest(const FString& Parameters)
 		TestNearlyEqual(*FString::Printf(TEXT("In and out are mirror images at %.1f deg"), Roll * 0.5f), Sheet(-Roll * 0.5f), -Sheet(Roll * 0.5f), 1e-4f);
 	}
 	TestTrue(TEXT("Steering grows with the roll"), Steer(6.0f) < Steer(12.0f) && Steer(12.0f) < Steer(20.0f));
+	// Gentle near the hold: half the full-lock roll is well under half a bar, so a nudge does not loop the kite.
+	TestTrue(*FString::Printf(TEXT("Half the full-lock roll is under 0.35 of the bar (%.2f)"), Steer(FKiteTiltBar::BaseSteerFullDeg * 0.5f)), Steer(FKiteTiltBar::BaseSteerFullDeg * 0.5f) < 0.35f);
+	TestTrue(*FString::Printf(TEXT("A 9 deg roll is under a quarter of the bar (%.2f)"), Steer(9.0f)), Steer(9.0f) < 0.25f);
 	TestTrue(TEXT("Right end down steers right"), Steer(10.0f) > 0.0f);
 	TestTrue(TEXT("Top edge towards you pulls the bar in"), Sheet(10.0f) > 0.0f);
 	// Rolled, the power still reads from the pitch, and the other way round.
@@ -428,7 +431,7 @@ bool FKiteSurfTiltDeadzone::RunTest(const FString& Parameters)
 	Bar.Sensitivity = 2.0f;
 	TestNearlyEqual(TEXT("Twice as sensitive: full lock at half the roll"), Steer(FKiteTiltBar::BaseSteerFullDeg * 0.5f), 1.0f, 1e-3f);
 	TestNearlyEqual(TEXT("and the bar fully in at half the pitch"), Sheet(FKiteTiltBar::BaseSheetFullDeg * 0.5f), 1.0f, 1e-3f);
-	TestEqual(TEXT("The deadzone is not scaled"), Steer(1.8f), 0.0f);
+	TestEqual(TEXT("The deadzone is not scaled"), Steer(2.8f), 0.0f);
 	return true;
 }
 
@@ -1666,7 +1669,7 @@ bool FKiteSurfTouchPitchNoPower::RunTest(const FString& Parameters)
 	const float Hold = KiteTilt::DefaultHoldPitchDeg;
 	FKiteTiltBar Bar;
 	Bar.Calibrate(KiteTilt::ScreenUpFor(0.0f, Hold));
-	const FVector Tipped = KiteTilt::ScreenUpFor(10.0f, Hold + 15.0f);
+	const FVector Tipped = KiteTilt::ScreenUpFor(16.0f, Hold + 15.0f);
 	TestTrue(FString::Printf(TEXT("The hold used here would be power on the tilt bar (%.2f)"), Bar.GetSheet(Tipped)), Bar.GetSheet(Tipped) > 0.5f);
 
 	// The default (the power on the board stick): the roll steers and the pitch does nothing.

@@ -1,0 +1,689 @@
+#include "Career/CareerHUD.h"
+
+#include "BoardMovementComponent.h"
+#include "Career/CareerCatalog.h"
+#include "Career/CareerRules.h"
+#include "Career/CareerSubsystem.h"
+#include "Career/CareerTracker.h"
+#include "KiteRiderPawn.h"
+#include "KiteSurfUnits.h"
+#include "Tricks/SessionScoring.h"
+#include "UI/KiteSurfHUDStyle.h"
+#include "UI/KiteSurfJumpGuide.h"
+
+namespace CareerHUDPrivate
+{
+	/** A goal counted in whole steps at landings or loops: its progress is worth a line when it moves. */
+	bool Counts(const FCareerGoal& Goal, float Target)
+	{
+		if (Target < 1.5f)
+		{
+			return false;
+		}
+		switch (Goal.Type)
+		{
+		case ECareerGoalType::Objective:
+			return CareerGoals::IsJumpDriven(Goal);
+		case ECareerGoalType::JumpCount:
+		case ECareerGoalType::DistinctTricks:
+		case ECareerGoalType::DistinctGrabs:
+		case ECareerGoalType::LineLength:
+		case ECareerGoalType::WaterLoops:
+		case ECareerGoalType::AirLoops:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	FLinearColor TierInk(ECareerTier Tier)
+	{
+		switch (Tier)
+		{
+		case ECareerTier::Solid: return KiteHUDPalette::Accent;
+		case ECareerTier::Sick:  return KiteHUDPalette::Gold;
+		default:                 return KiteHUDPalette::Ink;
+		}
+	}
+
+	/** The dark of a pill or a hollow pip over the glass. */
+	const FLinearColor Hollow(0.02f, 0.06f, 0.11f, 0.9f);
+
+	/** The pips' centres in one row from Left, a wider gap between tiers; returns the row's width. */
+	float LayPips(const TArray<FCareerPip>& Pips, float Left, float CentreY, float Radius, float Step, float TierGap, TArray<FVector2D>* Out)
+	{
+		float X = Left + Radius;
+		for (int32 I = 0; I < Pips.Num(); ++I)
+		{
+			if (I > 0)
+			{
+				X += Step + (Pips[I].Tier != Pips[I - 1].Tier ? TierGap : 0.0f);
+			}
+			if (Out)
+			{
+				Out->Add(FVector2D(X, CentreY));
+			}
+		}
+		return Pips.Num() > 0 ? X + Radius - Left : 0.0f;
+	}
+
+	void DrawPip(UCanvas* Canvas, const FVector2D& Centre, float Radius, const FCareerPip& Pip, float Scale)
+	{
+		const FLinearColor Ink = TierInk(Pip.Tier);
+		if (Pip.bFilled)
+		{
+			KiteHUDDraw::Circle(Canvas, Centre, Radius, Ink);
+		}
+		else
+		{
+			KiteHUDDraw::Circle(Canvas, Centre, Radius, KiteHUDPalette::Fade(Ink, 0.55f));
+			KiteHUDDraw::Circle(Canvas, Centre, FMath::Max(Radius - 1.6f * Scale, 0.5f), Hollow);
+		}
+	}
+
+	/** A line of the card: its text at a size that fits MaxWidth. */
+	struct FCardLine
+	{
+		FString Text;
+		float Size = 0.0f;
+		EKiteHUDFont Font = EKiteHUDFont::Regular;
+		FLinearColor Ink = FLinearColor::White;
+		FVector2D Extent = FVector2D::ZeroVector;
+		float Y = 0.0f;
+		/** Space under it. */
+		float Gap = 0.0f;
+	};
+
+	struct FCardPlan
+	{
+		FCareerCardGeometry Geometry;
+		TArray<FCardLine> Lines;
+		float CentreX = 0.0f;
+		float Scale = 1.0f;
+		float LabelSize = 0.0f;
+		/** The pips' row on the card. */
+		TArray<FVector2D> PipCentres;
+		float PipRadius = 0.0f;
+		/** The rival bar's two labels' top. */
+		float RivalLabelY = 0.0f;
+		float RivalLabelSize = 0.0f;
+	};
+
+	/** The lowest the card may reach: the top of the jump guide's pill, the lowest thing in the bottom-centre stack. */
+	float CardBottomLimit(const FKiteHUDLayout& L)
+	{
+		const FVector2D Hint = KiteHUDDraw::TextSize(TEXT("SEND"), L.Px(KiteHUDType::Title), EKiteHUDFont::Bold);
+		const FBox2D Guide = KiteJumpGuide::Place(L, KiteJumpGuide::ContentSize(L, Hint));
+		return (Guide.bIsValid ? static_cast<float>(Guide.Min.Y) : L.AlertBottomY) - L.Px(6.0f);
+	}
+
+	/** BandTop..BandBottom: the heights the card is taken to span when asking how wide it may be. */
+	bool PlanCard(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, float TextScale, float BandTop, float BandBottom, FCardPlan& Plan)
+	{
+		if (!View.bCard)
+		{
+			return false;
+		}
+		const float ScreenW = static_cast<float>(L.Screen.X);
+		const float ScreenH = static_cast<float>(L.Screen.Y);
+		const float S = L.Scale * TextScale;
+		Plan.Scale = L.Scale;
+		const float Pad = L.Px(22.0f);
+
+		// The band the touch controls leave free over the middle of the screen: the card is never wider.
+		const FVector2D Band = L.CentreBand(BandTop, BandBottom);
+		const float BandW = FMath::Max(static_cast<float>(Band.Y - Band.X), L.Px(240.0f));
+		const float MaxInner = FMath::Max(BandW - 2.0f * Pad, 1.0f);
+
+		// The pills, in one row, squeezed when the band is narrow.
+		const float ButtonH = FMath::Max(MinButtonHeight, L.Px(46.0f));
+		Plan.LabelSize = FMath::RoundToFloat(FMath::Clamp(ButtonH * 0.34f, L.Px(KiteHUDType::Caption), L.Px(KiteHUDType::Body)));
+		const float ButtonGap = 0.22f * ButtonH;
+		TArray<float> ButtonW;
+		float RowW = 0.0f;
+		for (const FCareerCardButton& B : View.CardButtons)
+		{
+			const float W = FMath::Max(static_cast<float>(KiteHUDDraw::TextSize(B.Label, Plan.LabelSize, EKiteHUDFont::Bold).X) + 1.2f * ButtonH, 2.2f * ButtonH);
+			ButtonW.Add(W);
+			RowW += W + (ButtonW.Num() > 1 ? ButtonGap : 0.0f);
+		}
+		const float Squeeze = RowW > MaxInner ? MaxInner / RowW : 1.0f;
+
+		Plan.Lines.Reset();
+		auto Add = [&](const FString& Text, float DesignSize, EKiteHUDFont Font, const FLinearColor& Ink, float DesignGap)
+		{
+			if (Text.IsEmpty())
+			{
+				return;
+			}
+			FCardLine& Line = Plan.Lines.AddDefaulted_GetRef();
+			Line.Text = Text;
+			Line.Font = Font;
+			Line.Ink = Ink;
+			Line.Size = FMath::Max(FMath::RoundToFloat(DesignSize * S), 6.0f);
+			Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
+			if (Line.Extent.X > MaxInner)
+			{
+				Line.Size = FMath::Max(FMath::FloorToFloat(Line.Size * MaxInner / static_cast<float>(Line.Extent.X)), 6.0f);
+				Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
+			}
+			Line.Gap = DesignGap * S;
+		};
+		using namespace KiteHUDPalette;
+		Add(View.CardCaption, KiteHUDType::Caption, EKiteHUDFont::Bold, InkDim, 4.0f);
+		Add(View.CardScore, 40.0f, EKiteHUDFont::Bold, Ink, 0.0f);
+		Add(View.CardBest, KiteHUDType::Caption, EKiteHUDFont::Bold, View.bNewBest ? Gold : InkDim, 8.0f);
+		for (int32 I = 0; I < View.CardJumps.Num(); ++I)
+		{
+			Add(View.CardJumps[I], KiteHUDType::Caption, EKiteHUDFont::Regular, InkDim, I + 1 == View.CardJumps.Num() ? 10.0f : 2.0f);
+		}
+		const int32 GoalLine = Plan.Lines.Num();
+		Add(View.CardGoalCount, KiteHUDType::Caption, EKiteHUDFont::Bold, Ink, 2.0f);
+		Add(View.CardGoals, KiteHUDType::Caption, EKiteHUDFont::Regular, Good, 2.0f);
+		if (Plan.Lines.Num() > GoalLine)
+		{
+			Plan.Lines.Last().Gap = 10.0f * S;
+		}
+		Add(View.CardFollowers, KiteHUDType::Body, EKiteHUDFont::Bold, Ink, 2.0f);
+		Add(View.CardTier, KiteHUDType::Caption, EKiteHUDFont::Bold, Gold, 2.0f);
+
+		float TextW = 0.0f;
+		float TextH = 0.0f;
+		for (const FCardLine& Line : Plan.Lines)
+		{
+			TextW = FMath::Max(TextW, static_cast<float>(Line.Extent.X));
+			TextH += static_cast<float>(Line.Extent.Y) + Line.Gap;
+		}
+		// The pips sit beside "GOALS 2 / 4", on its line.
+		Plan.PipRadius = 5.0f * S;
+		const float PipStep = 15.0f * S;
+		const float PipTierGap = 7.0f * S;
+		const float PipsW = LayPips(View.Pips, 0.0f, 0.0f, Plan.PipRadius, PipStep, PipTierGap, nullptr);
+		const float PipsGap = PipsW > 0.0f ? 10.0f * S : 0.0f;
+		if (Plan.Lines.IsValidIndex(GoalLine) && !View.CardGoalCount.IsEmpty())
+		{
+			TextW = FMath::Max(TextW, static_cast<float>(Plan.Lines[GoalLine].Extent.X) + PipsGap + PipsW);
+		}
+		// The rival bar: two labels over a track.
+		Plan.RivalLabelSize = FMath::Max(FMath::RoundToFloat(KiteHUDType::Caption * S), 6.0f);
+		const float RivalLabelH = View.bRival ? static_cast<float>(KiteHUDDraw::TextSize(View.RivalBrock, Plan.RivalLabelSize, EKiteHUDFont::Bold).Y) : 0.0f;
+		const float RivalBarH = 7.0f * S;
+		const float RivalH = View.bRival ? 8.0f * S + RivalLabelH + 4.0f * S + RivalBarH : 0.0f;
+		if (View.bRival)
+		{
+			const float LabelsW = static_cast<float>(KiteHUDDraw::TextSize(View.RivalYou, Plan.RivalLabelSize, EKiteHUDFont::Bold).X
+				+ KiteHUDDraw::TextSize(View.RivalBrock, Plan.RivalLabelSize, EKiteHUDFont::Bold).X) + 24.0f * S;
+			TextW = FMath::Max(TextW, LabelsW);
+		}
+
+		const float ButtonsTop = TextH + RivalH + 14.0f * S;
+		const float InnerW = FMath::Min(FMath::Max3(TextW, RowW * Squeeze, L.Px(300.0f)), MaxInner);
+		const float CardW = InnerW + 2.0f * Pad;
+		const float CardH = ButtonsTop + ButtonH + 2.0f * Pad;
+
+		// In the middle of the screen, a little above centre, inside the safe area and above the bottom-centre
+		// stack's first line (the jump guide's place: a notice or a kite alert still shows under the card).
+		const float Bottom = CardBottomLimit(L);
+		const float CardTop = FMath::Max(FMath::Min(0.46f * ScreenH - 0.5f * CardH, Bottom - CardH), static_cast<float>(L.Safe.Min.Y));
+		const FVector2D CardBand = L.CentreBand(CardTop, CardTop + CardH);
+		const float CardBandW = FMath::Max(static_cast<float>(CardBand.Y - CardBand.X), CardW);
+		const float CardX = FMath::Clamp(ScreenW * 0.5f - CardW * 0.5f, static_cast<float>(CardBand.X), static_cast<float>(CardBand.X) + CardBandW - CardW);
+		Plan.CentreX = CardX + 0.5f * CardW;
+		Plan.Geometry.Card = FBox2D(FVector2D(CardX, CardTop), FVector2D(CardX + CardW, CardTop + CardH));
+
+		float Y = CardTop + Pad;
+		Plan.PipCentres.Reset();
+		for (int32 I = 0; I < Plan.Lines.Num(); ++I)
+		{
+			FCardLine& Line = Plan.Lines[I];
+			Line.Y = Y;
+			if (I == GoalLine && !View.CardGoalCount.IsEmpty() && PipsW > 0.0f)
+			{
+				// "GOALS 2 / 4" and the pips share the line, centred together.
+				const float W = static_cast<float>(Line.Extent.X) + PipsGap + PipsW;
+				LayPips(View.Pips, Plan.CentreX - 0.5f * W + static_cast<float>(Line.Extent.X) + PipsGap, Y + 0.5f * static_cast<float>(Line.Extent.Y), Plan.PipRadius, PipStep, PipTierGap, &Plan.PipCentres);
+			}
+			Y += static_cast<float>(Line.Extent.Y) + Line.Gap;
+		}
+		Plan.Geometry.RivalBar = FBox2D(ForceInit);
+		if (View.bRival)
+		{
+			Plan.RivalLabelY = Y + 8.0f * S;
+			const float BarTop = Plan.RivalLabelY + RivalLabelH + 4.0f * S;
+			Plan.Geometry.RivalBar = FBox2D(FVector2D(Plan.CentreX - 0.5f * InnerW, BarTop), FVector2D(Plan.CentreX + 0.5f * InnerW, BarTop + RivalBarH));
+		}
+		Plan.Geometry.Buttons.Reset();
+		float X = Plan.CentreX - 0.5f * RowW * Squeeze;
+		const float RowY = CardTop + Pad + ButtonsTop;
+		for (const float W : ButtonW)
+		{
+			Plan.Geometry.Buttons.Add(FBox2D(FVector2D(X, RowY), FVector2D(X + W * Squeeze, RowY + ButtonH)));
+			X += (W + ButtonGap) * Squeeze;
+		}
+		return true;
+	}
+
+	/**
+	 * The plan at the text scale that fits the screen's height (the pills keep their height), no wider than
+	 * the band the touch controls leave free over the heights it ends up spanning.
+	 */
+	bool PlanCardToFit(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, FCardPlan& Plan)
+	{
+		const float ScreenH = static_cast<float>(L.Screen.Y);
+		float TextScale = 1.0f;
+		float BandTop = 0.3f * ScreenH;
+		float BandBottom = 0.7f * ScreenH;
+		for (int32 Pass = 0; Pass < 6; ++Pass)
+		{
+			if (!PlanCard(View, L, MinButtonHeight, TextScale, BandTop, BandBottom, Plan))
+			{
+				return false;
+			}
+			const FBox2D& Card = Plan.Geometry.Card;
+			const float Room = CardBottomLimit(L) - static_cast<float>(L.Safe.Min.Y);
+			const float H = static_cast<float>(Card.GetSize().Y);
+			if (H > Room + 0.5f && TextScale > 0.5f)
+			{
+				TextScale = FMath::Max(TextScale * FMath::Max(Room / H, 0.5f) * 0.97f, 0.5f);
+				continue;
+			}
+			// Taller than the band it was planned for: the controls beside its top or bottom may be nearer.
+			const float Top = FMath::Min(BandTop, static_cast<float>(Card.Min.Y));
+			const float Bottom = FMath::Max(BandBottom, static_cast<float>(Card.Max.Y));
+			if (Top < BandTop - 0.5f || Bottom > BandBottom + 0.5f)
+			{
+				BandTop = Top;
+				BandBottom = Bottom;
+				continue;
+			}
+			break;
+		}
+		return true;
+	}
+}
+
+FString CareerHUD::FormatClock(float Seconds)
+{
+	const int32 Whole = FMath::Max(FMath::CeilToInt(Seconds - 0.001f), 0);
+	return FString::Printf(TEXT("%d:%02d"), Whole / 60, Whole % 60);
+}
+
+FString CareerHUD::FormatCount(int32 Value)
+{
+	FString Digits = FString::FromInt(FMath::Abs(Value));
+	for (int32 I = Digits.Len() - 3; I > 0; I -= 3)
+	{
+		Digits.InsertAt(I, TEXT(","));
+	}
+	return Value < 0 ? TEXT("-") + Digits : Digits;
+}
+
+FString CareerHUD::FormatValue(float Value)
+{
+	return FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.05f)
+		? FString::FromInt(FMath::RoundToInt(Value))
+		: FString::Printf(TEXT("%.1f"), Value);
+}
+
+int32 CareerHUD::CountUp(int32 Gained, float AgeSeconds)
+{
+	const float T = FMath::Clamp(AgeSeconds / FollowerCountSeconds, 0.0f, 1.0f);
+	// Ease out: fast at first, settling on the number.
+	const float Eased = 1.0f - FMath::Square(1.0f - T);
+	return T >= 1.0f ? Gained : FMath::FloorToInt(Gained * Eased);
+}
+
+FString CareerHUD::ProgressLine(const FCareerHUDGoal& Goal, float PreviousValue)
+{
+	if (!Goal.bCounts || Goal.bBanked || Goal.Target < 1.5f || Goal.Value >= Goal.Target - 0.01f)
+	{
+		return FString();
+	}
+	const int32 Now = FMath::FloorToInt(Goal.Value + 0.01f);
+	if (Now <= FMath::FloorToInt(PreviousValue + 0.01f))
+	{
+		return FString();
+	}
+	return FString::Printf(TEXT("%s  %d / %d"), *Goal.Title, Now, FMath::RoundToInt(Goal.Target));
+}
+
+FCareerHUDInput CareerHUD::Gather(const ACareerSessionDirector* Director)
+{
+	FCareerHUDInput In;
+	const FCareerSessionDef* Session = Director ? Director->GetSession() : nullptr;
+	const FCareerStopDef* Stop = Director ? Director->GetStop() : nullptr;
+	if (!Session || !Stop)
+	{
+		return In;
+	}
+	const FCareerData& Data = CareerCatalog::Get();
+	const UCareerSubsystem* Career = Director->GetCareerSubsystem();
+	In.Phase = Director->GetPhase();
+	In.StopTitle = Stop->Title.ToString();
+	In.SessionTitle = Session->Title.ToString();
+	In.BatteryLeft = Director->GetBatterySecondsLeft();
+	In.BatterySeconds = Director->GetBatterySeconds();
+	In.Score = Director->GetScore();
+	for (const FCareerGoal& Goal : Session->Goals)
+	{
+		FCareerHUDGoal& Out = In.Goals.AddDefaulted_GetRef();
+		Out.Id = Goal.Id;
+		Out.Title = Goal.Title.ToString();
+		Out.Tier = Goal.Tier;
+		Out.bBankedThisRun = Director->GetBankedThisRun().Contains(Goal.Id);
+		Out.bBanked = Out.bBankedThisRun || (Career && Career->IsGoalBanked(Goal.Id));
+		if (const FCareerGoalState* State = Director->GetTracker().FindState(Goal.Id))
+		{
+			Out.Value = State->Value;
+			Out.Target = State->Target;
+		}
+		Out.bCounts = CareerHUDPrivate::Counts(Goal, Out.Target);
+	}
+	for (const FJumpRecord& Jump : Director->GetBestThree().GetCounting())
+	{
+		In.CountingJumps.Add(FString::Printf(TEXT("%s  %.1f m  %.1f"), Jump.TrickName.IsEmpty() ? TEXT("Jump") : *Jump.TrickName,
+			KiteUnits::CmToM(Jump.ApexHeightCm), FBestThreeSession::Paid(Jump)));
+	}
+	In.bNewBest = Director->IsNewBest();
+	In.bHadPreviousBest = Director->HadPreviousBest();
+	In.PreviousBest = Director->GetPreviousBest();
+	In.FollowersBefore = Director->GetFollowersAtStart();
+	In.FollowersNow = Career ? Career->GetFollowers() : In.FollowersBefore;
+	if (const FCareerTier* Tier = CareerRules::TierFor(In.FollowersBefore, Data))
+	{
+		In.TierBefore = Tier->Title.ToString();
+	}
+	if (const FCareerTier* Tier = CareerRules::TierFor(In.FollowersNow, Data))
+	{
+		In.TierNow = Tier->Title.ToString();
+	}
+	// Brock's clip for this session; at a stop whose signature is the best-three total, that record.
+	const FName SessionId = Session->Id;
+	const FCareerRivalRecord* Record = Data.RivalRecords.FindByPredicate([SessionId](const FCareerRivalRecord& R) { return R.SessionId == SessionId; });
+	if (!Record && Stop->Challenge.Type == ECareerChallengeType::BestThree)
+	{
+		Record = Data.FindStopRecord(Stop->Id);
+	}
+	if (Record && !Record->bLowerIsBetter && Record->Value > 0.0f)
+	{
+		In.bHasRival = true;
+		In.RivalValue = Record->Value;
+		In.RivalUnit = Record->Unit.ToString();
+	}
+	In.bHasNext = Career && !CareerRules::NextSession(Career->GetSave(), Stop->Id, Session->Id, Data).IsNone();
+	const AKiteRiderPawn* Rider = Director->GetRider();
+	const UBoardMovementComponent* Board = Rider ? Rider->GetBoardMovement() : nullptr;
+	In.bAirborne = Board && Board->GetBoardState() == EBoardState::Airborne;
+	return In;
+}
+
+FCareerHUDView CareerHUD::BuildView(const FCareerHUDInput& In, float ResultsAge)
+{
+	FCareerHUDView View;
+	if (In.Phase == ECareerSessionPhase::Idle)
+	{
+		return View;
+	}
+	const bool bRunning = In.Phase == ECareerSessionPhase::Running || In.Phase == ECareerSessionPhase::Overtime;
+	int32 Banked = 0;
+	TArray<FString> NewTitles;
+	for (const FCareerHUDGoal& Goal : In.Goals)
+	{
+		FCareerPip& Pip = View.Pips.AddDefaulted_GetRef();
+		Pip.Tier = Goal.Tier;
+		Pip.bFilled = Goal.bBanked;
+		Pip.bThisRun = Goal.bBankedThisRun;
+		Banked += Goal.bBanked ? 1 : 0;
+		if (Goal.bBankedThisRun)
+		{
+			NewTitles.Add(Goal.Title);
+		}
+
+		FCareerGoalLine& Line = View.PauseGoals.AddDefaulted_GetRef();
+		Line.Tier = ACareerSessionDirector::TierLabel(Goal.Tier);
+		Line.Title = Goal.Title;
+		Line.bBanked = Goal.bBanked;
+		if (Goal.bBanked)
+		{
+			Line.Status = TEXT("BANKED");
+		}
+		else if (Goal.Target > 0.0f && Goal.Value > 0.0f)
+		{
+			// A near miss must not read as done: "2.99 / 3", not "3 / 3".
+			const FString Target = FormatValue(Goal.Target);
+			FString Value = FormatValue(Goal.Value);
+			if (Value == Target && Goal.Value < Goal.Target)
+			{
+				Value = FString::Printf(TEXT("%.2f"), FMath::Min(Goal.Value, Goal.Target - 0.01f));
+			}
+			Line.Status = FString::Printf(TEXT("%s / %s"), *Value, *Target);
+		}
+	}
+	View.PauseTitle = FString::Printf(TEXT("%s  ·  %s"), *In.StopTitle.ToUpper(), *In.SessionTitle);
+
+	View.bRow = bRunning;
+	View.Clock = FormatClock(In.BatteryLeft);
+	View.BatteryFraction = In.BatterySeconds > 0.0f ? FMath::Clamp(In.BatteryLeft / In.BatterySeconds, 0.0f, 1.0f) : 0.0f;
+	View.bHurry = bRunning && (In.Phase == ECareerSessionPhase::Overtime || In.BatteryLeft <= 10.0f);
+	View.Score = FString::Printf(TEXT("%.1f pts"), In.Score);
+
+	// The card: the battery is dead, and the rider is down (nothing new shows in the air).
+	View.bCard = In.Phase == ECareerSessionPhase::Finished && !In.bAirborne;
+	if (!View.bCard)
+	{
+		return View;
+	}
+	View.CardCaption = FString::Printf(TEXT("BATTERY DEAD  ·  %s"), *In.StopTitle.ToUpper());
+	View.CardScore = FString::Printf(TEXT("CLIP  %.1f"), In.Score);
+	View.bNewBest = In.bNewBest;
+	View.CardBest = In.bNewBest ? FString(TEXT("NEW BEST"))
+		: (In.bHadPreviousBest ? FString::Printf(TEXT("Best %.1f"), In.PreviousBest) : FString(TEXT("First clip here")));
+	for (int32 I = 0; I < In.CountingJumps.Num() && I < 3; ++I)
+	{
+		View.CardJumps.Add(FString::Printf(TEXT("%d  %s"), I + 1, *In.CountingJumps[I]));
+	}
+	if (View.CardJumps.Num() == 0)
+	{
+		View.CardJumps.Add(TEXT("No jumps counted"));
+	}
+	View.CardGoalCount = FString::Printf(TEXT("GOALS %d / %d"), Banked, In.Goals.Num());
+	if (NewTitles.Num() > 0)
+	{
+		View.CardGoals = TEXT("BANKED  ") + FString::Join(NewTitles, TEXT(", "));
+	}
+	const int32 Gained = FMath::Max(In.FollowersNow - In.FollowersBefore, 0);
+	const int32 Shown = CountUp(Gained, ResultsAge);
+	View.CardFollowers = FString::Printf(TEXT("+%s followers  ·  %s total"), *FormatCount(Shown), *FormatCount(In.FollowersBefore + Shown));
+	if (!In.TierNow.IsEmpty() && In.TierNow != In.TierBefore)
+	{
+		View.CardTier = FString::Printf(TEXT("NEW SPONSOR TIER: %s"), *In.TierNow);
+	}
+	if (In.bHasRival && In.RivalValue > 0.0f)
+	{
+		View.bRival = true;
+		View.bRivalBeaten = In.Score > In.RivalValue;
+		const float Full = FMath::Max(In.RivalValue, In.Score);
+		View.RivalScoreFraction = FMath::Clamp(In.Score / Full, 0.0f, 1.0f);
+		View.RivalMarkFraction = FMath::Clamp(In.RivalValue / Full, 0.0f, 1.0f);
+		View.RivalYou = FString::Printf(TEXT("YOU %.1f"), In.Score);
+		View.RivalBrock = FString::Printf(TEXT("BROCK %.1f%s%s"), In.RivalValue, In.RivalUnit.IsEmpty() ? TEXT("") : TEXT(" "), *In.RivalUnit);
+	}
+	// NEXT leads when there is somewhere to go and this run banked something; else RETRY does.
+	const bool bNextLeads = In.bHasNext && NewTitles.Num() > 0;
+	View.CardButtons.Add({ ECareerCardAction::Retry, TEXT("RETRY"), !bNextLeads });
+	if (In.bHasNext)
+	{
+		View.CardButtons.Add({ ECareerCardAction::Next, TEXT("NEXT"), bNextLeads });
+	}
+	View.CardButtons.Add({ ECareerCardAction::Map, TEXT("MAP"), false });
+	return View;
+}
+
+TArray<FString> FCareerHUDView::CardLines() const
+{
+	TArray<FString> Lines;
+	if (!bCard)
+	{
+		return Lines;
+	}
+	auto Add = [&Lines](const FString& Text)
+	{
+		if (!Text.IsEmpty())
+		{
+			Lines.Add(Text);
+		}
+	};
+	Add(CardCaption);
+	Add(CardScore);
+	Add(CardBest);
+	Lines.Append(CardJumps);
+	Add(CardGoalCount);
+	Add(CardGoals);
+	Add(CardFollowers);
+	Add(CardTier);
+	if (bRival)
+	{
+		Add(RivalYou);
+		Add(RivalBrock);
+	}
+	return Lines;
+}
+
+FCareerRowGeometry CareerHUD::ComputeRow(const FCareerHUDView& View, const FKiteHUDLayout& L)
+{
+	FCareerRowGeometry G;
+	if (!View.bRow)
+	{
+		return G;
+	}
+	const float TextPx = L.Px(KiteHUDType::Body);
+	const FVector2D Clock = KiteHUDDraw::TextSize(TEXT("0:00"), TextPx, EKiteHUDFont::Bold);
+	const FVector2D Score = KiteHUDDraw::TextSize(View.Score, TextPx, EKiteHUDFont::Regular);
+	const float BatteryW = L.Px(34.0f);
+	const float BatteryH = L.Px(15.0f);
+	const float Gap = L.Px(10.0f);
+	const float PadX = L.Px(16.0f);
+	const float PadY = L.Px(7.0f);
+	G.PipRadius = L.Px(4.5f);
+	const float PipStep = L.Px(14.0f);
+	const float PipTierGap = L.Px(7.0f);
+	const float PipsW = CareerHUDPrivate::LayPips(View.Pips, 0.0f, 0.0f, G.PipRadius, PipStep, PipTierGap, nullptr);
+	const float LineW = BatteryW + L.Px(3.0f) + Gap + static_cast<float>(Clock.X) + Gap * 1.4f + static_cast<float>(Score.X);
+	const float LineH = FMath::Max(static_cast<float>(Clock.Y), BatteryH);
+	const float W = FMath::Max(LineW, PipsW) + 2.0f * PadX;
+	const float H = PadY + LineH + (PipsW > 0.0f ? L.Px(5.0f) + 2.0f * G.PipRadius : 0.0f) + PadY;
+	G.Box = L.PlaceCentred(L.TopY, W, H, W);
+	const float CX = static_cast<float>(G.Box.GetCenter().X);
+	const float Left = CX - 0.5f * LineW;
+	const float LineY = static_cast<float>(G.Box.Min.Y) + PadY;
+	G.Battery = FBox2D(FVector2D(Left, LineY + 0.5f * (LineH - BatteryH)), FVector2D(Left + BatteryW, LineY + 0.5f * (LineH + BatteryH)));
+	CareerHUDPrivate::LayPips(View.Pips, CX - 0.5f * PipsW, LineY + LineH + L.Px(5.0f) + G.PipRadius, G.PipRadius, PipStep, PipTierGap, &G.PipCentres);
+	return G;
+}
+
+FCareerRowGeometry CareerHUD::DrawRow(UCanvas* Canvas, const FCareerHUDView& View, const FKiteHUDLayout& L, float PipPop)
+{
+	using namespace KiteHUDPalette;
+	const FCareerRowGeometry G = ComputeRow(View, L);
+	if (!G.IsValid() || !Canvas)
+	{
+		return G;
+	}
+	KiteHUDDraw::RoundedRect(Canvas, G.Box, L.Px(16.0f), Glass, 1.5f);
+
+	// Buzz's battery: an outline with a nub, filled from the left with what is left.
+	const FLinearColor Level = View.bHurry ? Warn : Ink;
+	const float Stroke = FMath::Max(L.Px(1.6f), 1.0f);
+	const float Corner = L.Px(3.5f);
+	KiteHUDDraw::RoundedRect(Canvas, G.Battery, Corner, Fade(Ink, 0.8f));
+	const FBox2D Inside = G.Battery.ExpandBy(-Stroke);
+	KiteHUDDraw::RoundedRect(Canvas, Inside, FMath::Max(Corner - Stroke, 0.5f), CareerHUDPrivate::Hollow);
+	const FVector2D NubMin(G.Battery.Max.X, G.Battery.GetCenter().Y - 0.22 * G.Battery.GetSize().Y);
+	KiteHUDDraw::RoundedRect(Canvas, FBox2D(NubMin, NubMin + FVector2D(L.Px(3.0f), 0.44 * G.Battery.GetSize().Y)), L.Px(1.0f), Fade(Ink, 0.8f));
+	const FBox2D Cell = Inside.ExpandBy(-Stroke);
+	const float CellW = static_cast<float>(Cell.GetSize().X) * View.BatteryFraction;
+	if (CellW > 0.5f)
+	{
+		KiteHUDDraw::RoundedRect(Canvas, FBox2D(Cell.Min, FVector2D(Cell.Min.X + CellW, Cell.Max.Y)), L.Px(1.5f), Level);
+	}
+
+	const float TextPx = L.Px(KiteHUDType::Body);
+	const FVector2D ClockSize = KiteHUDDraw::TextSize(TEXT("0:00"), TextPx, EKiteHUDFont::Bold);
+	const float TextY = static_cast<float>(G.Battery.GetCenter().Y - 0.5 * ClockSize.Y);
+	float X = static_cast<float>(G.Battery.Max.X) + L.Px(3.0f) + L.Px(10.0f);
+	KiteHUDDraw::Text(Canvas, View.Clock, FVector2D(X, TextY), TextPx, EKiteHUDFont::Bold, View.bHurry ? Warn : Ink);
+	X += static_cast<float>(ClockSize.X) + L.Px(14.0f);
+	KiteHUDDraw::Text(Canvas, View.Score, FVector2D(X, TextY), TextPx, EKiteHUDFont::Regular, InkDim);
+
+	for (int32 I = 0; I < G.PipCentres.Num() && I < View.Pips.Num(); ++I)
+	{
+		const float Swell = View.Pips[I].bThisRun ? 1.0f + 0.6f * FMath::Clamp(PipPop, 0.0f, 1.0f) : 1.0f;
+		CareerHUDPrivate::DrawPip(Canvas, G.PipCentres[I], G.PipRadius * Swell, View.Pips[I], L.Scale);
+	}
+	return G;
+}
+
+FCareerCardGeometry CareerHUD::ComputeCard(const FCareerHUDView& View, const FKiteHUDLayout& Layout, float MinButtonHeight)
+{
+	CareerHUDPrivate::FCardPlan Plan;
+	return CareerHUDPrivate::PlanCardToFit(View, Layout, MinButtonHeight, Plan) ? Plan.Geometry : FCareerCardGeometry();
+}
+
+FCareerCardGeometry CareerHUD::DrawCard(UCanvas* Canvas, const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, TConstArrayView<bool> Pressed)
+{
+	using namespace CareerHUDPrivate;
+	using namespace KiteHUDPalette;
+	FCardPlan Plan;
+	if (!PlanCardToFit(View, L, MinButtonHeight, Plan))
+	{
+		return FCareerCardGeometry();
+	}
+	if (!Canvas)
+	{
+		return Plan.Geometry;
+	}
+	KiteHUDDraw::Panel(Canvas, Plan.Geometry.Card, L.Scale, FLinearColor(0.01f, 0.03f, 0.07f, 0.8f));
+	for (const FCardLine& Line : Plan.Lines)
+	{
+		float X = Plan.CentreX;
+		EKiteHUDAlign Align = EKiteHUDAlign::Centre;
+		if (Line.Text == View.CardGoalCount && Plan.PipCentres.Num() > 0)
+		{
+			// Left of its pips.
+			X = static_cast<float>(Plan.PipCentres[0].X) - Plan.PipRadius - 10.0f * (Plan.PipRadius / 5.0f);
+			Align = EKiteHUDAlign::Right;
+		}
+		KiteHUDDraw::Text(Canvas, Line.Text, FVector2D(X, Line.Y), Line.Size, Line.Font, Line.Ink, Align);
+	}
+	for (int32 I = 0; I < Plan.PipCentres.Num() && I < View.Pips.Num(); ++I)
+	{
+		DrawPip(Canvas, Plan.PipCentres[I], Plan.PipRadius, View.Pips[I], L.Scale);
+	}
+
+	// The bar against Brock's record: the run's score from the left, his record a tick on the track.
+	if (View.bRival && Plan.Geometry.RivalBar.bIsValid)
+	{
+		const FBox2D& Bar = Plan.Geometry.RivalBar;
+		const float BarW = static_cast<float>(Bar.GetSize().X);
+		const float R = 0.5f * static_cast<float>(Bar.GetSize().Y);
+		const FLinearColor Mine = View.bRivalBeaten ? Gold : Accent;
+		KiteHUDDraw::Text(Canvas, View.RivalYou, FVector2D(Bar.Min.X, Plan.RivalLabelY), Plan.RivalLabelSize, EKiteHUDFont::Bold, Mine);
+		KiteHUDDraw::Text(Canvas, View.RivalBrock, FVector2D(Bar.Max.X, Plan.RivalLabelY), Plan.RivalLabelSize, EKiteHUDFont::Bold, View.bRivalBeaten ? InkDim : Ink, EKiteHUDAlign::Right);
+		KiteHUDDraw::RoundedRect(Canvas, Bar, R, Track);
+		const float FillW = BarW * View.RivalScoreFraction;
+		if (FillW > 2.0f * R)
+		{
+			KiteHUDDraw::RoundedRect(Canvas, FBox2D(Bar.Min, FVector2D(Bar.Min.X + FillW, Bar.Max.Y)), R, Mine);
+		}
+		const float MarkX = static_cast<float>(Bar.Min.X) + FMath::Clamp(BarW * View.RivalMarkFraction, R, BarW - R);
+		KiteHUDDraw::Line(Canvas, FVector2D(MarkX, Bar.Min.Y - R), FVector2D(MarkX, Bar.Max.Y + R), FMath::Max(L.Px(2.5f), 1.5f), Ink, true);
+	}
+
+	// The pills, in the lesson card's look: the primary gold, the rest glass; a pressed one sinks a little.
+	for (int32 I = 0; I < View.CardButtons.Num() && I < Plan.Geometry.Buttons.Num(); ++I)
+	{
+		const bool bDown = Pressed.IsValidIndex(I) && Pressed[I];
+		KiteHUDDraw::PillButton(Canvas, Plan.Geometry.Buttons[I], View.CardButtons[I].Label, Plan.LabelSize, View.CardButtons[I].bPrimary, bDown, L.Scale);
+	}
+	return Plan.Geometry;
+}

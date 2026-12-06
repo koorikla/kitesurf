@@ -43,7 +43,7 @@ void SKiteLessonCardInput::Construct(const FArguments& InArgs, AKiteSurfHUD* InH
 			{
 				// The pill's place as fractions of the viewport: the slot stretches across it.
 				const AKiteSurfHUD* H = HUD.Get();
-				const FBox2D Box = H ? H->GetLessonCardButtonViewBox(Index) : FBox2D(ForceInit);
+				const FBox2D Box = H ? H->GetCardButtonViewBox(Index) : FBox2D(ForceInit);
 				return Box.bIsValid
 					? FAnchors(static_cast<float>(Box.Min.X), static_cast<float>(Box.Min.Y), static_cast<float>(Box.Max.X), static_cast<float>(Box.Max.Y))
 					: FAnchors(0.0f, 0.0f, 0.0f, 0.0f);
@@ -61,7 +61,7 @@ void SKiteLessonCardInput::Construct(const FArguments& InArgs, AKiteSurfHUD* InH
 				{
 					if (AKiteSurfHUD* H = HUD.Get())
 					{
-						H->PressLessonCardButton(Index);
+						H->PressCardButton(Index);
 					}
 					return FReply::Handled();
 				})
@@ -76,7 +76,7 @@ void SKiteLessonCardInput::Construct(const FArguments& InArgs, AKiteSurfHUD* InH
 	SetVisibility(TAttribute<EVisibility>::CreateLambda([this]()
 	{
 		const AKiteSurfHUD* H = HUD.Get();
-		return H && H->IsLessonCardInputLive() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed;
+		return H && H->IsCardInputLive() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed;
 	}));
 }
 
@@ -88,7 +88,7 @@ bool SKiteLessonCardInput::IsButtonPressed(int32 Index) const
 bool SKiteLessonCardInput::IsButtonLive(int32 Index) const
 {
 	const AKiteSurfHUD* H = HUD.Get();
-	return H && H->IsLessonCardInputLive() && H->GetLessonCardButtonViewBox(Index).bIsValid;
+	return H && H->IsCardInputLive() && H->GetCardButtonViewBox(Index).bIsValid;
 }
 
 namespace LessonCardInputPrivate

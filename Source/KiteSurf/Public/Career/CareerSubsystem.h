@@ -135,6 +135,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Career")
 	bool StartSession(FName StopId, FName SessionId, bool bIgnoreLocks = false);
 
+	/**
+	 * MAP on the results card and the pause menu: ends the session on the water and leaves it. Until
+	 * the career map exists (CR4) that is the main menu, where the map will be; with travel off (tests)
+	 * the session only ends.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	void OpenMap();
+	/** OpenMap from World, the ride's (the game instance's own world when null). */
+	void LeaveForMap(UWorld* World);
+
 	/** The session waiting for its rider; None when there is none. */
 	UFUNCTION(BlueprintPure, Category = "Career")
 	FName GetPendingSessionId() const { return PendingSessionId; }

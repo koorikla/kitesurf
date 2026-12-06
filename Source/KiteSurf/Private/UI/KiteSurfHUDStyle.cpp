@@ -702,3 +702,22 @@ FBox2D KiteHUDDraw::Chip(UCanvas* Canvas, const FString& Label, float CentreX, f
 	Text(Canvas, Label, FVector2D(CentreX, Top + PadY), SizePx, EKiteHUDFont::Bold, Ink, EKiteHUDAlign::Centre, false);
 	return Box;
 }
+
+void KiteHUDDraw::PillButton(UCanvas* Canvas, const FBox2D& InBox, const FString& Label, float SizePx, bool bPrimary, bool bDown, float Scale)
+{
+	const FBox2D Box = bDown ? InBox.ExpandBy(-0.04 * InBox.GetSize().Y) : InBox;
+	const float Radius = static_cast<float>(Box.GetSize().Y) * 0.5f;
+	if (!bPrimary)
+	{
+		RoundedRect(Canvas, Box.ExpandBy(1.5 * Scale), Radius + 1.5f * Scale, FLinearColor(1.0f, 1.0f, 1.0f, 0.28f));
+		RoundedRect(Canvas, Box, Radius, FLinearColor(0.02f, 0.06f, 0.11f, 0.9f));
+	}
+	const FLinearColor Fill = bPrimary
+		? (bDown ? FLinearColor(0.85f, 0.68f, 0.18f, 1.0f) : KiteHUDPalette::Gold)
+		: (bDown ? FLinearColor(1.0f, 1.0f, 1.0f, 0.34f) : FLinearColor(1.0f, 1.0f, 1.0f, 0.16f));
+	RoundedRect(Canvas, Box, Radius, Fill);
+	const FVector2D Size = TextSize(Label, SizePx, EKiteHUDFont::Bold);
+	const FVector2D C = Box.GetCenter();
+	Text(Canvas, Label, FVector2D(C.X, C.Y - 0.5 * Size.Y), SizePx, EKiteHUDFont::Bold,
+		bPrimary ? FLinearColor(0.06f, 0.05f, 0.02f, 1.0f) : KiteHUDPalette::Ink, EKiteHUDAlign::Centre, !bPrimary);
+}

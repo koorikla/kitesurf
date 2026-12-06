@@ -119,6 +119,29 @@ public:
 	/** Whether the menu shows the lesson items (RETRY LESSON, LESSON MENU, FREE RIDE) instead of SCHOOL; set when the navigation is built. */
 	bool ShowsLessonItems() const { return bLessonItems; }
 
+	// --- A career session (docs/story.md section 7, CR3): the goal list at the top, then RESUME, RETRY, GEAR, MAP, SETTINGS. ---
+
+	/** The career session on in this ride, or null. */
+	class ACareerSessionDirector* GetCareerSession() const;
+
+	/** Whether the menu shows the career's items and goal list; set when the navigation is built. */
+	bool ShowsCareerItems() const { return bCareerItems; }
+
+	/** The goal list as it stands: one line per goal, "WARM-UP  Jump 3 m  BANKED" (the tier, the name, banked or the best so far). */
+	TArray<FString> GetCareerGoalLines() const;
+
+	/** RETRY: the session again from its set-up (ACareerSessionDirector::Retry), and the ride resumes. */
+	UFUNCTION(BlueprintCallable, Category = "Pause")
+	void OnRetrySessionClicked();
+
+	/** NEXT SESSION, once the battery is dead: the stop's next session with goals to bank, and the ride resumes. */
+	UFUNCTION(BlueprintCallable, Category = "Pause")
+	void OnNextSessionClicked();
+
+	/** MAP: leaves the water (UCareerSubsystem::OpenMap). */
+	UFUNCTION(BlueprintCallable, Category = "Pause")
+	void OnMapClicked();
+
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Pause")
 	TObjectPtr<class UKiteSurfControlsWidget> ActiveControlsWidget;
 
@@ -178,6 +201,12 @@ private:
 	TSharedPtr<SButton> SlateLessonMenuButton;
 	TSharedPtr<SButton> SlateFreeRideButton;
 	bool bLessonItems = false;
+	TSharedPtr<SButton> SlateRetrySessionButton;
+	TSharedPtr<SButton> SlateNextSessionButton;
+	TSharedPtr<SButton> SlateMapButton;
+	bool bCareerItems = false;
+	/** The goal list over the items; SNullWidget in free ride. */
+	TSharedRef<SWidget> BuildCareerGoals(bool bTouch, float& OutHeight) const;
 	TSharedPtr<SButton> SlateSettingsButton;
 	TSharedPtr<SButton> SlateMainMenuButton;
 	TSharedPtr<SButton> SlateQuitButton;

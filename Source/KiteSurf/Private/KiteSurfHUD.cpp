@@ -22,7 +22,10 @@
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
+#include "Career/CareerCatalog.h"
+#include "Career/CareerRules.h"
 #include "Career/CareerSessionDirector.h"
+#include "Career/CareerSubsystem.h"
 #include "School/LessonDirector.h"
 #include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
@@ -607,16 +610,22 @@ void AKiteSurfHUD::DrawHUD()
 		DrawRotateCue();
 		UpdateLandingCard(RiderPawn->GetBoardMovement(), DeltaTime);
 	}
-	UpdateJumpGuide(RiderPawn, bLesson);
+	// The results card has the screen's middle down to the guide's place: no cue under it.
+	UpdateJumpGuide(RiderPawn, bLesson || CareerView.bCard);
 
 	// The top centre: the session or heat row first, then the lesson panel, then the jump readout and the trick card under them.
 	const UWorld* World = GetWorld();
 	const UTrickSessionSubsystem* Sessions = World ? World->GetSubsystem<UTrickSessionSubsystem>() : nullptr;
 	const UFreestyleHeatSubsystem* Heats = World ? World->GetSubsystem<UFreestyleHeatSubsystem>() : nullptr;
-	const ACareerSessionDirector* CareerDirector = FindCareerDirector();
-	const bool bRow = (Sessions && Sessions->IsSessionActive()) || (Heats && Heats->IsHeatActive())
-		|| (CareerDirector && !CareerDirector->GetStatusLine().IsEmpty());
+	const bool bRow = (Sessions && Sessions->IsSessionActive()) || (Heats && Heats->IsHeatActive());
 	float ReadoutTop = Layout.TopY + (bRow ? Layout.Px(58.0f) : Layout.Px(4.0f));
+	// The career session (one mode at a time with those): Buzz's battery and the goal pips, in their place.
+	UpdateCareerLayer(DeltaTime);
+	const float CareerRowBottom = DrawCareerRow(Layout.TopY);
+	if (CareerRowBottom > Layout.TopY)
+	{
+		ReadoutTop = CareerRowBottom + Layout.Px(10.0f);
+	}
 	float LessonCardTop = ScreenH * 0.26f;
 	if (bLesson)
 	{
@@ -642,7 +651,6 @@ void AKiteSurfHUD::DrawHUD()
 
 	// The best-three session: its clock and counting jumps at the top, then its results card.
 	DrawSession(ScreenW, ScreenH);
-	DrawCareerSession(ScreenW);
 
 	// The freestyle heat (T3.6): its row at the top, the counting list at the right, then its results card.
 	UpdateHeatNotice();
@@ -653,6 +661,8 @@ void AKiteSurfHUD::DrawHUD()
 
 	// A lesson's result card: stars, the result, the best, and its buttons (NEXT / RETRY / EASIER / LESSON MENU).
 	DrawLessonResultCard(LessonCardTop);
+	// The career session's results card: the clip, the goals, the followers, Brock's bar and its pills.
+	DrawCareerCard();
 
 	// kitesurf.HUD.Debug 1: the frame rate and raw telemetry, over everything.
 	DrawDebugOverlay();
@@ -2045,41 +2055,210 @@ ACareerSessionDirector* AKiteSurfHUD::FindCareerDirector() const
 	return Cached;
 }
 
-void AKiteSurfHUD::DrawCareerSession(float ScreenW)
+void AKiteSurfHUD::UpdateCareerLayer(float DeltaTime)
 {
-	const ACareerSessionDirector* Director = FindCareerDirector();
-	if (!Director)
+	ACareerSessionDirector* Director = FindCareerDirector();
+	CareerInput = CareerHUD::Gather(Director);
+	// A jump's readout and trick card have the middle of the screen until they fade: the results card waits for them.
+	CareerInput.bAirborne = CareerInput.bAirborne || !JumpReadoutText.IsEmpty() || !JumpCardText.IsEmpty() || !TickerText.IsEmpty();
+	if (!Director || CareerInput.Phase == ECareerSessionPhase::Idle)
 	{
+		CareerView = FCareerHUDView();
+		CareerCardGeometry = FCareerCardGeometry();
+		CareerNoticeQueue.Reset();
+		SeenCareerDirector.Reset();
+		SeenCareerRunSerial = -1;
 		return;
 	}
-	// Goals banking, the start and the end, on the notice line.
-	if (SeenCareerNoticeDirector.Get() != Director || SeenCareerNoticeSerial != Director->GetNoticeSerial())
+	// A new run: its numbers start again, and its start is said ("Mirror Lagoon: Something with a grab").
+	const bool bFinished = CareerInput.Phase == ECareerSessionPhase::Finished;
+	if (SeenCareerDirector.Get() != Director || SeenCareerRunSerial != Director->GetRunSerial())
 	{
-		SeenCareerNoticeDirector = const_cast<ACareerSessionDirector*>(Director);
-		SeenCareerNoticeSerial = Director->GetNoticeSerial();
-		if (!Director->GetNotice().IsEmpty())
+		SeenCareerDirector = Director;
+		SeenCareerRunSerial = Director->GetRunSerial();
+		SeenCareerValues.Reset();
+		SeenCareerBanked.Reset();
+		CareerNoticeQueue.Reset();
+		CareerResultsAge = 0.0f;
+		CareerPipAge = 100.0f;
+		if (!bFinished)
 		{
-			ShowNotice(Director->GetNotice());
+			CareerNoticeQueue.Add(FString::Printf(TEXT("%s: %s"), *CareerInput.StopTitle, *CareerInput.SessionTitle));
 		}
 	}
-	const FString Line = Director->GetStatusLine();
-	if (Line.IsEmpty() || !Canvas)
+	for (const FCareerHUDGoal& Goal : CareerInput.Goals)
+	{
+		// A goal banked: its line, with its tier ("SOLID: Back roll"). Two at one landing get a line each.
+		if (Goal.bBankedThisRun && !SeenCareerBanked.Contains(Goal.Id))
+		{
+			SeenCareerBanked.Add(Goal.Id);
+			CareerNoticeQueue.Add(FString::Printf(TEXT("%s: %s"), *ACareerSessionDirector::TierLabel(Goal.Tier), *Goal.Title));
+			CareerPipAge = 0.0f;
+		}
+		// A counted goal that moved without banking: its number, once per change.
+		float& Seen = SeenCareerValues.FindOrAdd(Goal.Id);
+		if (!FMath::IsNearlyEqual(Seen, Goal.Value, 0.001f))
+		{
+			const FString Line = bFinished ? FString() : CareerHUD::ProgressLine(Goal, Seen);
+			if (!Line.IsEmpty())
+			{
+				CareerNoticeQueue.Add(Line);
+			}
+			Seen = Goal.Value;
+		}
+	}
+	CareerPipAge += DeltaTime;
+	CareerNoticeHold = FMath::Max(CareerNoticeHold - DeltaTime, 0.0f);
+	// One line at a time, two seconds each, and never while the rider is in the air.
+	if (CareerNoticeQueue.Num() > 0 && CareerNoticeHold <= 0.0f && !CareerInput.bAirborne)
+	{
+		ShowNotice(CareerNoticeQueue[0]);
+		CareerNoticeQueue.RemoveAt(0);
+		CareerNoticeHold = 2.0f;
+	}
+	CareerResultsAge = bFinished && !CareerInput.bAirborne ? CareerResultsAge + DeltaTime : (bFinished ? CareerResultsAge : 0.0f);
+	CareerView = CareerHUD::BuildView(CareerInput, CareerResultsAge);
+	if (!CareerView.bCard)
+	{
+		CareerCardGeometry = FCareerCardGeometry();
+	}
+}
+
+float AKiteSurfHUD::DrawCareerRow(float Top)
+{
+	if (!CareerView.bRow || !Canvas)
+	{
+		return Top;
+	}
+	// A pip swells for a moment when its goal banks.
+	const float PipPop = 1.0f - FMath::Clamp(CareerPipAge / 0.6f, 0.0f, 1.0f);
+	const FCareerRowGeometry Row = CareerHUD::DrawRow(Canvas, CareerView, Layout, PipPop);
+	return Row.IsValid() ? static_cast<float>(Row.Box.Max.Y) : Top;
+}
+
+void AKiteSurfHUD::DrawCareerCard()
+{
+	if (!CareerView.bCard || !Canvas)
 	{
 		return;
 	}
-	// One row at the top centre, where the best-three session's clock goes (one mode at a time).
-	const float UiScale = FMath::Max(Layout.Scale, 0.85f);
-	const float Scale = 1.25f * UiScale;
-	float W = 0.0f;
-	float H = 0.0f;
-	GetTextSize(Line, W, H, nullptr, Scale);
-	const float X = ScreenW * 0.5f - W * 0.5f;
-	const float Y = Layout.TopY;
-	const float Pad = 10.0f * UiScale;
-	const FBox2D RowBox(FVector2D(X - Pad * 1.8f, Y - Pad * 0.6f), FVector2D(X + W + Pad * 1.8f, Y + H + Pad * 0.6f));
-	KiteHUDDraw::RoundedRect(Canvas, RowBox, RowBox.GetSize().Y * 0.5f, KiteHUDPalette::GlassStrong, 1.5f);
-	const bool bHurry = Director->GetPhase() == ECareerSessionPhase::Overtime || (Director->IsRunActive() && Director->GetBatterySecondsLeft() <= 10.0f);
-	DrawText(Line, bHurry ? FLinearColor(1.0f, 0.55f, 0.2f) : KiteHUDPalette::Gold, X, Y, nullptr, Scale);
+	bool Pressed[SKiteLessonCardInput::MaxButtons] = {};
+	for (int32 I = 0; I < SKiteLessonCardInput::MaxButtons; ++I)
+	{
+		Pressed[I] = LessonCardInput.IsValid() && LessonCardInput->IsButtonPressed(I);
+	}
+	CareerCardGeometry = CareerHUD::DrawCard(Canvas, CareerView, Layout, GetLessonCardMinButtonHeight(), TConstArrayView<bool>(Pressed, SKiteLessonCardInput::MaxButtons));
+	CareerCardFrame = GFrameCounter;
+	// The Canvas is drawn inside the platform's safe zone: where its origin lands in the whole viewport.
+	FMargin Applied(0.0f);
+	if (Canvas->CachedDisplayWidth > 0 && Canvas->CachedDisplayHeight > 0)
+	{
+		const float FullW = Canvas->ClipX + Canvas->SafeZonePadX + Canvas->SafeZonePadEX;
+		const float FullH = Canvas->ClipY + Canvas->SafeZonePadY + Canvas->SafeZonePadEY;
+		const float SX = FullW / Canvas->CachedDisplayWidth;
+		const float SY = FullH / Canvas->CachedDisplayHeight;
+		Applied = FMargin(Canvas->SafeZonePadX * SX, Canvas->SafeZonePadY * SY, Canvas->SafeZonePadEX * SX, Canvas->SafeZonePadEY * SY);
+	}
+	LessonCardCanvasOrigin = FVector2D(Applied.Left, Applied.Top);
+	LessonCardViewSize = Layout.Screen + FVector2D(Applied.Left + Applied.Right, Applied.Top + Applied.Bottom);
+	if (CareerCardGeometry.IsValid() && CareerCardGeometry.Buttons.Num() > 0)
+	{
+		EnsureLessonCardInput();
+	}
+}
+
+void AKiteSurfHUD::LayOutCareerCard(const FKiteHUDLayout& InLayout, float MinButtonHeight)
+{
+	CareerCardGeometry = CareerHUD::ComputeCard(CareerView, InLayout, MinButtonHeight);
+	CareerCardFrame = GFrameCounter;
+	LessonCardCanvasOrigin = FVector2D::ZeroVector;
+	LessonCardViewSize = InLayout.Screen;
+}
+
+bool AKiteSurfHUD::IsCareerCardInputLive() const
+{
+	if (!CareerView.bCard || !CareerCardGeometry.IsValid() || CareerCardGeometry.Buttons.Num() == 0 || GFrameCounter > CareerCardFrame + 2)
+	{
+		return false;
+	}
+	// Under the pause menu the card waits.
+	const UWorld* World = GetWorld();
+	return !(World && World->IsPaused());
+}
+
+bool AKiteSurfHUD::HandleCareerAction(ECareerCardAction Action)
+{
+	ACareerSessionDirector* Director = FindCareerDirector();
+	if (!Director)
+	{
+		return false;
+	}
+	UCareerSubsystem* Career = Director->GetCareerSubsystem();
+	bool bDone = false;
+	switch (Action)
+	{
+	case ECareerCardAction::Retry:
+		bDone = Director->Retry();
+		break;
+	case ECareerCardAction::Next:
+		if (Career)
+		{
+			const FName StopId = Director->GetStopId();
+			const FName Next = CareerRules::NextSession(Career->GetSave(), StopId, Director->GetSessionId(), CareerCatalog::Get());
+			// The rider is at the stop already: its lock is not asked again.
+			bDone = !Next.IsNone() && Career->StartSession(StopId, Next, true);
+		}
+		break;
+	case ECareerCardAction::Map:
+		if (Career)
+		{
+			Career->LeaveForMap(GetWorld());
+			bDone = true;
+		}
+		break;
+	}
+	if (bDone)
+	{
+		// The card is gone: its pills stop taking taps until it is drawn again.
+		CareerCardGeometry = FCareerCardGeometry();
+		CachedCareerDirector.Reset();
+	}
+	return bDone;
+}
+
+FBox2D AKiteSurfHUD::GetCardButtonViewBox(int32 Index) const
+{
+	if (CareerView.bCard && CareerCardGeometry.IsValid())
+	{
+		if (!CareerCardGeometry.Buttons.IsValidIndex(Index) || LessonCardViewSize.X < 1.0 || LessonCardViewSize.Y < 1.0)
+		{
+			return FBox2D(ForceInit);
+		}
+		const FBox2D& Box = CareerCardGeometry.Buttons[Index];
+		return FBox2D((Box.Min + LessonCardCanvasOrigin) / LessonCardViewSize, (Box.Max + LessonCardCanvasOrigin) / LessonCardViewSize);
+	}
+	return GetLessonCardButtonViewBox(Index);
+}
+
+bool AKiteSurfHUD::IsCardInputLive() const
+{
+	return IsCareerCardInputLive() || IsLessonCardInputLive();
+}
+
+bool AKiteSurfHUD::PressCardButton(int32 Index)
+{
+	if (CareerView.bCard && CareerCardGeometry.IsValid())
+	{
+		if (!CareerView.CardButtons.IsValidIndex(Index))
+		{
+			return false;
+		}
+		const FCareerCardButton Button = CareerView.CardButtons[Index];
+		const bool bDone = HandleCareerAction(Button.Action);
+		UE_LOG(LogKiteCareer, Display, TEXT("HUD: results card button %s pressed: %s"), *Button.Label, bDone ? TEXT("done") : TEXT("nothing to do"));
+		return bDone;
+	}
+	return PressLessonCardButton(Index);
 }
 
 ALessonDirector* AKiteSurfHUD::FindLessonDirector() const

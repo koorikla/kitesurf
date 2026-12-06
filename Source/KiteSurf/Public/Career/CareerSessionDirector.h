@@ -46,7 +46,8 @@ enum class ECareerSessionPhase : uint8
  *   (Retry, ExitToFreeRide, another session or a lesson starting) is recorded as an attempt that
  *   scored nothing.
  *
- * Draws nothing: the HUD reads GetStatusLine and the notices (the real session HUD is CR3). Runs
+ * Draws nothing: AKiteSurfHUD reads it through CareerHUD::Gather (the battery, the pips, the bank lines
+ * and the results card, CR3). Runs
  * without a renderer, so tests drive it under -nullrhi by calling UpdateSession after each pawn tick.
  */
 UCLASS()
@@ -85,6 +86,9 @@ public:
 	/** Starts the session again from its set-up. Goals banked so far stay banked. */
 	UFUNCTION(BlueprintCallable, Category = "Career")
 	bool Retry();
+
+	/** Starts the session again with Seconds on the battery (kitesurf.Career battery <s>: a short run to look at the results card). */
+	bool RestartWithBattery(float Seconds);
 
 	/** Gives the run up if it is going, puts back what the set-up changed and removes the director. */
 	UFUNCTION(BlueprintCallable, Category = "Career")
@@ -155,10 +159,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Career")
 	int32 GetGoalsBanked() const;
 
+	// --- The results card (CR3). ---
+
+	/** Goes up with every run started (BeginSession, Retry): the HUD starts its run state again. */
+	int32 GetRunSerial() const { return RunSerial; }
+	/** The career's followers when the run started. */
+	int32 GetFollowersAtStart() const { return FollowersAtStart; }
+	/** The session's best score before this run, and whether it had one. */
+	float GetPreviousBest() const { return PreviousBest; }
+	bool HadPreviousBest() const { return bHadPreviousBest; }
+	/** The finished run raised the session's best. */
+	bool IsNewBest() const { return Phase == ECareerSessionPhase::Finished && bNewBest; }
+
 	/**
-	 * One line for the HUD until CR3's session HUD: the stop and session, the battery clock, the
+	 * One line for the console and the log: the stop and session, the battery clock, the
 	 * score and the goals banked ("MIRROR LAGOON 1  2:14  12.3 pts  goals 1/4"); "BATTERY DEAD ..."
-	 * for ResultsShowSeconds after the end; empty otherwise.
+	 * for ResultsShowSeconds after the end; empty otherwise. The HUD draws CareerHUD's row and card instead.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Career")
 	FString GetStatusLine() const;
@@ -226,6 +242,11 @@ private:
 	int32 SeenLoopRecords = 0;
 	int32 CompletedLoops = 0;
 	TArray<FName> BankedThisRun;
+	int32 RunSerial = 0;
+	int32 FollowersAtStart = 0;
+	float PreviousBest = 0.0f;
+	bool bHadPreviousBest = false;
+	bool bNewBest = false;
 
 	FString Notice;
 	int32 NoticeSerial = 0;

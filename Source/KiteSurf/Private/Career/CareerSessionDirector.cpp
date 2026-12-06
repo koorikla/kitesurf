@@ -203,9 +203,20 @@ void ACareerSessionDirector::StartRun()
 	Tracker.Begin(Session, Telemetry);
 	Tracker.TakeNewlyMet();
 
+	++RunSerial;
+	bNewBest = false;
+	FollowersAtStart = 0;
+	PreviousBest = 0.0f;
+	bHadPreviousBest = false;
 	if (UCareerSubsystem* Career = GetCareer())
 	{
 		Career->VisitStop(Stop.Id);
+		// What the results card measures the run against (CR3).
+		FollowersAtStart = Career->GetFollowers();
+		const FCareerStopRecord* StopRecord = Career->GetSave().FindStop(Stop.Id);
+		const FCareerSessionRecord* Run = StopRecord ? StopRecord->FindSession(Session.Id) : nullptr;
+		PreviousBest = Run ? Run->BestScore : 0.0f;
+		bHadPreviousBest = Run && Run->BestScore > 0.0f;
 	}
 	UE_LOG(LogKiteCareer, Display, TEXT("Session %s at %s: begin. Battery %.0f s, wind %.0f kn, kite %s %.0f m2, board %s, %d of %d goals banked"),
 		*Session.Id.ToString(), *Stop.Id.ToString(), BestThree.GetDuration(), Stop.Loadout.WindKnots,
@@ -394,7 +405,7 @@ void ACareerSessionDirector::FinishRun()
 {
 	const float Total = BestThree.GetTotal();
 	Phase = ECareerSessionPhase::Finished;
-	bool bNewBest = false;
+	bNewBest = false;
 	if (UCareerSubsystem* Career = GetCareer())
 	{
 		bNewBest = Career->RecordRun(Session.Id, Total);
@@ -428,6 +439,17 @@ bool ACareerSessionDirector::Retry()
 	}
 	UE_LOG(LogKiteCareer, Display, TEXT("Session %s: retry"), *Session.Id.ToString());
 	return BeginSession(Stop, Session, Rider.Get());
+}
+
+bool ACareerSessionDirector::RestartWithBattery(float Seconds)
+{
+	if (Phase == ECareerSessionPhase::Idle || !Rider.IsValid())
+	{
+		return false;
+	}
+	FCareerSessionDef Short = Session;
+	Short.BatterySeconds = FMath::Max(Seconds, 1.0f);
+	return BeginSession(Stop, Short, Rider.Get());
 }
 
 void ACareerSessionDirector::ExitToFreeRide()

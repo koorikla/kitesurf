@@ -261,4 +261,9 @@ namespace KiteHUDDraw
 	KITESURF_API FVector2D Text(UCanvas* Canvas, const FString& Text, const FVector2D& Position, float SizePx, EKiteHUDFont Font, const FLinearColor& Color, EKiteHUDAlign Align = EKiteHUDAlign::Left, bool bShadow = true);
 	/** A rounded pill with a label in it, centred on CentreX with its top at Top; returns its box. */
 	KITESURF_API FBox2D Chip(UCanvas* Canvas, const FString& Label, float CentreX, float Top, float SizePx, const FLinearColor& Ink, const FLinearColor& Fill, float Scale);
+	/**
+	 * A card's tappable pill filling Box, its label centred: gold when bPrimary, glass with a soft rim
+	 * otherwise; bDown (a finger on it) sinks it a little. The look of the kite school's result card buttons.
+	 */
+	KITESURF_API void PillButton(UCanvas* Canvas, const FBox2D& Box, const FString& Label, float SizePx, bool bPrimary, bool bDown, float Scale);
 }

@@ -47,6 +47,12 @@ namespace CareerRules
 	KITESURF_API bool IsChallengeOpen(const FCareerSave& Save, FName StopId, const FCareerData& Data);
 	/** Where CONTINUE goes: the last stop played when it is still open, else the furthest open stop on the road; None with no road. */
 	KITESURF_API FName ContinueStop(const FCareerSave& Save, const FCareerData& Data);
+	/**
+	 * The results card's NEXT (docs/story.md section 7): the stop's next session after SessionId, going
+	 * round, that still has a goal to bank; None when every other session is done (the map, then).
+	 */
+	KITESURF_API FName NextSession(const FCareerSave& Save, FName StopId, FName SessionId, const FCareerData& Data);
+
 	/** Share of the road done, 0 to 1: goals banked, stamps and the crown over all there are on the playable stops. */
 	KITESURF_API float Completion(const FCareerSave& Save, const FCareerData& Data);
 

@@ -185,9 +185,9 @@ struct FCareerCardGeometry
 
 /**
  * A character card on the water (docs/story.md section 7, CR5): a round portrait, a name and one line, small,
- * at the bottom of the screen left of the rider's column: beside the jump guide's pill and the notices, which
- * keep the middle, clear of the rider, the trick card at the top, the battery row and the touch controls. Up
- * only while FCareerCardQueue has a card on screen, which it never has in the air.
+ * low on the screen just left of the rider's column and above the jump guide's row: clear of the rider, the
+ * guide's pill, the trick card at the top, the battery row and the touch controls; the notices move right of
+ * it. Up only while FCareerCardQueue has a card on screen, which it never has in the air.
  */
 struct KITESURF_API FCareerCharacterCardView
 {
@@ -224,12 +224,15 @@ namespace CareerHUD
 
 	/** The card on screen as the HUD draws it; not visible for null. Age and Life: FCareerCardQueue's. */
 	KITESURF_API FCareerCharacterCardView BuildCharacterCard(const FCareerCard* Card, float Age, float Life);
-	/** Design px kept free each side of the screen's middle, where the rider, the jump guide and the notices are. */
-	inline constexpr float CharacterCardRiderGap = 120.0f;
+	/** Design px kept free left of the screen's middle: the rider's column. */
+	inline constexpr float CharacterCardRiderGap = 60.0f;
+	/** Design px the card stands above the bottom stack's baseline: the jump guide's tallest pill (48 px) and a gap. */
+	inline constexpr float CharacterCardLift = 56.0f;
 	/**
-	 * The card on the bottom-centre stack's baseline (FKiteHUDLayout::AlertBottomY), its right edge
-	 * CharacterCardRiderGap left of the screen's middle, its left end past the touch controls and gauges at that
-	 * height; the line wraps to two rows and shrinks before it would leave that stretch.
+	 * The card beside the rider: its bottom CharacterCardLift above the bottom-centre stack's baseline
+	 * (FKiteHUDLayout::AlertBottomY), so the jump guide's pill has the row under it; its right edge
+	 * CharacterCardRiderGap left of the screen's middle; its left end past the touch controls and gauges at that
+	 * height. The line wraps to two rows and shrinks before it would leave that stretch.
 	 */
 	KITESURF_API FCareerCharacterCardGeometry ComputeCharacterCard(const FCareerCharacterCardView& View, const FKiteHUDLayout& Layout);
 	/** Draws it (Portrait may be null: the ring and the initial alone). */

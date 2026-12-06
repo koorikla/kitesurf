@@ -780,6 +780,7 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 		// Every card of the table.
 		float Narrowest = 1e9f;
 		float Smallest = 1e9f;
+		float Leftmost = 1e9f;
 		for (const FCareerCard& Card : CareerCards::Cards())
 		{
 			const FCareerCharacterCardView View = CareerHUD::BuildCharacterCard(&Card, 1.0f, 4.0f);
@@ -797,7 +798,7 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 				TestFalse(Where + TEXT(": clear of the trick card's place"), TrickCard.Intersect(Box) && TrickCard.Overlap(Box).GetArea() > 1.0);
 				TestFalse(Where + TEXT(": clear of the jump guide's pill"), Guide.Intersect(Box) && Guide.Overlap(Box).GetArea() > 1.0);
 				TestTrue(Where + TEXT(": left of the rider's column"), Box.Max.X <= 0.5 * Canvas.X - Layout.Px(CareerHUD::CharacterCardRiderGap) + 0.5);
-				TestTrue(Where + TEXT(": on the bottom stack's baseline"), FMath::IsNearlyEqual(static_cast<float>(Box.Max.Y), Layout.AlertBottomY, 0.5f));
+				TestTrue(Where + TEXT(": above the jump guide's row"), Box.Max.Y <= Guide.Min.Y + 0.5);
 				for (const FBox2D& Gauge : Layout.GetGaugeBoxes())
 				{
 					TestFalse(Where + TEXT(": clear of the gauges"), Gauge.Intersect(Box) && Gauge.Overlap(Box).GetArea() > 1.0);
@@ -814,13 +815,14 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 				TestTrue(Where + TEXT(": the portrait is inside the card"), G.PortraitCentre.X - G.PortraitRadius >= Box.Min.X && G.PortraitCentre.Y - G.PortraitRadius >= Box.Min.Y - 0.5
 					&& G.PortraitCentre.Y + G.PortraitRadius <= Box.Max.Y + 0.5 && G.PortraitCentre.X + G.PortraitRadius < G.NameAt.X);
 				Narrowest = FMath::Min(Narrowest, static_cast<float>(Box.GetSize().X));
+				Leftmost = FMath::Min(Leftmost, static_cast<float>(Box.Min.X));
 				Smallest = FMath::Min(Smallest, G.RowSize);
 			}
 		}
 		// Readable: the line is never shrunk below the HUD's caption size less a fifth, about 11 pt on the phone.
 		TestTrue(Name + FString::Printf(TEXT(": the smallest line is readable (%.1f px at scale %.2f)"), Smallest, Layout.Scale), Smallest >= 0.8f * Layout.Px(KiteHUDType::Caption));
-		AddInfo(FString::Printf(TEXT("%s: canvas %.0fx%.0f, scale %.2f, smallest line %.1f px, narrowest card %.0f px, guide top %.0f, alert bottom %.0f, trick card to %.0f"),
-			*Name, Canvas.X, Canvas.Y, Layout.Scale, Smallest, Narrowest, Guide.Min.Y, Layout.AlertBottomY, TrickCard.Max.Y));
+		AddInfo(FString::Printf(TEXT("%s: canvas %.0fx%.0f, scale %.2f, smallest line %.1f px, narrowest card %.0f px, leftmost edge %.0f, guide top %.0f, alert bottom %.0f, trick card to %.0f"),
+			*Name, Canvas.X, Canvas.Y, Layout.Scale, Smallest, Narrowest, Leftmost, Guide.Min.Y, Layout.AlertBottomY, TrickCard.Max.Y));
 	}
 	return true;
 }

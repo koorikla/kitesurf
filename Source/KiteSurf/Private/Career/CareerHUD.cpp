@@ -767,14 +767,14 @@ FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharac
 	}
 	const float Pad = L.Px(10.0f);
 	const float Diameter = L.Px(52.0f);
-	const float Bottom = L.AlertBottomY;
+	const float Bottom = L.AlertBottomY - L.Px(CharacterCardLift);
 	const float ScreenCX = 0.5f * static_cast<float>(L.Screen.X);
 	G.NameSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption - 2.0f));
 	G.RowSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption));
 	// Its tallest (two rows), to find what stands beside it.
 	const float TallH = FMath::Max(Diameter, G.NameSize * 1.25f + 2.0f * G.RowSize * 1.25f) + 2.0f * Pad;
-	// From the rider's column leftwards: the rider, the jump guide and the notice pills have the middle. The
-	// left end is the safe area's, or the right edge of a touch control or gauge standing at this height.
+	// From the rider's column leftwards, above the jump guide's row. The left end is the safe area's, or the
+	// right edge of a touch control or gauge standing at this height.
 	const float Right = ScreenCX - L.Px(CharacterCardRiderGap);
 	float Left = static_cast<float>(L.Safe.Min.X);
 	TArray<FBox2D> Beside = L.Reserved;

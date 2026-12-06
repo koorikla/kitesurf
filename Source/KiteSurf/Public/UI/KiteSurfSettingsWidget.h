@@ -151,6 +151,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleJumpGuide();
 
+	/**
+	 * UNLOCK EVERYTHING (docs/story.md section 5): every kite, board, rider, spot and wind in free
+	 * ride, for anyone who only wants to ride. Off by default; applies at once (UCareerSubsystem::
+	 * SetUnlockAll) and gives or takes no career progress.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Settings")
+	bool bUnlockAll = false;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ToggleUnlockAll();
+
+	/** Tests hand in a career; otherwise the game instance's. */
+	void SetCareerSubsystem(class UCareerSubsystem* InCareer);
+
 	/** How much a tilt of the phone does: steps through UKiteSurfGameInstance::GetTiltSensitivitySteps. */
 	UPROPERTY(BlueprintReadOnly, Category = "Settings")
 	float TiltSensitivity = 1.0f;
@@ -303,6 +317,11 @@ private:
 	TSharedPtr<STextBlock> SlateTouchPowerText;
 	TSharedPtr<SButton> SlateJumpGuideButton;
 	TSharedPtr<STextBlock> SlateJumpGuideText;
+	UPROPERTY(Transient)
+	TObjectPtr<class UCareerSubsystem> CareerOverride;
+	class UCareerSubsystem* GetCareer() const;
+	TSharedPtr<SButton> SlateUnlockAllButton;
+	TSharedPtr<STextBlock> SlateUnlockAllText;
 	TSharedPtr<SButton> SlateTiltSensitivityButton;
 	TSharedPtr<STextBlock> SlateTiltSensitivityText;
 

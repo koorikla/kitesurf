@@ -18,7 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnShackGear);
  * is the kite school's lesson menu and GEAR the gear screen, both unchanged; the menu that opened
  * the shack opens them and comes back here when they close. The trick book has no screen yet.
  *
- * The navigator's items, top to bottom: TIPS, GEAR, BACK.
+ * Under GEAR, the sponsor tier cards (CR6), read-only. The navigator's items, top to bottom: TIPS, GEAR, BACK.
  */
 UCLASS()
 class KITESURF_API UKiteSurfShackWidget : public UUserWidget

@@ -1,5 +1,10 @@
 #include "UI/KiteSurfShackWidget.h"
 #include "UI/KiteSurfGameInstance.h"
+#include "Career/CareerCatalog.h"
+#include "Career/CareerGear.h"
+#include "Career/CareerHUD.h"
+#include "Career/CareerSubsystem.h"
+#include "Widgets/Layout/SBorder.h"
 #include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfMenuLayout.h"
 #include "UI/KiteSurfMenuStyle.h"
@@ -148,6 +153,70 @@ TSharedRef<SWidget> UKiteSurfShackWidget::RebuildWidget()
 				return GI ? FText::FromString(GI->GetLoadoutSummary()) : LOCTEXT("GearCaption", "Wind, kite, board and rider");
 			}))
 		];
+
+	// The sponsor's tier cards (docs/story.md section 5): reached ones, the next with the followers to
+	// go, the rest dimmed. Read-only: tiers give looks, and the looks arrive with their art.
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+	const int32 Followers = Career ? Career->GetFollowers() : 0;
+	Column->AddSlot()
+		.AutoHeight()
+		.Padding(30.0f, 4.0f, 30.0f, 4.0f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(FString::Printf(TEXT("SPONSOR  ·  %s followers"), *CareerHUD::FormatCount(Followers))))
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+			.ColorAndOpacity(KiteHUDPalette::Gold)
+		];
+	for (const FCareerTierCard& Card : CareerGear::TierCards(Followers, CareerCatalog::Get()))
+	{
+		const FLinearColor Ink = Card.bReached || Card.bNext ? KiteHUDPalette::Ink : KiteHUDPalette::InkDim;
+		const FString Right = Card.bNext ? FString::Printf(TEXT("%s to go"), *CareerHUD::FormatCount(Card.ToGo))
+			: (Card.bReached ? FString(TEXT("reached")) : CareerHUD::FormatCount(Card.Followers));
+		Column->AddSlot()
+			.AutoHeight()
+			.Padding(30.0f, 2.0f)
+			[
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+				.BorderBackgroundColor(Card.bNext ? FLinearColor(KiteHUDPalette::Gold.R, KiteHUDPalette::Gold.G, KiteHUDPalette::Gold.B, 0.16f)
+					: FLinearColor(1.0f, 1.0f, 1.0f, Card.bReached ? 0.08f : 0.03f))
+				.Padding(FMargin(10.0f, 5.0f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot()
+						.FillWidth(1.0f)
+						[
+							SNew(STextBlock)
+							.Text(Card.Title)
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", Layout.bTouch ? 14 : 12))
+							.ColorAndOpacity(Ink)
+						]
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(Right))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 13 : 11))
+							.ColorAndOpacity(Card.bNext ? KiteHUDPalette::Gold : KiteHUDPalette::InkDim)
+						]
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(Card.Gifts))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 12 : 10))
+						.ColorAndOpacity(KiteHUDPalette::InkDim)
+						.AutoWrapText(true)
+					]
+				]
+			];
+	}
 
 	const TSharedRef<SScrollBox> Scroll = KiteSurfMenuLayout::MakeScrollBox();
 	Scroll->AddSlot()[Column];

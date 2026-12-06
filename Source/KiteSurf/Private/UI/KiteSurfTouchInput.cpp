@@ -377,6 +377,13 @@ FVector2D FKiteTouchStick::GetValue() const
 	return IsActive() ? KiteTouch::StickValue(Finger - Origin, Radius, DeadzoneFraction) : FVector2D::ZeroVector;
 }
 
+float KiteTouch::TrickStickX(float StickRight, float DeadzoneFraction)
+{
+	const float Dead = FMath::Clamp(DeadzoneFraction, 0.0f, 0.95f);
+	const float Beyond = FMath::Clamp(FMath::Abs(StickRight), 0.0f, 1.0f) - Dead;
+	return Beyond <= 0.0f ? 0.0f : FMath::Sign(StickRight) * Beyond / (1.0f - Dead);
+}
+
 FVector2D FKiteTouchStick::GetKnob() const
 {
 	const FVector2D Offset = Finger - Origin;
@@ -428,13 +435,9 @@ void FKiteTouchModel::SetPowerMode(EKiteTouchPowerMode InMode)
 
 bool FKiteTouchModel::IsPowerStickHeld() const
 {
-	if (PowerMode != EKiteTouchPowerMode::Stick || !BoardStick.IsActive() || bBoardStickTrick)
-	{
-		return false;
-	}
-	// In the air a held grab takes the stick's up and down for its zone.
-	const bool bGrabZone = Context.bAirborne && (IsHeld(EKiteTouchButton::GrabFront) || IsHeld(EKiteTouchButton::GrabBack));
-	return !bGrabZone;
+	// A thumb on the stick is the bar whenever it came down: loading, in the air, as a trick touch or under
+	// a grab. The tricks read the stick's sideways throw only (ConsumeFrame).
+	return PowerMode == EKiteTouchPowerMode::Stick && BoardStick.IsActive();
 }
 
 float FKiteTouchModel::GetPowerStickBar() const
@@ -642,7 +645,8 @@ bool FKiteTouchModel::PointerDown(int32 PointerIndex, const FVector2D& At)
 	{
 		// The base is fixed: the thumb's offset from it is the stick's deflection from the first frame.
 		BoardStick.BeginFixed(PointerIndex, Layout.BoardStickHome, At);
-		// Touched down while loading or in the air: the trick stick (IA_Rotate held with it).
+		// Touched down while loading or in the air: the trick stick (IA_Rotate held with it). Its up and
+		// down is still the bar.
 		bBoardStickTrick = bTrickButtons && (Context.bAirborne || IsJumpDown());
 		// The thumb is back: whatever return the bar was owed is the stick's to decide now.
 		bPowerReturnPending = false;
@@ -732,11 +736,30 @@ FKiteTouchFrame FKiteTouchModel::ConsumeFrame()
 	Frame.BoardStick = BoardStick.GetValue();
 	if (PowerMode == EKiteTouchPowerMode::Stick)
 	{
-		const bool bGrabZone = Context.bAirborne && BoardStick.IsActive() && (IsHeld(EKiteTouchButton::GrabFront) || IsHeld(EKiteTouchButton::GrabBack));
-		if (!IsBoardStickTrick() && !bGrabZone)
+		// The stick's up and down is the bar, always: nothing below reads the thumb's height.
+		const bool bFront = IsHeld(EKiteTouchButton::GrabFront);
+		const bool bBack = IsHeld(EKiteTouchButton::GrabBack);
+		const float Right = BoardStick.Radius > KINDA_SMALL_NUMBER ? static_cast<float>(BoardStick.GetOffset().X) / BoardStick.Radius : 0.0f;
+		if (Context.bAirborne && BoardStick.IsActive() && (bFront || bBack))
 		{
-			// The stick's up and down is the bar, not the rider's weight. The lean back a load is taught
-			// with comes with the load instead.
+			// A grab's zone from the sideways throw and the hand (the pawn reads the stick in the rotation's
+			// axes: X towards the rider's back the heel edge, Y up the nose, down the tail). Towards the back:
+			// the heel edge. Towards the chest: the hand's own end of the board, the nose for the front hand
+			// and the tail for the back. Centred: the toe edge. Both hands (the board-off): towards the chest
+			// the superman, towards the back the board pass.
+			const float Side = KiteTouch::TrickStickX(Right);
+			const bool bTowardsChest = Side * Context.ScreenBackSign < 0.0f;
+			const float End = (bFront && bBack) || bFront ? 1.0f : -1.0f;
+			Frame.BoardStick = bTowardsChest ? FVector2D(0.0f, End * FMath::Abs(Side)) : FVector2D(Side, 0.0f);
+		}
+		else if (IsBoardStickTrick())
+		{
+			// The rotation: the sideways throw alone, past a deadzone so that working the bar does not turn the rider.
+			Frame.BoardStick = FVector2D(KiteTouch::TrickStickX(Right), 0.0f);
+		}
+		else
+		{
+			// Not the rider's weight: the lean back a load is taught with comes with the load instead.
 			Frame.BoardStick.Y = (IsJumpDown() && !Context.bAirborne) ? KiteTouchSizes::LoadTailWeight : 0.0f;
 		}
 	}

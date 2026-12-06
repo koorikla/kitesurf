@@ -249,7 +249,7 @@ namespace TrickGripTest
 namespace TrickGripTest
 {
 	/** How a sent pop is flown down. */
-	struct FPopPlan
+	struct FSentPopPlan
 	{
 		bool bUnhook = true;
 		/** Crouch (the load button) from the top of the jump to the touchdown. */
@@ -262,7 +262,7 @@ namespace TrickGripTest
 	};
 
 	/** The moment before the board touches. */
-	struct FTouchdown
+	struct FSentPopTouchdown
 	{
 		bool bTookOff = false;
 		bool bLanded = false;
@@ -285,9 +285,9 @@ namespace TrickGripTest
 	};
 
 	/** Rides to 6 s (unhooked from 0.5 s, or hooked in), loads for 0.5 s with the kite sent, pops, and flies the plan to the water and 3 s on. */
-	inline FTouchdown FlySentPop(FGripRide& Ride, const FPopPlan& Plan, const TCHAR* Name = TEXT(""))
+	inline FSentPopTouchdown FlySentPop(FGripRide& Ride, const FSentPopPlan& Plan, const TCHAR* Name = TEXT(""))
 	{
-		FTouchdown Out;
+		FSentPopTouchdown Out;
 		AKiteRiderPawn* Pawn = Ride.Pawn;
 		Ride.SimulateUntil(0.5f);
 		if (Plan.bUnhook)
@@ -369,7 +369,7 @@ namespace TrickGripTest
 		return Out;
 	}
 
-	inline FString Describe(const FTouchdown& O)
+	inline FString Describe(const FSentPopTouchdown& O)
 	{
 		return FString::Printf(TEXT("apex %.1f m, %.1f s in the air, touchdown: sink %.2f m/s, %.1f g, kite clock %.0f, %.0f deg up, %.0f deg in the window, line %.2f BW (most in the air %.2f), approach flown %d, slip to %.2f s, bar lost %d, landed %d %s (%s), crashed %d, %.1f kn after 3 s planing %d"),
 			O.ApexM, O.AirSeconds, O.SinkMS, O.LandingG, O.KiteClockDeg, O.KiteElevationDeg, O.KiteDepthDeg, O.LineBW, O.PeakAirBW, O.bApproach ? 1 : 0, O.PeakSlip, O.bBarLost ? 1 : 0, O.bLanded ? 1 : 0,
@@ -387,7 +387,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTrickSentUnhookedPopLandsAt30Kn, "Kite
 
 bool FKiteSurfTrickSentUnhookedPopLandsAt30Kn::RunTest(const FString& Parameters)
 {
-	auto Fly = [this](const TCHAR* Name, const FPopPlan& Plan, float HighFallSinkMS, FTouchdown& Out)
+	auto Fly = [this](const TCHAR* Name, const FSentPopPlan& Plan, float HighFallSinkMS, FSentPopTouchdown& Out)
 	{
 		FGripRide Ride(30.0f);
 		if (!TestTrue(TEXT("Ride set up"), Ride.IsValid()))
@@ -404,19 +404,19 @@ bool FKiteSurfTrickSentUnhookedPopLandsAt30Kn::RunTest(const FString& Parameters
 		UE_LOG(LogTemp, Display, TEXT("GRIP %s"), *What);
 		return true;
 	};
-	FPopPlan Crouched;
+	FSentPopPlan Crouched;
 	Crouched.bTrace = true;
-	FPopPlan HookedIn;
+	FSentPopPlan HookedIn;
 	HookedIn.bUnhook = false;
-	FPopPlan Standing;
+	FSentPopPlan Standing;
 	Standing.bCrouch = false;
 	// Flown badly: the bar pulled in, the kite steered back behind the rider and low, and the legs straight. Crouched,
 	// that one is 7.0 g, a sketchy landing (kite too low) that stops the board at 3 kn; it takes the legs to save it.
-	FPopPlan Bad;
+	FSentPopPlan Bad;
 	Bad.bCrouch = false;
 	Bad.AirSteer = -1.0f;
 	Bad.AirBar = 1.0f;
-	FTouchdown Good, Hooked, Stood, Parked, Badly;
+	FSentPopTouchdown Good, Hooked, Stood, Parked, Badly;
 	if (!Fly(TEXT("unhooked, bar centred, crouched"), Crouched, -1.0f, Good) || !Fly(TEXT("hooked in, bar centred, crouched"), HookedIn, -1.0f, Hooked)
 		|| !Fly(TEXT("unhooked, bar centred, standing"), Standing, -1.0f, Stood) || !Fly(TEXT("unhooked, crouched, the kite left parked low (as before)"), Crouched, 0.0f, Parked)
 		|| !Fly(TEXT("unhooked, standing, bar in and the kite steered low behind"), Bad, -1.0f, Badly))

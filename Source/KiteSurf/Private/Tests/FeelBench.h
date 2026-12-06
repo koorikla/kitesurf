@@ -167,6 +167,12 @@ namespace KiteFeel
 			}
 			Kite->SetKiteModel(Model);
 			Kite->SetKiteSize(KiteAreaM2 > 0.0f ? KiteAreaM2 : UKiteComponent::RecommendKiteSizeM2(WindKnots));
+			// For tuning, the loop assists from the command line; without the switches the kite is as the game has it.
+			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopRoundBefore="), Kite->AirLoopRoundBeforeWaterSeconds);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopHurry="), Kite->AirLoopMaxHurry);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopClearance="), Kite->LoopPullOutClearanceCm);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopPullOutHurry="), Kite->LoopPullOutMaxHurry);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopMinWind="), Kite->AirLoopMinWindMS);
 			AKiteSurfGameMode::InitializeRide(Pawn, KnotsToCmS(12.0f), TackSide);
 #if !FEEL_NO_NEUTRAL
 			// As AKiteSurfGameMode::InitializePlayerRide leaves a player's bar: at the middle.

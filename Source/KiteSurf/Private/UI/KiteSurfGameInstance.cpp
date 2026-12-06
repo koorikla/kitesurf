@@ -3,6 +3,7 @@
 #include "KiteComponent.h"
 #include "UI/KiteSurfSaveGame.h"
 #include "School/LessonSubsystem.h"
+#include "Career/CareerSubsystem.h"
 #include "Tricks/JumpRecord.h"
 #include "Misc/App.h"
 
@@ -116,6 +117,10 @@ void UKiteSurfGameInstance::ApplySaveGame(const UKiteSurfSaveGame& SaveGame)
 	{
 		Lessons->LoadFromSaveGame(SaveGame);
 	}
+	if (UCareerSubsystem* CareerSubsystem = GetSubsystem<UCareerSubsystem>())
+	{
+		CareerSubsystem->LoadFromSaveGame(SaveGame);
+	}
 	FApp::SetVolumeMultiplier(MasterVolume);
 }
 
@@ -161,6 +166,11 @@ void UKiteSurfGameInstance::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
 	if (const ULessonSubsystem* Lessons = GetSubsystem<ULessonSubsystem>())
 	{
 		Lessons->WriteToSaveGame(SaveGame);
+	}
+	// Without the subsystem the save's career is left as it is (it was loaded from the slot).
+	if (const UCareerSubsystem* CareerSubsystem = GetSubsystem<UCareerSubsystem>())
+	{
+		CareerSubsystem->WriteToSaveGame(SaveGame);
 	}
 }
 

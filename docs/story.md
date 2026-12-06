@@ -1,6 +1,7 @@
 # Story and career mode: Storm Season
 
-Written 2026-12-05. This is a design: nothing in it is implemented yet. It gives the game a
+Written 2026-12-05. This is a design; of its workstreams (section 10) only CR1, the data model
+and goal tracker, is implemented. It gives the game a
 light story and a career, so that the game is more than free ride plus a school. It reuses the
 kite school (`docs/tutorials.md`), the trick tracker and scoring (`docs/tricks.md`), the
 best-three session, the three existing spots and the planned `L_BeachBay`
@@ -529,7 +530,7 @@ L a week or more.
 
 | ID | Workstream | Acceptance | Size | Depends on |
 | --- | --- | --- | --- | --- |
-| CR1 | **Data model and goal tracker.** `Career/` types as data tables like the lesson catalogue (stop, session, goal, rival record, unlock); goals reuse `FLessonObjective`; the per-run aggregates (count, sum, peak, distinct, line); followers, tiers and unlocks as pure functions; `UCareerSubsystem` with progress in the save game | Each goal type and aggregate tested on synthetic jump records; followers and unlocks tested as functions of a save; save round trip; an old save loads grandfathered; an unknown goal id in a save is ignored | M | None |
+| CR1 | **Done** (2026-12-06; Mirror Lagoon's sessions are data, the other stops are header rows until CR9). **Data model and goal tracker.** `Career/` types as data tables like the lesson catalogue (stop, session, goal, rival record, unlock); goals reuse `FLessonObjective`; the per-run aggregates (count, sum, peak, distinct, line); followers, tiers and unlocks as pure functions; `UCareerSubsystem` with progress in the save game | Each goal type and aggregate tested on synthetic jump records; followers and unlocks tested as functions of a save; save round trip; an old save loads grandfathered; an unknown goal id in a save is ignored | M | None |
 | CR2 | **Session director.** `ACareerSessionDirector` beside `ALessonDirector`: applies the stop's set-up through the same pawn and game mode APIs, starts riding, runs a best-three session with the goal tracker, banks goals at landings, ends on the battery with overtime; `kitesurf.Career <stop> <session>`; one mode at a time with lessons, sessions and heats | A scripted ride banks the Warm-up goals of Mirror Lagoon 1 under `-nullrhi`; a goal banked in an abandoned run stays banked; the clock pauses with the pause menu | M | CR1 |
 | CR3 | **Session HUD and results card.** Battery, goal pips, bank lines, the pause list, the results card with followers, rival bar and pills | `KiteSurf.HUD.Career*` text and state tests; nothing overlaps the trick card or the touch controls (`MenuLayout` and touch layout tests extended); seen in a `-game` run at the phone size | M | CR2; menu rework |
 | CR4 | **Career map and menus.** Main menu entries (CAREER, FREE RIDE, KITE SHACK, SETTINGS), the map with stop nodes and the stop panel, CONTINUE, the shack hub over the existing school and gear screens | Navigation tests like the school menu's; a locked stop or challenge cannot start; FREE RIDE is one activation from the main menu on a new and on an old save; seen in a `-game` run | M | CR1; menu rework |

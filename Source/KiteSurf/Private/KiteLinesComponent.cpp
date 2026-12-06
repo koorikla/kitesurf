@@ -6,7 +6,6 @@
 
 namespace
 {
-	constexpr float CmPerM = KiteUnits::CmPerM;
 	// A line is never drawn as carrying less than this (N), so the sag formula has no pole at zero tension.
 	constexpr float MinLineTensionN = 0.5f;
 	// A line's start moving further than this in a frame (cm) is a respawn or a relaunch, not a ride: no transition.
@@ -21,8 +20,8 @@ namespace
 
 float KiteLineShape::TensionSagCm(float ChordCm, float TensionN, float LoadNPerM)
 {
-	const float LengthM = FMath::Max(ChordCm, 0.0f) / CmPerM;
-	return FMath::Max(LoadNPerM, 0.0f) * LengthM * LengthM / (8.0f * FMath::Max(TensionN, MinLineTensionN)) * CmPerM;
+	const float LengthM = FMath::Max(ChordCm, 0.0f) / KiteUnits::CmPerM;
+	return FMath::Max(LoadNPerM, 0.0f) * LengthM * LengthM / (8.0f * FMath::Max(TensionN, MinLineTensionN)) * KiteUnits::CmPerM;
 }
 
 float KiteLineShape::ArcLengthCm(float ChordCm, float SagCm)
@@ -173,7 +172,7 @@ FVector UKiteLinesComponent::GetSagTarget(int32 Index, const FVector& PreviousSa
 	const FVector Along = Chord / ChordCm;
 
 	// What pushes the line sideways (N per metre): its weight, and the air across it.
-	const FVector AirMS = Input.AirVelocity / CmPerM;
+	const FVector AirMS = Input.AirVelocity / KiteUnits::CmPerM;
 	const FVector AirAcross = AirMS - FVector::DotProduct(AirMS, Along) * Along;
 	FVector Load = FVector(0.0f, 0.0f, -LineWeightNPerM) + AirAcross * (LineDragNPerMPerMS2 * AirAcross.Size());
 	Load -= FVector::DotProduct(Load, Along) * Along;

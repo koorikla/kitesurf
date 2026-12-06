@@ -72,6 +72,12 @@ bool UKiteSurfSaveGame::MigrateToCurrentVersion()
 		KiteModelIndex = static_cast<int32>(UKiteSurfGameInstance::DefaultKiteModel);
 		BoardSizeIndex = static_cast<int32>(UKiteSurfGameInstance::DefaultBoardSize);
 	}
+	if (SaveVersion < CareerVersion)
+	{
+		// A save from before the career keeps everything it could choose (docs/story.md section 5).
+		UE_LOG(LogKiteSurf, Log, TEXT("Save version %d is from before the career: grandfathered, everything stays unlocked"), SaveVersion);
+		Career.bGrandfathered = true;
+	}
 	SaveVersion = CurrentVersion;
 	return true;
 }

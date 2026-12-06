@@ -7,7 +7,7 @@ both on its own and inside the editor's Python (see make_sound_assets.py).
 Every sound is built from filtered noise and a few tones: there are no recordings. Loops are
 made seamless by cross-fading their tail into their head, and whatever modulates them (gusts,
 slaps, flutter) repeats a whole number of times over the loop. Stereo sounds are a (left,
-right) pair of sample lists. The music is in make_music_wavs.py.
+right) pair of sample lists. The music is recorded tracks: see import_music.py.
 """
 import math
 import os

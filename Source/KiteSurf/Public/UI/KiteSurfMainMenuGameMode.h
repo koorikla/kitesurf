@@ -24,8 +24,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Audio")
 	void SetMusicVolume(float Volume);
 
-	UPROPERTY(Transient, BlueprintReadOnly, Category = "Audio")
-	TObjectPtr<class UAudioComponent> MenuMusic;
+	/** The menus' one calm track, looping, with the filter open. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<class UMusicPlaylistComponent> MenuMusic;
 
 protected:
 	virtual void BeginPlay() override;

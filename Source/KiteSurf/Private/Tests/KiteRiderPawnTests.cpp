@@ -12,6 +12,7 @@
 #include "KiteSurfHUD.h"
 #include "KiteSurfUnits.h"
 #include "Components/AudioComponent.h"
+#include "Audio/MusicPlaylistComponent.h"
 #include "Sound/SoundWave.h"
 #include "WindComponent.h"
 #include "KiteRiderPawn.h"
@@ -84,9 +85,6 @@ bool FKiteSurfAudioSoundsAreReal::RunTest(const FString& Parameters)
 		{ TEXT("/Game/Audio/SW_UIMove"), false, 0.05f },
 		{ TEXT("/Game/Audio/SW_UISelect"), false, 0.2f },
 		{ TEXT("/Game/Audio/SW_UIBack"), false, 0.2f },
-		{ TEXT("/Game/Audio/MU_Menu"), true, 15.0f },
-		{ TEXT("/Game/Audio/MU_RideBase"), true, 30.0f },
-		{ TEXT("/Game/Audio/MU_RideAir"), true, 30.0f },
 	};
 	for (const FExpectedSound& Sound : Expected)
 	{
@@ -105,14 +103,6 @@ bool FKiteSurfAudioSoundsAreReal::RunTest(const FString& Parameters)
 		}
 	}
 
-	// The ride's two music loops are played in step, so they must be exactly as long as each other, and stereo.
-	const USoundWave* RideBase = LoadObject<USoundWave>(nullptr, TEXT("/Game/Audio/MU_RideBase"));
-	const USoundWave* RideAir = LoadObject<USoundWave>(nullptr, TEXT("/Game/Audio/MU_RideAir"));
-	if (RideBase && RideAir)
-	{
-		TestEqual(TEXT("The two ride music loops are the same length"), RideBase->Duration, RideAir->Duration);
-		TestTrue(TEXT("and stereo"), RideBase->NumChannels == 2 && RideAir->NumChannels == 2);
-	}
 	TestNotNull(TEXT("The menus have their sounds"), KiteSurfMenuStyle::GetMenuSound(EKiteMenuSound::Move));
 	TestTrue(TEXT("three different ones"), KiteSurfMenuStyle::GetMenuSound(EKiteMenuSound::Move) != KiteSurfMenuStyle::GetMenuSound(EKiteMenuSound::Select)
 		&& KiteSurfMenuStyle::GetMenuSound(EKiteMenuSound::Select) != KiteSurfMenuStyle::GetMenuSound(EKiteMenuSound::Back));
@@ -133,8 +123,7 @@ bool FKiteSurfAudioSoundsAreReal::RunTest(const FString& Parameters)
 		TestNotNull(TEXT("Stomp sound"), Pawn->GetStompSound());
 		TestTrue(TEXT("The spray, kite and flutter loops have their sounds"), Pawn->GetSprayLoop() && Pawn->GetSprayLoop()->GetSound() && Pawn->GetKiteLoop() && Pawn->GetKiteLoop()->GetSound() && Pawn->GetFlutterLoop() && Pawn->GetFlutterLoop()->GetSound());
 		TestTrue(TEXT("The rotation loop has its sound"), Pawn->GetRotationLoop() && Pawn->GetRotationLoop()->GetSound());
-		TestTrue(TEXT("The ride has its two music loops"), Pawn->GetMusicBase() && Pawn->GetMusicBase()->GetSound() && Pawn->GetMusicAir() && Pawn->GetMusicAir()->GetSound());
-		TestTrue(TEXT("and the music plays through a pause"), Pawn->GetMusicBase() && Pawn->GetMusicBase()->bIsUISound && Pawn->GetMusicAir()->bIsUISound);
+		TestTrue(TEXT("The ride has its music playlist"), Pawn->GetMusic() && Pawn->GetMusic()->Tracks.Num() == KiteSurfMusic::RideTrackCount);
 	}
 	if (World)
 	{
@@ -229,29 +218,37 @@ bool FKiteSurfAudioMixFollowsTheRide::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("After two seconds in 20 kn the wind loop is up (%.2f)"), Pawn->GetAudioMix().WindVolume), Pawn->GetAudioMix().WindVolume > 0.15f);
 		TestNearlyEqual(TEXT("and the component is playing at that volume"), Pawn->GetWindLoop()->VolumeMultiplier, Pawn->GetAudioMix().WindVolume, 0.001f);
 
-		// Music: the base layer follows the music volume, and the air layer comes in when the rider leaves the water.
+		// Music: it follows the music volume, sits back behind a filter on the water and opens up in the air.
+		UMusicPlaylistComponent* Music = Pawn->GetMusic();
+		Music->Play(7);
 		Pawn->SetMusicVolume(0.8f);
 		Pawn->Tick(1.0f / 60.0f);
-		TestTrue(FString::Printf(TEXT("The base layer plays at a level set by the music volume (%.2f)"), Pawn->GetMusicBase()->VolumeMultiplier), Pawn->GetMusicBase()->VolumeMultiplier > 0.2f && Pawn->GetMusicBase()->VolumeMultiplier < 0.8f);
-		TestEqual(TEXT("On the water the air layer is silent"), Pawn->GetMusicAir()->VolumeMultiplier, 0.0f);
-		TestEqual(TEXT("Neither layer is pitched, so they stay in step"), Pawn->GetMusicBase()->PitchMultiplier, Pawn->GetMusicAir()->PitchMultiplier);
+		const float OnWaterLevel = Music->GetCurrentTrackLevel();
+		TestTrue(FString::Printf(TEXT("The music plays at a level set by the music volume (%.2f)"), OnWaterLevel), OnWaterLevel > 0.2f && OnWaterLevel < 0.8f);
+		TestTrue(FString::Printf(TEXT("On the water it is behind a low-pass filter (%.0f Hz)"), Music->GetLowPassHz()), Music->GetLowPassHz() < 6000.0f);
+		TestTrue(TEXT("and the component playing it has that level and that filter"), Music->GetCurrentDeck() && FMath::IsNearlyEqual(Music->GetCurrentDeck()->VolumeMultiplier, OnWaterLevel, 0.001f)
+			&& Music->GetCurrentDeck()->bEnableLowPassFilter && FMath::IsNearlyEqual(Music->GetCurrentDeck()->LowPassFilterFrequency, Music->GetLowPassHz(), 1.0f));
+		TestEqual(TEXT("It is never pitched"), Music->GetCurrentDeck() ? Music->GetCurrentDeck()->PitchMultiplier : 0.0f, 1.0f);
 		Pawn->GetBoardMovement()->SetBoardState(EBoardState::Airborne);
 		for (int32 Step = 0; Step < 60; ++Step)
 		{
 			Pawn->Tick(1.0f / 60.0f);
 		}
-		TestTrue(FString::Printf(TEXT("A second in the air and the air layer is up (%.2f)"), Pawn->GetMusicAir()->VolumeMultiplier), Pawn->GetMusicAir()->VolumeMultiplier > 0.3f);
+		TestTrue(FString::Printf(TEXT("A second in the air and the music has swelled (%.2f from %.2f)"), Music->GetCurrentTrackLevel(), OnWaterLevel), Music->GetCurrentTrackLevel() > 1.15f * OnWaterLevel);
+		TestTrue(FString::Printf(TEXT("and the filter is wide open (%.0f Hz)"), Music->GetLowPassHz()), Music->GetLowPassHz() > 19000.0f && Music->GetCurrentDeck() && Music->GetCurrentDeck()->LowPassFilterFrequency > 19000.0f);
 		Pawn->GetBoardMovement()->SetBoardState(EBoardState::Planing);
 		Pawn->Tick(1.0f / 60.0f);
-		TestTrue(TEXT("It lingers after landing rather than cutting off"), Pawn->GetMusicAir()->VolumeMultiplier > 0.25f);
+		TestTrue(TEXT("It lingers after landing rather than snapping shut"), Music->GetLowPassHz() > 15000.0f);
 		for (int32 Step = 0; Step < 240; ++Step)
 		{
 			Pawn->Tick(1.0f / 60.0f);
 		}
-		TestEqual(TEXT("and has gone four seconds later"), Pawn->GetMusicAir()->VolumeMultiplier, 0.0f);
+		TestEqual(TEXT("and has settled back four seconds later"), Music->GetCurrentTrackLevel(), OnWaterLevel);
+		TestEqual(TEXT("filter and all"), Music->GetLowPassHz(), UMusicPlaylistComponent::WaterLowPassHz);
 		Pawn->SetMusicVolume(0.0f);
 		Pawn->Tick(1.0f / 60.0f);
-		TestEqual(TEXT("Music volume at nothing silences the base layer"), Pawn->GetMusicBase()->VolumeMultiplier, 0.0f);
+		TestEqual(TEXT("Music volume at nothing silences it"), Music->GetCurrentTrackLevel(), 0.0f);
+		TestEqual(TEXT("on the component too"), Music->GetCurrentDeck() ? Music->GetCurrentDeck()->VolumeMultiplier : 1.0f, 0.0f);
 
 		// The ambient volume scales what the loops play, not what the ride calls for.
 		Pawn->SetAmbientVolume(0.5f);

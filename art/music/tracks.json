@@ -1,0 +1,72 @@
+[
+  {
+    "asset": "MU_Menu",
+    "file": "stay-quiet.flac",
+    "title": "Stay Quiet",
+    "artist": "Monplaisir",
+    "album": "Relaxing Ukulele",
+    "url": "https://archive.org/download/Monplaisir-RelaxingUkulele/Monplaisir%20-%20Relaxing%20Ukulele%20-%2005%20Stay%20Quiet.flac",
+    "page": "https://freemusicarchive.org/music/Monplaisir/Relaxing_Ukulele/Monplaisir_-_Relaxing_Ukulele_-_05_Stay_Quiet/",
+    "license": "CC0 1.0 Universal",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sha256": "bc9d004d28f5f9d046ca116fb6a663d302946e2523b9aab906893e199ac5fd01",
+    "loop": true,
+    "filter": "atrim=end=132.5,volume=1.5dB,afade=t=in:d=0.5,afade=t=out:st=129.5:d=3"
+  },
+  {
+    "asset": "MU_Ride1",
+    "file": "go-to-the-picnic.mp3",
+    "title": "Go to the Picnic",
+    "artist": "Loyalty Freak Music",
+    "album": "POSITIVE ATTITUDE !",
+    "url": "https://archive.org/download/LoyaltyFreakMusicPOSITIVEATTITUDE20170920175908839/Loyalty_Freak_Music_-_01_-_Go_to_the_Picnic.mp3",
+    "page": "https://freemusicarchive.org/music/Loyalty_Freak_Music/POSITIVE_ATTITUDE_/Loyalty_Freak_Music_-_POSITIVE_ATTITUDE__-_01_Go_to_the_Picnic/",
+    "license": "CC0 1.0 Universal",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sha256": "dbeaad7bb137f39f5d3e7ee5c83b2ac53f4963cc92f3d3fe6321c490e1760cf1",
+    "loop": false,
+    "filter": "atrim=end=186,volume=-3.1dB"
+  },
+  {
+    "asset": "MU_Ride2",
+    "file": "sweet-sun.mp3",
+    "title": "Sweet Sun",
+    "artist": "Loyalty Freak Music",
+    "album": "POSITIVE ATTITUDE !",
+    "url": "https://archive.org/download/LoyaltyFreakMusicPOSITIVEATTITUDE20170920175908839/Loyalty_Freak_Music_-_04_-_Sweet_Sun.mp3",
+    "page": "https://freemusicarchive.org/music/Loyalty_Freak_Music/POSITIVE_ATTITUDE_/Loyalty_Freak_Music_-_POSITIVE_ATTITUDE__-_04_Sweet_Sun/",
+    "license": "CC0 1.0 Universal",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sha256": "0e78c97159d005e5727fb8c406c1613047f17bfe74450d37e941dafbfe0975fa",
+    "loop": false,
+    "filter": "atrim=end=118.7,volume=-4dB"
+  },
+  {
+    "asset": "MU_Ride3",
+    "file": "ice-cream-with-you.mp3",
+    "title": "Ice Cream with you",
+    "artist": "Loyalty Freak Music",
+    "album": "POSITIVE ATTITUDE !",
+    "url": "https://archive.org/download/LoyaltyFreakMusicPOSITIVEATTITUDE20170920175908839/Loyalty_Freak_Music_-_05_-_Ice_Cream_with_you.mp3",
+    "page": "https://freemusicarchive.org/music/Loyalty_Freak_Music/POSITIVE_ATTITUDE_/Loyalty_Freak_Music_-_POSITIVE_ATTITUDE__-_05_Ice_Cream_with_you/",
+    "license": "CC0 1.0 Universal",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sha256": "3c4f6ee9c73ce0a3d2bbb545e0f5b050f5e6c1561b6518f758388e09ffaa59d9",
+    "loop": false,
+    "filter": "atrim=end=166.7,volume=-2.8dB"
+  },
+  {
+    "asset": "MU_Ride4",
+    "file": "yippee.mp3",
+    "title": "Yippee !",
+    "artist": "Loyalty Freak Music",
+    "album": "POSITIVE ATTITUDE !",
+    "url": "https://archive.org/download/LoyaltyFreakMusicPOSITIVEATTITUDE20170920175908839/Loyalty_Freak_Music_-_08_-_Yippee_.mp3",
+    "page": "https://freemusicarchive.org/music/Loyalty_Freak_Music/POSITIVE_ATTITUDE_/Loyalty_Freak_Music_-_POSITIVE_ATTITUDE__-_08_Yippee_/",
+    "license": "CC0 1.0 Universal",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sha256": "6e227853ce8ef7094aa3847f62e8c032794ff45a46d5e3d510d69eccc8b6d564",
+    "loop": false,
+    "filter": "atrim=end=127.2,volume=-3.2dB"
+  }
+]

@@ -1,11 +1,12 @@
-"""Synthesises the game's sound effects and music and imports them as SoundWave assets in /Game/Audio.
+"""Synthesises the game's sound effects and imports them as SoundWave assets in /Game/Audio.
 
     scripts/run-python.sh scripts/editor/make_sound_assets.py
 
-The effects come from make_sound_wavs.py (SW_*) and the music from make_music_wavs.py (MU_*),
-written to Saved/GeneratedAudio and imported from there. The loops are marked looping and set to
-keep playing while silent: the game fades them right down (no wind, board in the air, the
-music's in-the-air layer on the water) and they must come back, in step.
+The effects come from make_sound_wavs.py (SW_*), written to Saved/GeneratedAudio and imported from
+there. The loops are marked looping and set to keep playing while silent: the game fades them
+right down (no wind, board in the air) and they must come back.
+
+The music (MU_*) is not made here: it is recorded tracks, imported by import_music.py.
 """
 import os
 import sys
@@ -14,15 +15,13 @@ import unreal
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
-import make_music_wavs  # noqa: E402
 import make_sound_wavs  # noqa: E402
 
 print('=== Generating and importing sounds ===')
 
 output_dir = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), 'GeneratedAudio')
 wav_paths = make_sound_wavs.generate_all(output_dir)
-wav_paths.update(make_music_wavs.generate_all(output_dir))
-loops = set(make_sound_wavs.LOOPS) | set(make_music_wavs.TRACKS)
+loops = set(make_sound_wavs.LOOPS)
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 editor_assets = unreal.EditorAssetLibrary

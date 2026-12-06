@@ -94,7 +94,7 @@ Every unit constant and conversion is defined once, in `Source/KiteSurf/Public/K
 | `AKiteRiderPawn` | `static FRideAudioMix ComputeAudioMix(const FRideAudioState& State)` | Volume and pitch for the wind, water, spray, line, kite and flutter loops, and how much of the music's in-the-air layer to play. The pawn eases its looping audio components towards it every tick. |
 | `AKiteRiderPawn` | `void PlayRideSound(ERideSound Sound)` | The one-shot for the kite hitting the water, a relaunch, running aground or a shark. |
 | `AKiteRiderPawn` | `void SetAmbientVolume(float Volume)`, `void SetEffectsVolume(float Volume)` | 0..1; scale the loops and the one-shots. Set from the game instance at the start of a ride and live from Settings. |
-| `AKiteRiderPawn` | `void SetMusicVolume(float Volume)` | 0..1; the ride's two music loops follow it at once. `AKiteSurfMainMenuGameMode::SetMusicVolume` does the same for the menu music. |
+| `AKiteRiderPawn` | `void SetMusicVolume(float Volume)` | 0..1; the ride's music playlist (`UMusicPlaylistComponent`: shuffled recorded tracks, cross-faded, with a low-pass filter that opens in the air) follows it at once. `AKiteSurfMainMenuGameMode::SetMusicVolume` does the same for the menu music. |
 | `KiteSurfMenuStyle` | `void PlayMenuSound(const UObject* WorldContext, EKiteMenuSound Sound)` | Move, select and back sounds for the menus. |
 | `UKiteComponent` | `bool IsLooping() const` | True while the bar is going straight to the kite and turning it round. |
 | `UKiteComponent` | `void SetLoopHeld(bool bHeld)` | Forces raw steering from any position. Not bound to a key; for scripted input and tests. |

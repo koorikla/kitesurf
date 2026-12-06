@@ -29,6 +29,7 @@ class URiderAttitudeComponent;
 class UInputMappingContext;
 class UInputAction;
 class UAudioComponent;
+class UMusicPlaylistComponent;
 class USoundBase;
 
 /** What the rider is doing, as far as it can be heard. */
@@ -69,7 +70,7 @@ struct FRideAudioMix
 	/** A rotation in the air: rises with the spin rate (review batch D, tricks.md 6.9). */
 	float RotationVolume = 0.0f;
 	float RotationPitch = 1.0f;
-	/** The music's in-the-air layer, 0..1 of the music volume. */
+	/** How far the music's in-the-air effect is open, 0 on the water to 1 in the air. */
 	float AirMusic = 0.0f;
 };
 
@@ -724,8 +725,8 @@ public:
 	/** The volume the last one-shot was played at, after the effects volume, for tests. */
 	float GetLastOneShotVolume() const { return LastOneShotVolume; }
 
-	UAudioComponent* GetMusicBase() const { return MusicBaseComponent.Get(); }
-	UAudioComponent* GetMusicAir() const { return MusicAirComponent.Get(); }
+	/** The ride's music: the shuffled playlist and its in-the-air effect. */
+	UMusicPlaylistComponent* GetMusic() const { return Music.Get(); }
 	UAudioComponent* GetSprayLoop() const { return SprayLoopComponent.Get(); }
 	UAudioComponent* GetKiteLoop() const { return KiteLoopComponent.Get(); }
 	UAudioComponent* GetFlutterLoop() const { return FlutterLoopComponent.Get(); }
@@ -1083,12 +1084,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
 	TObjectPtr<UAudioComponent> RotationLoopComponent;
 
-	/** The ride's music: two loops of the same length played in step. The second comes in while the rider is in the air. */
+	/** The ride's music: recorded tracks, shuffled and cross-faded. In the air the filter on it opens and it swells. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
-	TObjectPtr<UAudioComponent> MusicBaseComponent;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
-	TObjectPtr<UAudioComponent> MusicAirComponent;
+	TObjectPtr<UMusicPlaylistComponent> Music;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
 	TObjectPtr<USoundBase> KiteCrashSound;

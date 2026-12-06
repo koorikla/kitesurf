@@ -1,3 +1,6 @@
+#include "Misc/Build.h" // WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS // the whole file: tests are not built into Shipping
+
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
 #include "KiteRiderPawn.h"
@@ -453,3 +456,5 @@ bool FKiteSurfWaterFxOceanMaterial::RunTest(const FString& Parameters)
 	}
 	return true;
 }
+
+#endif // WITH_DEV_AUTOMATION_TESTS (whole file)

@@ -1,3 +1,6 @@
+#include "Misc/Build.h" // WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS // the whole file: tests are not built into Shipping
+
 #include "Misc/AutomationTest.h"
 #include "UI/KiteSurfTouchInput.h"
 #include "UI/KiteSurfTouchControls.h"
@@ -1867,3 +1870,5 @@ bool FKiteSurfTouchPitchNoPower::RunTest(const FString& Parameters)
 }
 
 #endif
+
+#endif // WITH_DEV_AUTOMATION_TESTS (whole file)

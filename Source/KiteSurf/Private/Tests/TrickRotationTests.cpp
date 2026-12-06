@@ -1,3 +1,6 @@
+#include "Misc/Build.h" // WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS // the whole file: tests are not built into Shipping
+
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
@@ -717,3 +720,5 @@ bool FKiteSurfTrickTravelAlignKeepsBoardAlongFlight::RunTest(const FString& Para
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+#endif // WITH_DEV_AUTOMATION_TESTS (whole file)

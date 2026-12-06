@@ -1,6 +1,9 @@
 // The riding HUD's look and feel (UI/KiteSurfHUDStyle.h): the debug overlay toggle, eased gauges, the
 // callout and surge timing, the layout on desktop and touch screens, and the kite alert's priority.
 
+#include "Misc/Build.h" // WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS // the whole file: tests are not built into Shipping
+
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
@@ -364,3 +367,5 @@ bool FKiteSurfHUDGaugesEaseTowardsRider::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+#endif // WITH_DEV_AUTOMATION_TESTS (whole file)

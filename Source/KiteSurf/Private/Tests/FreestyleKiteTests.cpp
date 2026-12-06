@@ -1,6 +1,9 @@
 // The kite side of unhooked freestyle (docs/tricks/T3.md 1.3, T3.1 PR 1): the low park, the flick and
 // the leash on UKiteComponent. The pawn does not switch them yet (T3.1 PR 2), so these tests do.
 
+#include "Misc/Build.h" // WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS // the whole file: tests are not built into Shipping
+
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "BoardMovementComponent.h"
@@ -407,3 +410,5 @@ bool FKiteSurfKiteFlickDropsTension::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+#endif // WITH_DEV_AUTOMATION_TESTS (whole file)

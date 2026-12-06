@@ -10,6 +10,8 @@
 #include "CareerSessionDirector.generated.h"
 
 class AKiteRiderPawn;
+class ACareerCourseActor;
+class AKiteSurfSpot;
 class UCareerSubsystem;
 
 /** Where a career run has got to (docs/story.md section 3). */
@@ -186,6 +188,21 @@ public:
 	/** "WARM-UP", "SOLID" or "SICK". */
 	static FString TierLabel(ECareerTier Tier);
 
+	// --- The course (CR7). ---
+
+	/** The session is ridden on a course (FCareerSessionDef::Course names one of the stop's). */
+	bool HasCourse() const { return IsSessionOn() && bHasCourse; }
+	const FCareerCourseRun& GetCourseRun() const { return CourseRun; }
+	/** The actor drawing the course's buoys, flags and ferry; null without a course. */
+	ACareerCourseActor* GetCourseActor() const { return CourseActor.Get(); }
+	/** Where the course is laid: the rider's start (cm) and the wind's direction then. */
+	FVector GetCourseOrigin() const { return CourseOrigin; }
+	FVector GetCourseDownwind() const { return CourseDownwind; }
+	/** "GATE 2/6", "MARK 1/3", "COURSE 1:23.4" once finished; empty without a course. */
+	FString GetCourseLine() const;
+	/** The fault that ended the run ("Dragged downwind past the flags. Run over."); empty when the battery ended it. */
+	const FString& GetFaultLine() const { return FaultLine; }
+
 	AKiteRiderPawn* GetRider() const { return Rider.Get(); }
 	const FLessonTelemetry& GetTelemetry() const { return Telemetry; }
 
@@ -215,6 +232,12 @@ private:
 	void BankNewlyMet();
 	/** The battery is dead and the last jump down: records the run. */
 	void FinishRun();
+	/** Lays the session's course out at the rider's start, or clears the last one. */
+	void BeginCourse();
+	/** Feeds the course the rider's position and the spot's sand; true when a fault ended the run. */
+	bool UpdateCourse();
+	/** The drift line or the sand ended the run: it is recorded with what it scored, and the fault line is the notice. */
+	void EndRunOnFault();
 	/** A run that is going is given up: recorded as an attempt that scored nothing. */
 	void AbandonRun();
 	void PostNotice(const FString& Text);
@@ -250,4 +273,13 @@ private:
 
 	FString Notice;
 	int32 NoticeSerial = 0;
+
+	bool bHasCourse = false;
+	FCareerCourseRun CourseRun;
+	TWeakObjectPtr<ACareerCourseActor> CourseActor;
+	TWeakObjectPtr<AKiteSurfSpot> Spot;
+	int32 SeenAgroundCount = 0;
+	FVector CourseOrigin = FVector::ZeroVector;
+	FVector CourseDownwind = FVector::ForwardVector;
+	FString FaultLine;
 };

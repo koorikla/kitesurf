@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Career/CareerCourse.h"
 #include "KiteGear.h"
 #include "RiderCharacter.h"
 #include "School/LessonTypes.h"
@@ -68,7 +69,13 @@ enum class ECareerGoalType : uint8
 	/** Count: kite loops completed on the water in the run, at least Target. */
 	WaterLoops,
 	/** Count: kite loops landed in jumps in the run, megaloops counting double, at least Target. */
-	AirLoops
+	AirLoops,
+	/** Course (CR7): marks of the session's course passed in order (gates and roundings), at least Target ("Gate 3 of 6"). */
+	CourseMarks,
+	/** Course time (CR7): the session's course finished in at most Target seconds, or under the rival record when the goal names one. */
+	CourseTime,
+	/** Count (CR7): landed jumps over one of the course's obstacles, at least Target ("Clear the pier"). */
+	JumpOvers
 };
 
 /** What a signature challenge measures; the director that runs it is CR2, CR7 and CR9's. */
@@ -167,6 +174,10 @@ struct KITESURF_API FCareerSessionDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
 	TArray<FCareerGoal> Goals;
+
+	/** The stop's course this session is ridden on (FCareerStopDef::Courses, CR7); None for open water. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
+	FName Course;
 };
 
 /** A stop's signature challenge: the stamp. */
@@ -201,6 +212,10 @@ struct KITESURF_API FCareerChallengeDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
 	float BatterySeconds = 150.0f;
+
+	/** CourseTime and LongJump challenges: the stop's course they are ridden on (CR7). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
+	FName Course;
 
 	bool IsSet() const { return Type != ECareerChallengeType::None; }
 };
@@ -276,6 +291,15 @@ struct KITESURF_API FCareerStopDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
 	FCareerChallengeDef Challenge;
+
+	/** The stop's courses (CR7): gates, buoys, the drift line, obstacles and the ferry, named by sessions and the challenge. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
+	TArray<FCareerCourseDef> Courses;
+
+	const FCareerCourseDef* FindCourse(FName CourseId) const
+	{
+		return CourseId.IsNone() ? nullptr : Courses.FindByPredicate([CourseId](const FCareerCourseDef& C) { return C.Id == CourseId; });
+	}
 
 	/** Stormbreak: no session lists, the contest is the stop. Opens by stamps, not by the stop before it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")

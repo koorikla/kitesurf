@@ -387,6 +387,7 @@ FVector AKiteSurfSpot::FindWaterNear(const FVector& From, const FVector& Towards
 void AKiteSurfSpot::CrashRider(const FString& Event, const FVector& PutBackAt)
 {
 	LastEvent = Event;
+	AgroundCount += Event == TEXT("Ran aground") ? 1 : 0;
 	UE_LOG(LogKiteSurf, Log, TEXT("Spot: %s"), *Event);
 	if (!Rider)
 	{

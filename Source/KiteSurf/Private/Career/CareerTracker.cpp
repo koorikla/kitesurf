@@ -140,6 +140,24 @@ bool CareerGoals::EvaluateAggregate(const FCareerGoal& Goal, const FCareerRunSta
 	case ECareerGoalType::UpwindNet:      OutValue = Stats.GetUpwindNetM(); break;
 	case ECareerGoalType::WaterLoops:     OutValue = Stats.WaterLoops; break;
 	case ECareerGoalType::AirLoops:       OutValue = Stats.AirLoops; break;
+	case ECareerGoalType::CourseMarks:    OutValue = Stats.CourseMarksPassed; break;
+	case ECareerGoalType::JumpOvers:      OutValue = Stats.JumpsOver; break;
+	case ECareerGoalType::CourseTime:
+	{
+		// Lower is better, and only a finished course has a time.
+		OutValue = Stats.CourseSeconds;
+		if (!Stats.bCourseFinished || !IsCareerFeatureReady(Goal))
+		{
+			return false;
+		}
+		if (!Goal.RivalRecord.IsNone())
+		{
+			const FCareerRivalRecord* Record = Data.FindRivalRecord(Goal.RivalRecord);
+			OutTarget = Record ? Record->Value : 0.0f;
+			return Record && OutValue < OutTarget;
+		}
+		return OutTarget > 0.0f && OutValue <= OutTarget;
+	}
 	default:
 		return false;
 	}
@@ -326,6 +344,20 @@ void FCareerGoalTracker::SetSessionScore(float Total)
 		Stats.SessionScore = FMath::Max(Total, 0.0f);
 		EvaluateAggregates();
 	}
+}
+
+void FCareerGoalTracker::SetCourse(const FCareerCourseRun& Course)
+{
+	if (!bActive)
+	{
+		return;
+	}
+	Stats.bOnCourse = true;
+	Stats.CourseMarksPassed = Course.GetMarksPassed();
+	Stats.bCourseFinished = Course.IsFinished();
+	Stats.CourseSeconds = Course.GetCourseSeconds();
+	Stats.JumpsOver = Course.GetJumpsOver();
+	EvaluateAggregates();
 }
 
 TArray<FName> FCareerGoalTracker::TakeNewlyMet()

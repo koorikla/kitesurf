@@ -217,6 +217,7 @@ void ACareerSessionDirector::StartRun()
 		const FCareerSessionRecord* Run = StopRecord ? StopRecord->FindSession(Session.Id) : nullptr;
 		PreviousBest = Run ? Run->BestScore : 0.0f;
 		bHadPreviousBest = Run && Run->BestScore > 0.0f;
+		Career->NotifySessionStarted(Stop.Id, Session.Id);
 	}
 	UE_LOG(LogKiteCareer, Display, TEXT("Session %s at %s: begin. Battery %.0f s, wind %.0f kn, kite %s %.0f m2, board %s, %d of %d goals banked"),
 		*Session.Id.ToString(), *Stop.Id.ToString(), BestThree.GetDuration(), Stop.Loadout.WindKnots,
@@ -320,6 +321,13 @@ void ACareerSessionDirector::FeedJumps()
 				KiteUnits::CmToM(Taken.ApexHeightCm), FBestThreeSession::Paid(Taken), Taken.RepeatFactor, BestThree.GetTotal());
 		}
 		Tracker.AddJump(Record, Telemetry);
+		if (Record.Grade == ELandingGrade::Crash)
+		{
+			if (UCareerSubsystem* Career = GetCareer())
+			{
+				Career->NotifyCrash(Stop.Id);
+			}
+		}
 	}
 	SeenJumpRecords = Count;
 }

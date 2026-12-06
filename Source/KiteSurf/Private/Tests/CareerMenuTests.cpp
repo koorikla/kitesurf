@@ -256,7 +256,7 @@ bool FKiteSurfUICareerMainMenuEntries::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("in place of the main menu"), MainMenu->GetVisibility(), ESlateVisibility::Collapsed);
 	const TArray<FString> ShackNames = Shack->GetMenuItemNames();
-	TestTrue(TEXT("The shack: TIPS, GEAR, BACK"), ShackNames.Num() == 3 && ShackNames[0] == TEXT("TIPS") && ShackNames[1] == TEXT("GEAR") && ShackNames[2] == TEXT("BACK"));
+	TestTrue(TEXT("The shack: TIPS, GEAR, POSTCARDS, BACK"), ShackNames.Num() == 4 && ShackNames[0] == TEXT("TIPS") && ShackNames[1] == TEXT("GEAR") && ShackNames[2] == TEXT("POSTCARDS") && ShackNames[3] == TEXT("BACK"));
 
 	Shack->GetNavigator().Select(1);
 	Shack->GetNavigator().HandleKey(EKeys::Enter);

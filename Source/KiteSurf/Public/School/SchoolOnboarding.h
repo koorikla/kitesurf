@@ -15,7 +15,7 @@ struct FKiteInputHintContext;
  *
  * - Opt-in (docs/tutorials.md 3.1): PLAY always starts a free ride. While the tutorial is needed
  *   (UKiteSurfGameInstance::bOnboardingCompleted and bSkipOnboarding both off) the main menu offers
- *   "New to kiting? Try the KITE SCHOOL", which calls StartFirstRunTutorial: A1 starts through
+ *   "New to kiting? Ask Mags", which calls StartFirstRunTutorial: A1 starts through
  *   ULessonSubsystem::StartLesson, so the lesson is pending, L_FlatWater opens, and
  *   AKiteSurfGameMode starts it once the ride is set up. A player who left the tutorial part-way
  *   resumes at the first of A1 to A3 without a pass.

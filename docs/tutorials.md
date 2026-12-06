@@ -328,7 +328,7 @@ Left for the user:
   It replaced the old four-step HUD onboarding, and it is **opt-in** (S14): PLAY always starts a
   free ride with the player's loadout, the default 9 m loop kite in 20 kn on the 138 at the open
   ocean until other gear is chosen (the arcade ride comes first). While the tutorial is neither
-  completed nor skipped, the main menu shows a small "New to kiting? Try the KITE SCHOOL" pill in
+  completed nor skipped, the main menu shows a small "New to kiting? Ask Mags" pill in
   its bottom right corner, which starts A1 (or the first of A1 to A3 without a pass). The result card's
   Next goes on to A2 and A3, a line under the lesson panel says how to skip (SKIP TUTORIAL in the
   pause menu, which sets `bSkipOnboarding` and hides the offer), and passing A3 sets
@@ -495,7 +495,7 @@ Each task ships with `KiteSurf.School.*` automation tests and follows the merge-
 | S11 | Bot demonstration: before a lesson, a bot rider performs the skill from a scripted input track, filmed with the cinematic cameras (`AKiteSurfCinematicCamera`, as the menu video does), then hands over to the player at the same spot | Each lesson's demonstration track passes its own pass test in a scripted run; seen in a `-game` run | L | S6 |
 | S12 | Voice-over for demonstrations and prompts, with subtitles; the text prompts stay | Each line has an audio asset and a subtitle; volume follows the existing volume settings | M | S11 |
 | S13 | Input animation: a small on-screen gamepad, keyboard or mouse that shows the stick, trigger or mouse movement for the current step, matching the player's active control scheme | Animation matches the bindings in `make_input_assets.py` for each scheme | M | S4 |
-| S14 | **Done**. The tutorial is offered, not forced: PLAY is a free ride with the default loadout (9 m, 20 kn) on a first run too; a "New to kiting? Try the KITE SCHOOL" button on the main menu starts A1 while the tutorial is neither completed nor skipped; the gear screen has DEFAULT GEAR; saves from before get the default loadout once (`UKiteSurfSaveGame::SaveVersion`) | `KiteSurf.UI.PlayStartsFreeRideWithDefaultLoadout`, `ChosenKiteSticksAcrossSessions`, `GearResetToDefault`, `OldSaveMigratesToDefaultLoadoutOnce`; `KiteSurf.School.OnboardingFirstRunStartsA1` starts A1 from the offer | S | S7 |
+| S14 | **Done**. The tutorial is offered, not forced: PLAY is a free ride with the default loadout (9 m, 20 kn) on a first run too; a "New to kiting? Ask Mags" button on the main menu starts A1 while the tutorial is neither completed nor skipped; the gear screen has DEFAULT GEAR; saves from before get the default loadout once (`UKiteSurfSaveGame::SaveVersion`) | `KiteSurf.UI.PlayStartsFreeRideWithDefaultLoadout`, `ChosenKiteSticksAcrossSessions`, `GearResetToDefault`, `OldSaveMigratesToDefaultLoadoutOnce`; `KiteSurf.School.OnboardingFirstRunStartsA1` starts A1 from the offer | S | S7 |
 
 Order: S1 → S2 → S3 → S4 and S5 in parallel → S6 → S7. The first round is S1 to S7, text only.
 Demonstrations, voice and input animation (S11 to S13) come after it. S8 can go any time after S3, and S9

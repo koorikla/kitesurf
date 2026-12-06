@@ -1,10 +1,12 @@
 #include "UI/KiteSurfShackWidget.h"
 #include "UI/KiteSurfGameInstance.h"
+#include "Career/CareerCards.h"
 #include "Career/CareerCatalog.h"
 #include "Career/CareerGear.h"
 #include "Career/CareerHUD.h"
 #include "Career/CareerSubsystem.h"
 #include "Widgets/Layout/SBorder.h"
+#include "UI/KiteSurfCareerArt.h"
 #include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfMenuLayout.h"
 #include "UI/KiteSurfMenuStyle.h"
@@ -16,6 +18,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -37,8 +40,51 @@ void UKiteSurfShackWidget::OnGearClicked()
 	OnGearDelegate.Broadcast();
 }
 
+const UCareerSubsystem* UKiteSurfShackWidget::GetCareer() const
+{
+	if (CareerOverride)
+	{
+		return CareerOverride;
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	return GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+}
+
+FText UKiteSurfShackWidget::GetAlbumText() const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	return CareerCards::AlbumText(Career ? Career->GetSave() : FCareerSave(), CareerCatalog::Get());
+}
+
+void UKiteSurfShackWidget::OpenAlbum()
+{
+	bAlbumOpen = true;
+	if (Pages.IsValid())
+	{
+		Pages->SetActiveWidgetIndex(1);
+	}
+	BuildNavigation();
+	Navigator.Select(Navigator.DefaultIndex);
+}
+
+void UKiteSurfShackWidget::CloseAlbum()
+{
+	bAlbumOpen = false;
+	if (Pages.IsValid())
+	{
+		Pages->SetActiveWidgetIndex(0);
+	}
+	BuildNavigation();
+	Navigator.Select(MenuItemNames.IndexOfByKey(TEXT("POSTCARDS")));
+}
+
 void UKiteSurfShackWidget::Close()
 {
+	if (bAlbumOpen)
+	{
+		CloseAlbum();
+		return;
+	}
 	OnClosedDelegate.Broadcast();
 	RemoveFromParent();
 }
@@ -76,8 +122,12 @@ void UKiteSurfShackWidget::BuildNavigation()
 		Navigator.AddButton(Button, MoveTemp(Activate));
 		MenuItemNames.Add(Name);
 	};
-	Add(TipsButton, TEXT("TIPS"), [this]() { OnTipsClicked(); });
-	Add(GearButton, TEXT("GEAR"), [this]() { OnGearClicked(); });
+	if (!bAlbumOpen)
+	{
+		Add(TipsButton, TEXT("TIPS"), [this]() { OnTipsClicked(); });
+		Add(GearButton, TEXT("GEAR"), [this]() { OnGearClicked(); });
+		Add(AlbumButton, TEXT("POSTCARDS"), [this]() { OpenAlbum(); });
+	}
 	Add(BackButton, TEXT("BACK"), [this]() { Close(); });
 }
 
@@ -90,6 +140,17 @@ void UKiteSurfShackWidget::NativeConstruct()
 FReply UKiteSurfShackWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
+	// On the album, up and down scroll the postcards: BACK is its only item.
+	if (bAlbumOpen && AlbumScroll.IsValid())
+	{
+		const bool bUp = Key == EKeys::Up || Key == EKeys::W || Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_LeftStick_Up;
+		const bool bDown = Key == EKeys::Down || Key == EKeys::S || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_LeftStick_Down;
+		if (bUp || bDown)
+		{
+			AlbumScroll->SetScrollOffset(FMath::Clamp(AlbumScroll->GetScrollOffset() + (bDown ? 90.0f : -90.0f), 0.0f, AlbumScroll->GetScrollOffsetOfEnd()));
+			return FReply::Handled();
+		}
+	}
 	if (GetNavigator().HandleKey(Key))
 	{
 		return FReply::Handled();
@@ -101,6 +162,53 @@ FReply UKiteSurfShackWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+TSharedRef<SWidget> UKiteSurfShackWidget::BuildAlbum()
+{
+	const FKiteMenuLayout Layout = KiteSurfMenuLayout::GetCurrent();
+	const UCareerSubsystem* Career = GetCareer();
+	const FCareerSave Save = Career ? Career->GetSave() : FCareerSave();
+	const TSharedRef<SVerticalBox> Column = SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(30.0f, 4.0f, 30.0f, 6.0f)
+		[
+			KiteSurfCareerArt::BuildStormPass(Save, Layout.bTouch)
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(30.0f, 4.0f, 30.0f, 4.0f)
+		[
+			SNew(STextBlock)
+			.Text_Lambda([this]() { return GetAlbumText(); })
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+			.ColorAndOpacity(KiteHUDPalette::Gold)
+		];
+	AlbumTextures.Reset();
+	for (const FCareerAlbumEntry& Entry : CareerCards::BuildAlbum(Save, CareerCatalog::Get()))
+	{
+		UTexture2D* Picture = Entry.bInAlbum ? KiteSurfCareerArt::LoadPostcardPicture(*Entry.Postcard) : nullptr;
+		if (Picture)
+		{
+			AlbumTextures.Add(Picture);
+		}
+		Column->AddSlot()
+			.AutoHeight()
+			.Padding(30.0f, 3.0f)
+			[
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+				.BorderBackgroundColor(FLinearColor(1.0f, 1.0f, 1.0f, Entry.bInAlbum ? 0.08f : 0.03f))
+				.Padding(FMargin(8.0f))
+				[
+					KiteSurfCareerArt::BuildPostcard(*Entry.Postcard, Picture, 150.0f, true, Entry.bInAlbum, Entry.bStamp, Layout.bTouch)
+				]
+			];
+	}
+	AlbumScroll = KiteSurfMenuLayout::MakeScrollBox();
+	AlbumScroll->AddSlot()[Column];
+	return AlbumScroll.ToSharedRef();
 }
 
 TSharedRef<SWidget> UKiteSurfShackWidget::RebuildWidget()
@@ -144,7 +252,7 @@ TSharedRef<SWidget> UKiteSurfShackWidget::RebuildWidget()
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(30.0f, 0.0f, 30.0f, 16.0f)
+		.Padding(30.0f, 0.0f, 30.0f, 8.0f)
 		[
 			Caption(TAttribute<FText>::CreateLambda([this]()
 			{
@@ -152,12 +260,28 @@ TSharedRef<SWidget> UKiteSurfShackWidget::RebuildWidget()
 				const UKiteSurfGameInstance* GI = World ? Cast<UKiteSurfGameInstance>(World->GetGameInstance()) : nullptr;
 				return GI ? FText::FromString(GI->GetLoadoutSummary()) : LOCTEXT("GearCaption", "Wind, kite, board and rider");
 			}))
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(30.0f, 6.0f, 30.0f, 2.0f)
+		[
+			KiteSurfMenuStyle::MakeButton(AlbumButton, EKiteButtonKind::Secondary, LOCTEXT("Postcards", "POSTCARDS"), EKiteMenuIcon::None, 18, Layout.MinTarget, [this]() { OpenAlbum(); })
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(30.0f, 0.0f, 30.0f, 16.0f)
+		[
+			Caption(TAttribute<FText>::CreateLambda([this]()
+			{
+				const UCareerSubsystem* TheCareer = GetCareer();
+				const FCareerSave TheSave = TheCareer ? TheCareer->GetSave() : FCareerSave();
+				return FText::FromString(FString::Printf(TEXT("%s  ·  %s"), *CareerCards::PassText(TheSave, CareerCatalog::Get()).ToString(), *GetAlbumText().ToString()));
+			}))
 		];
 
 	// The sponsor's tier cards (docs/story.md section 5): reached ones, the next with the followers to
 	// go, the rest dimmed. Read-only: tiers give looks, and the looks arrive with their art.
-	const UGameInstance* GameInstance = GetGameInstance();
-	const UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+	const UCareerSubsystem* Career = GetCareer();
 	const int32 Followers = Career ? Career->GetFollowers() : 0;
 	Column->AddSlot()
 		.AutoHeight()
@@ -233,7 +357,16 @@ TSharedRef<SWidget> UKiteSurfShackWidget::RebuildWidget()
 		+ SVerticalBox::Slot()
 		.FillHeight(1.0f)
 		[
-			Scroll
+			SAssignNew(Pages, SWidgetSwitcher)
+			.WidgetIndex(bAlbumOpen ? 1 : 0)
+			+ SWidgetSwitcher::Slot()
+			[
+				Scroll
+			]
+			+ SWidgetSwitcher::Slot()
+			[
+				BuildAlbum()
+			]
 		];
 
 	const TSharedRef<SWidget> Root = KiteSurfMenuLayout::WrapScreen(

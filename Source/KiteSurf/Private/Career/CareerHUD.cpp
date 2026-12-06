@@ -1,7 +1,11 @@
 #include "Career/CareerHUD.h"
 
 #include "BoardMovementComponent.h"
+#include "Career/CareerCards.h"
 #include "Career/CareerCatalog.h"
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Texture.h"
 #include "Career/CareerRules.h"
 #include "Career/CareerSubsystem.h"
 #include "Career/CareerTracker.h"
@@ -186,6 +190,20 @@ namespace CareerHUDPrivate
 		}
 		Add(View.CardFollowers, KiteHUDType::Body, EKiteHUDFont::Bold, Ink, 2.0f);
 		Add(View.CardTier, KiteHUDType::Caption, EKiteHUDFont::Bold, Gold, 2.0f);
+		// The character line (CR5): who, then what, wrapped to two rows rather than shrunk.
+		if (!View.CardCharacterLine.IsEmpty())
+		{
+			if (Plan.Lines.Num() > 0)
+			{
+				Plan.Lines.Last().Gap = 8.0f * S;
+			}
+			Add(View.CardCharacterName, KiteHUDType::Caption, EKiteHUDFont::Bold, Accent, 1.0f);
+			const float LineSize = FMath::Max(FMath::RoundToFloat(KiteHUDType::Caption * S), 6.0f);
+			for (const FString& Row : CareerHUD::WrapText(View.CardCharacterLine, LineSize, MaxInner, 2))
+			{
+				Add(Row, KiteHUDType::Caption, EKiteHUDFont::Regular, Ink, 1.0f);
+			}
+		}
 
 		float TextW = 0.0f;
 		float TextH = 0.0f;
@@ -473,6 +491,8 @@ FCareerHUDView CareerHUD::BuildView(const FCareerHUDInput& In, float ResultsAge)
 	{
 		return View;
 	}
+	View.CardCharacterName = In.CharacterLine.IsEmpty() ? FString() : In.CharacterName.ToUpper();
+	View.CardCharacterLine = In.CharacterLine;
 	View.CardCaption = FString::Printf(TEXT("BATTERY DEAD  ·  %s"), *In.StopTitle.ToUpper());
 	View.CardScore = FString::Printf(TEXT("CLIP  %.1f"), In.Score);
 	View.bNewBest = In.bNewBest;
@@ -541,6 +561,8 @@ TArray<FString> FCareerHUDView::CardLines() const
 	Add(CardGoals);
 	Add(CardFollowers);
 	Add(CardTier);
+	Add(CardCharacterName);
+	Add(CardCharacterLine);
 	if (bRival)
 	{
 		Add(RivalYou);
@@ -686,4 +708,155 @@ FCareerCardGeometry CareerHUD::DrawCard(UCanvas* Canvas, const FCareerHUDView& V
 		KiteHUDDraw::PillButton(Canvas, Plan.Geometry.Buttons[I], View.CardButtons[I].Label, Plan.LabelSize, View.CardButtons[I].bPrimary, bDown, L.Scale);
 	}
 	return Plan.Geometry;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The character card (CR5)
+// ---------------------------------------------------------------------------------------------
+
+TArray<FString> CareerHUD::WrapText(const FString& Text, float SizePx, float MaxWidth, int32 MaxRows)
+{
+	TArray<FString> Rows;
+	TArray<FString> Words;
+	Text.ParseIntoArray(Words, TEXT(" "));
+	FString Row;
+	for (const FString& Word : Words)
+	{
+		const FString Longer = Row.IsEmpty() ? Word : Row + TEXT(" ") + Word;
+		if (!Row.IsEmpty() && Rows.Num() + 1 < MaxRows && KiteHUDDraw::TextSize(Longer, SizePx, EKiteHUDFont::Regular).X > MaxWidth)
+		{
+			Rows.Add(Row);
+			Row = Word;
+		}
+		else
+		{
+			Row = Longer;
+		}
+	}
+	if (!Row.IsEmpty())
+	{
+		Rows.Add(Row);
+	}
+	return Rows;
+}
+
+FCareerCharacterCardView CareerHUD::BuildCharacterCard(const FCareerCard* Card, float Age, float Life)
+{
+	FCareerCharacterCardView View;
+	if (!Card)
+	{
+		return View;
+	}
+	const FCareerCharacter* Who = CareerCards::FindCharacter(Card->Character);
+	View.bVisible = true;
+	View.CardId = Card->Id;
+	View.Character = Card->Character;
+	View.Name = Who ? Who->Name.ToString() : FString();
+	View.Line = Card->Line.ToString();
+	View.Colour = Who ? Who->Colour : FLinearColor::White;
+	View.Alpha = FMath::Clamp(FMath::Min(Age / 0.25f, (Life - Age) / 0.4f), 0.0f, 1.0f);
+	return View;
+}
+
+FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharacterCardView& View, const FKiteHUDLayout& L)
+{
+	FCareerCharacterCardGeometry G;
+	if (!View.bVisible)
+	{
+		return G;
+	}
+	const float Pad = L.Px(10.0f);
+	const float Diameter = L.Px(52.0f);
+	const float Bottom = L.AlertBottomY;
+	const float ScreenCX = 0.5f * static_cast<float>(L.Screen.X);
+	G.NameSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption - 2.0f));
+	G.RowSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption));
+	// Its tallest (two rows), to find what stands beside it.
+	const float TallH = FMath::Max(Diameter, G.NameSize * 1.25f + 2.0f * G.RowSize * 1.25f) + 2.0f * Pad;
+	// From the rider's column leftwards: the rider, the jump guide and the notice pills have the middle. The
+	// left end is the safe area's, or the right edge of a touch control or gauge standing at this height.
+	const float Right = ScreenCX - L.Px(CharacterCardRiderGap);
+	float Left = static_cast<float>(L.Safe.Min.X);
+	TArray<FBox2D> Beside = L.Reserved;
+	Beside.Append(L.GetGaugeBoxes());
+	for (const FBox2D& Box : Beside)
+	{
+		if (Box.bIsValid && Box.Max.Y > Bottom - TallH && Box.Min.Y < Bottom && Box.Min.X < Right)
+		{
+			Left = FMath::Max(Left, static_cast<float>(Box.Max.X) + L.Px(8.0f));
+		}
+	}
+	const float MaxW = FMath::Min(FMath::Max(Right - Left, 1.0f), L.Px(470.0f));
+	const float TextLeft = Diameter + 2.0f * Pad;
+	const float MaxTextW = FMath::Max(MaxW - TextLeft - 1.5f * Pad, 1.0f);
+	// Two rows at most; a line that still does not fit shrinks, down to a floor.
+	for (int32 Pass = 0; Pass < 8; ++Pass)
+	{
+		G.Rows = WrapText(View.Line, G.RowSize, MaxTextW, 2);
+		float Widest = 0.0f;
+		for (const FString& Row : G.Rows)
+		{
+			Widest = FMath::Max(Widest, static_cast<float>(KiteHUDDraw::TextSize(Row, G.RowSize, EKiteHUDFont::Regular).X));
+		}
+		if (Widest <= MaxTextW || G.RowSize <= 8.0f)
+		{
+			break;
+		}
+		G.RowSize = FMath::Max(FMath::FloorToFloat(G.RowSize * FMath::Max(MaxTextW / Widest, 0.85f)), 8.0f);
+	}
+	float TextW = static_cast<float>(KiteHUDDraw::TextSize(View.Name.ToUpper(), G.NameSize, EKiteHUDFont::Bold).X);
+	for (const FString& Row : G.Rows)
+	{
+		TextW = FMath::Max(TextW, static_cast<float>(KiteHUDDraw::TextSize(Row, G.RowSize, EKiteHUDFont::Regular).X));
+	}
+	TextW = FMath::Min(TextW, MaxTextW);
+	G.RowHeight = G.RowSize * 1.25f;
+	const float NameH = G.NameSize * 1.25f;
+	const float TextH = NameH + G.RowHeight * static_cast<float>(G.Rows.Num());
+	const float Width = FMath::Min(TextLeft + TextW + 1.5f * Pad, MaxW);
+	const float Height = FMath::Max(Diameter, TextH) + 2.0f * Pad;
+	// Against the rider's column, so the eye has a short way to go.
+	G.Box = FBox2D(FVector2D(Right - Width, Bottom - Height), FVector2D(Right, Bottom));
+	G.PortraitRadius = 0.5f * Diameter;
+	G.PortraitCentre = FVector2D(G.Box.Min.X + Pad + G.PortraitRadius, 0.5f * (G.Box.Min.Y + G.Box.Max.Y));
+	G.NameAt = FVector2D(G.Box.Min.X + TextLeft, 0.5f * (G.Box.Min.Y + G.Box.Max.Y) - 0.5f * TextH);
+	return G;
+}
+
+FCareerCharacterCardGeometry CareerHUD::DrawCharacterCard(UCanvas* Canvas, const FCareerCharacterCardView& View, const FKiteHUDLayout& L, UTexture* Portrait)
+{
+	using namespace KiteHUDPalette;
+	const FCareerCharacterCardGeometry G = ComputeCharacterCard(View, L);
+	if (!G.IsValid() || !Canvas || View.Alpha <= 0.0f)
+	{
+		return G;
+	}
+	auto Faded = [&View](FLinearColor Colour, float Alpha = 1.0f)
+	{
+		Colour.A *= View.Alpha * Alpha;
+		return Colour;
+	};
+	KiteHUDDraw::RoundedRect(Canvas, G.Box, FMath::Min(0.5f * static_cast<float>(G.Box.GetSize().Y), L.Px(18.0f)), Faded(GlassStrong, 0.92f));
+	// The portrait in a ring of the character's colour.
+	KiteHUDDraw::Circle(Canvas, G.PortraitCentre, G.PortraitRadius, Faded(View.Colour, 0.9f));
+	const float Inner = G.PortraitRadius - FMath::Max(L.Px(2.0f), 1.0f);
+	if (Portrait && Portrait->GetResource())
+	{
+		FCanvasTileItem Tile(G.PortraitCentre - FVector2D(Inner, Inner), Portrait->GetResource(), FVector2D(2.0f * Inner, 2.0f * Inner), Faded(FLinearColor::White));
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+	else
+	{
+		KiteHUDDraw::Circle(Canvas, G.PortraitCentre, Inner, Faded(FLinearColor(0.02f, 0.06f, 0.12f, 1.0f)));
+		KiteHUDDraw::Text(Canvas, View.Name.Left(1).ToUpper(), G.PortraitCentre - FVector2D(0.0f, 0.6f * G.PortraitRadius), G.PortraitRadius, EKiteHUDFont::Bold, Faded(View.Colour), EKiteHUDAlign::Centre);
+	}
+	KiteHUDDraw::Text(Canvas, View.Name.ToUpper(), G.NameAt, G.NameSize, EKiteHUDFont::Bold, Faded(View.Colour));
+	float Y = static_cast<float>(G.NameAt.Y) + G.NameSize * 1.25f;
+	for (const FString& Row : G.Rows)
+	{
+		KiteHUDDraw::Text(Canvas, Row, FVector2D(G.NameAt.X, Y), G.RowSize, EKiteHUDFont::Regular, Faded(Ink));
+		Y += G.RowHeight;
+	}
+	return G;
 }

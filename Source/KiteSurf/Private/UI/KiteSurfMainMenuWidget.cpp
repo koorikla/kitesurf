@@ -284,7 +284,7 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 			SNew(SBox)
 			.Visibility_Lambda([this]() { return ShouldOfferSchool() && !bIntroPlaying ? EVisibility::Visible : EVisibility::Collapsed; })
 			[
-				KiteSurfMenuStyle::MakeButton(SlateSchoolOfferButton, EKiteButtonKind::Secondary, FText::FromString(TEXT("New to kiting? Try the KITE SCHOOL")),
+				KiteSurfMenuStyle::MakeButton(SlateSchoolOfferButton, EKiteButtonKind::Secondary, FText::FromString(TEXT("New to kiting? Ask Mags")),
 					EKiteMenuIcon::School, Layout.bTouch ? 15 : 14, Layout.MinTarget, [this]() { OnSchoolOfferClicked(); })
 			]
 		]);

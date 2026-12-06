@@ -115,7 +115,7 @@ public:
 	void OnGearClicked();
 
 	/**
-	 * The first-run offer, "New to kiting? KITE SCHOOL": starts the first-run tutorial (A1 to A3 with
+	 * The first-run offer, "New to kiting? Ask Mags": starts the first-run tutorial (A1 to A3 with
 	 * its banner, USchoolOnboardingSubsystem::StartFirstRunTutorial); with nothing left to teach it
 	 * opens the lesson menu instead.
 	 */

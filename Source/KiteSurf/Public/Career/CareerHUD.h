@@ -5,6 +5,8 @@
 #include "Career/CareerTypes.h"
 
 class UCanvas;
+class UTexture;
+struct FCareerCard;
 struct FKiteHUDLayout;
 
 /**
@@ -80,6 +82,9 @@ struct KITESURF_API FCareerHUDInput
 	bool bHasNext = false;
 	/** The rider is in the air, or the jump's readout and trick card are still up: nothing new is shown. */
 	bool bAirborne = false;
+	/** The results card's character line (CR5): who says it and what; empty for none. */
+	FString CharacterName;
+	FString CharacterLine;
 };
 
 /** A goal's pip: one per goal, in the session's order (Warm-up, Solid, Sick). */
@@ -145,6 +150,9 @@ struct KITESURF_API FCareerHUDView
 	/** "YOU 42.3" and "BROCK 75.0 pts". */
 	FString RivalYou;
 	FString RivalBrock;
+	/** The character line under the followers: "COCO" and "Golden. Somebody frame that."; empty for none. */
+	FString CardCharacterName;
+	FString CardCharacterLine;
 	TArray<FCareerCardButton> CardButtons;
 
 	/** The card's texts top to bottom (tests, logs). */
@@ -175,8 +183,58 @@ struct FCareerCardGeometry
 	bool IsValid() const { return Card.bIsValid; }
 };
 
+/**
+ * A character card on the water (docs/story.md section 7, CR5): a round portrait, a name and one line, small,
+ * at the bottom of the screen left of the rider's column: beside the jump guide's pill and the notices, which
+ * keep the middle, clear of the rider, the trick card at the top, the battery row and the touch controls. Up
+ * only while FCareerCardQueue has a card on screen, which it never has in the air.
+ */
+struct KITESURF_API FCareerCharacterCardView
+{
+	bool bVisible = false;
+	FName CardId;
+	FName Character;
+	FString Name;
+	FString Line;
+	FLinearColor Colour = FLinearColor::White;
+	/** Fades in and out at the ends of its time. */
+	float Alpha = 1.0f;
+};
+
+/** Where the character card goes on the HUD's Canvas (pixels). */
+struct FCareerCharacterCardGeometry
+{
+	FBox2D Box = FBox2D(ForceInit);
+	FVector2D PortraitCentre = FVector2D::ZeroVector;
+	float PortraitRadius = 0.0f;
+	/** The line as drawn: one or two rows. */
+	TArray<FString> Rows;
+	FVector2D NameAt = FVector2D::ZeroVector;
+	float NameSize = 0.0f;
+	float RowSize = 0.0f;
+	float RowHeight = 0.0f;
+
+	bool IsValid() const { return Box.bIsValid; }
+};
+
 namespace CareerHUD
 {
+	/** Text broken at spaces into rows no wider than MaxWidth; the last of MaxRows takes what is left. */
+	KITESURF_API TArray<FString> WrapText(const FString& Text, float SizePx, float MaxWidth, int32 MaxRows);
+
+	/** The card on screen as the HUD draws it; not visible for null. Age and Life: FCareerCardQueue's. */
+	KITESURF_API FCareerCharacterCardView BuildCharacterCard(const FCareerCard* Card, float Age, float Life);
+	/** Design px kept free each side of the screen's middle, where the rider, the jump guide and the notices are. */
+	inline constexpr float CharacterCardRiderGap = 120.0f;
+	/**
+	 * The card on the bottom-centre stack's baseline (FKiteHUDLayout::AlertBottomY), its right edge
+	 * CharacterCardRiderGap left of the screen's middle, its left end past the touch controls and gauges at that
+	 * height; the line wraps to two rows and shrinks before it would leave that stretch.
+	 */
+	KITESURF_API FCareerCharacterCardGeometry ComputeCharacterCard(const FCareerCharacterCardView& View, const FKiteHUDLayout& Layout);
+	/** Draws it (Portrait may be null: the ring and the initial alone). */
+	KITESURF_API FCareerCharacterCardGeometry DrawCharacterCard(UCanvas* Canvas, const FCareerCharacterCardView& View, const FKiteHUDLayout& Layout, UTexture* Portrait);
+
 	/** How long the followers take to count up on the card (s). */
 	inline constexpr float FollowerCountSeconds = 1.2f;
 

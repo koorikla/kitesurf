@@ -20,15 +20,46 @@ bool UCareerSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 
 bool UCareerSubsystem::BankGoal(FName GoalId)
 {
-	if (!CareerRules::BankGoal(Save, GoalId, CareerCatalog::Get()))
+	const FCareerData& Data = CareerCatalog::Get();
+	const FName TierBefore = GetTierId();
+	if (!CareerRules::BankGoal(Save, GoalId, Data))
 	{
-		if (!CareerCatalog::Get().FindGoal(GoalId))
+		if (!Data.FindGoal(GoalId))
 		{
 			UE_LOG(LogKiteCareer, Warning, TEXT("BankGoal: no goal %s in the catalogue; ignored"), *GoalId.ToString());
 		}
 		return false;
 	}
 	UE_LOG(LogKiteCareer, Log, TEXT("Goal banked: %s (%d followers)"), *GoalId.ToString(), GetFollowers());
+	// What the cast has to say about it (CR5); the queue keeps two and plays them on the water.
+	const FCareerStopDef* Stop = nullptr;
+	if (const FCareerGoal* Goal = Data.FindGoal(GoalId, &Stop))
+	{
+		const FName StopId = Stop ? Stop->Id : NAME_None;
+		if (!Goal->RivalRecord.IsNone())
+		{
+			OfferCard(ECareerCardTrigger::ClipBeaten, StopId);
+		}
+		const FName TierNow = GetTierId();
+		if (TierNow != TierBefore)
+		{
+			OfferCard(ECareerCardTrigger::Tier, TierNow);
+		}
+		if (Stop && CareerRules::GoalsBanked(Save, StopId, Data) == Data.GoalsToOpenNext)
+		{
+			// The stop this one opens: the next on the road that can be played.
+			const int32 At = Data.Stops.IndexOfByPredicate([StopId](const FCareerStopDef& S) { return S.Id == StopId; });
+			for (int32 I = At + 1; At != INDEX_NONE && I < Data.Stops.Num(); ++I)
+			{
+				if (Data.Stops[I].IsPlayable())
+				{
+					OfferCard(ECareerCardTrigger::RoadOpen, Data.Stops[I].Id);
+					break;
+				}
+			}
+		}
+		OfferCard(CareerCards::GoalTrigger(Goal->Tier), StopId);
+	}
 	OnGoalBanked.Broadcast(GoalId);
 	SaveProgress();
 	return true;
@@ -49,13 +80,136 @@ bool UCareerSubsystem::RecordRun(FName SessionId, float Score)
 
 bool UCareerSubsystem::RecordChallenge(FName StopId, float Value)
 {
+	const FCareerStopRecord* Before = Save.FindStop(StopId);
+	const bool bStampBefore = Before && Before->bStamp;
+	const bool bRivalBefore = Before && Before->bRivalBeaten;
+	const bool bRematchBefore = Before && Before->bRematchBeaten;
 	const bool bChanged = CareerRules::RecordChallenge(Save, StopId, Value, CareerCatalog::Get());
 	if (bChanged)
 	{
 		UE_LOG(LogKiteCareer, Log, TEXT("Challenge at %s: %.2f"), *StopId.ToString(), Value);
+		if (const FCareerStopRecord* After = Save.FindStop(StopId))
+		{
+			if (After->bStamp && !bStampBefore)
+			{
+				OfferCard(ECareerCardTrigger::Stamp, StopId);
+			}
+			if (After->bRivalBeaten && !bRivalBefore)
+			{
+				OfferCard(ECareerCardTrigger::RecordBeaten, StopId);
+			}
+			if (After->bRematchBeaten && !bRematchBefore)
+			{
+				OfferCard(ECareerCardTrigger::RematchBeaten, StopId);
+			}
+		}
 		SaveProgress();
 	}
 	return bChanged;
+}
+
+bool UCareerSubsystem::OfferCard(ECareerCardTrigger Trigger, FName Context)
+{
+	const FCareerCard* Card = CareerCards::NextCard(Trigger, Context, Save.SeenCards);
+	return Card && CardQueue.Enqueue(Card->Id, Save.SeenCards);
+}
+
+bool UCareerSubsystem::QueueCard(FName CardId)
+{
+	return CareerCards::FindCard(CardId) && CardQueue.Enqueue(CardId, Save.SeenCards);
+}
+
+bool UCareerSubsystem::QueueCardAgain(FName CardId)
+{
+	return CareerCards::FindCard(CardId) && CardQueue.Enqueue(CardId, TConstArrayView<FName>());
+}
+
+bool UCareerSubsystem::MarkCardSeen(FName CardId)
+{
+	if (Save.SeenCards.Contains(CardId) || !CareerCards::FindCard(CardId))
+	{
+		return false;
+	}
+	Save.SeenCards.Add(CardId);
+	SaveProgress();
+	return true;
+}
+
+const FCareerCard* UCareerSubsystem::TickCards(float DeltaSeconds, bool bCanShow)
+{
+	const FName Shown = CardQueue.Tick(DeltaSeconds, bCanShow);
+	if (!Shown.IsNone() && MarkCardSeen(Shown))
+	{
+		if (const FCareerCard* Card = CareerCards::FindCard(Shown))
+		{
+			UE_LOG(LogKiteCareer, Log, TEXT("Card %s: %s"), *Shown.ToString(), *CareerCards::OneLine(*Card));
+		}
+	}
+	return CardQueue.GetShowing().IsNone() ? nullptr : CareerCards::FindCard(CardQueue.GetShowing());
+}
+
+const FCareerCard* UCareerSubsystem::TakeResultsCard(FName StopId, int32 GoalsBankedThisRun, bool bNewBest)
+{
+	// News of the run that had no time on the water first; a welcome or a brief keeps waiting for the next run.
+	const FCareerCard* Card = nullptr;
+	for (const FName Waiting : CardQueue.GetWaiting())
+	{
+		const FCareerCard* Candidate = CareerCards::FindCard(Waiting);
+		if (Candidate && CareerCards::SuitsResults(Candidate->Trigger))
+		{
+			Card = Candidate;
+			break;
+		}
+	}
+	if (Card)
+	{
+		CardQueue.RemoveWaiting(Card->Id);
+	}
+	if (!Card)
+	{
+		Card = CareerCards::NextCard(CareerCards::ResultTrigger(GoalsBankedThisRun, bNewBest), StopId, Save.SeenCards);
+	}
+	if (Card)
+	{
+		MarkCardSeen(Card->Id);
+		UE_LOG(LogKiteCareer, Log, TEXT("Results line %s: %s"), *Card->Id.ToString(), *CareerCards::OneLine(*Card));
+	}
+	return Card;
+}
+
+void UCareerSubsystem::NotifySessionStarted(FName StopId, FName SessionId)
+{
+	if (Save.SeenCards.Num() == 0)
+	{
+		OfferCard(ECareerCardTrigger::SeasonStart);
+	}
+	OfferCard(ECareerCardTrigger::StopArrive, StopId);
+	OfferCard(ECareerCardTrigger::SessionStart, SessionId);
+}
+
+void UCareerSubsystem::NotifyCrash(FName StopId)
+{
+	// A crash's line only when nothing else waits: it is the least of the things to say.
+	if (CardQueue.GetWaiting().Num() == 0 && CardQueue.GetShowing().IsNone())
+	{
+		OfferCard(ECareerCardTrigger::Crash, StopId);
+	}
+}
+
+const FCareerPostcard* UCareerSubsystem::GetArrivalPostcard() const
+{
+	return CareerCards::NextPostcard(Save, CareerCatalog::Get());
+}
+
+bool UCareerSubsystem::MarkPostcardSeen(FName PostcardId)
+{
+	if (Save.SeenPostcards.Contains(PostcardId) || !CareerCards::FindPostcard(PostcardId))
+	{
+		return false;
+	}
+	Save.SeenPostcards.Add(PostcardId);
+	SaveProgress();
+	return true;
 }
 
 bool UCareerSubsystem::VisitStop(FName StopId)
@@ -85,6 +239,7 @@ void UCareerSubsystem::ResetProgress()
 	Fresh.bGrandfathered = Save.bGrandfathered;
 	Fresh.bMagsTips = Save.bMagsTips;
 	Save = Fresh;
+	CardQueue.Reset();
 	SaveProgress();
 }
 
@@ -170,6 +325,7 @@ void UCareerSubsystem::LoadFromSaveGame(const UKiteSurfSaveGame& SaveGame)
 {
 	Save = SaveGame.Career;
 	Save.Sanitize();
+	CardQueue.Reset();
 }
 
 void UCareerSubsystem::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
@@ -348,10 +504,18 @@ namespace CareerConsole
 			UCareerSubsystem* Career = FindPlayedCareer(World);
 			if (!Career || !Args.IsValidIndex(0))
 			{
-				UE_LOG(LogKiteCareer, Warning, TEXT("%s"), Career ? TEXT("Usage: kitesurf.Career <stop> <session> [force] | retry | exit | status | battery <s> | map") : TEXT("kitesurf.Career: no game running"));
+				UE_LOG(LogKiteCareer, Warning, TEXT("%s"), Career ? TEXT("Usage: kitesurf.Career <stop> <session> [force] | retry | exit | status | battery <s> | map | card <id>") : TEXT("kitesurf.Career: no game running"));
 				return;
 			}
 			const FString Verb = Args[0].ToLower();
+			if (Verb == TEXT("card"))
+			{
+				// A card by id, seen or not, to look at it on the water: kitesurf.Career card Arrive.MirrorLagoon.Coco
+				const FName CardId(Args.IsValidIndex(1) ? *Args[1] : TEXT(""));
+				const bool bQueued = Career->QueueCardAgain(CardId);
+				UE_LOG(LogKiteCareer, Display, TEXT("kitesurf.Career card %s: %s"), *CardId.ToString(), bQueued ? TEXT("queued") : TEXT("no such card, or the queue is full"));
+				return;
+			}
 			if (Verb == TEXT("retry") || Verb == TEXT("exit") || Verb == TEXT("status") || Verb == TEXT("battery") || Verb == TEXT("map"))
 			{
 				ACareerSessionDirector* Director = ACareerSessionDirector::FindInWorld(Career->GetGameInstance() ? Career->GetGameInstance()->GetWorld() : nullptr);

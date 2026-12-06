@@ -430,7 +430,7 @@ Scripts re-timed (tests only):
 
 What it found and did not fix (part 2, or the physics):
 
-- **A7 is still not passable**, though closer: the carving transitions are off the plane for 0.6
+- **A7 is still not passable** (fixed in part 3, below), though closer: the carving transitions are off the plane for 0.6
   to 3.5 s of the 4 s round the tack change (2.6 to 3.9 s before the epic) and the pass allows
   0.1 s. The best steady ride found (a full bar across, the board carved hard) is 1.3 s every
   turn. The threshold is the owner's to move.
@@ -441,7 +441,8 @@ What it found and did not fix (part 2, or the physics):
   part 2, below.
 - **An overpowered unhooked pop** (30 kn on the 9 m^2) still loses the bar: 85 deg of swing, a
   crash. In 14 kn on a 12 m^2 the swing is 24 deg and there is no raley.
-- B2 still asks for five in a row, and the lessons still ride with the relaxed stance off (A4).
+- B2 still asks for five in a row (three, not in a row, since part 3), and the lessons still ride
+  with the relaxed stance off (A4).
 
 ## Progress: a loop thrown on the way up (workstream E, part 2)
 
@@ -477,7 +478,7 @@ main at `a3d9af8`.
 | Loops from the climb, 30 kn on the 9 m^2: come round / crash landings / kite in the water, of 8 | 0 / 8 / 4, lines slack 1.8 to 2.6 s, 10.5 to 30.5 g | 8 / 0 / 0, landed at 5.1 to 6.4 g | 8 / 0 / 0 | all landed |
 | Their hardest pull, BW | 2.37 to 3.54 | 2.86 to 7.2 (the kite's limit, against the send) | 2.3 | 3 |
 | Ridden away from, of 8 | 4 (after the crash) | 8, at 16.1 to 22.1 kn | 8 planing | all |
-| Loop jump from the apex, 20 kn (`Feel.AirLoopCompletes`): pull, BW / landing, g / rides away, kn | 1.61 / 6.0 / 9.4 | 2.52 / 3.1 / 8.0 | 2.0 / 5.0 / 6.5 (1.3 / 7.2 / 7.5 before) | 3 / 6 or less / yes |
+| Loop jump from the apex, 20 kn (`Feel.AirLoopCompletes`): pull, BW / landing, g / rides away, kn | 1.61 / 6.0 / 9.4 | 2.52 / 3.1 / 8.0 | 2.0 / 5.0 / 7.5 (1.3 / 7.2 / 7.5 before) | 3 / 6 or less / yes |
 | The same in 30 kn on the 9 m^2 | 2.78 / 3.6 / 10.9 | 5.63 / 4.7 / 19.1 | 4.5 / 6.0 / 8.5 (2.0 / 6.0 / 8.5) | 3 / 6 or less / yes |
 | The same looped against the send, 20 kn / 30 kn | 1.55 BW, 9.1 g / no loop, the kite in the water, a crash at 28.3 g | 1.93 BW, 3.0 g / 6.96 BW, 5.8 g | none | |
 | 25 kn, 7 m^2: from the apex with and against the send, from the climb with and against, landing g | 6.5 / 8.4 / a crash at 15.2 / a crash at 18.0 | 6.2 / 5.0 / 6.4 / a crash at 12.0 | none | |
@@ -506,6 +507,23 @@ What it does not reach, and why:
   earlier than before.
 - `MeasureJump` gained `LoopBelowClimbCmS`, `LoopWay` and a per-frame callback for this; its
   defaults fly what they flew.
+
+## Progress: lessons a phone can pass (workstream E, part 3)
+
+Kite school only: no kite or board tunable changed, and no `KiteSurf.Feel.*` number moved. All
+under `-nullrhi`; before is main at `12cf71a`. The detail is in `docs/tutorials.md` 2.1.
+
+| Measure | Before | Now | Checked by |
+| --- | --- | --- | --- |
+| A7 "Carving transition": a carving turn at speed (kite stick over, board stick downwind 0.3 s later, both held), off the plane in the 4 s round the tack change | 0.0 to 1.8 s in the lesson's 14 kn, turn to turn with the same hands; 0.1 s allowed; the test's ride was A5's slow-down turn, 0.75 to 2.7 s | 0.00 s in 16 kn; 0.5 s allowed; passed at 20 s on the first carved turn | `KiteSurf.School.RideA7` |
+| A7 with coarse sticks (kite 0.6 or 1, board 0.6 or 1), the board's stick 0.3 s before to 0.6 s after the kite's: rides that pass, of 11 | 0 | 11, in 19 to 24 s, no failed turn | `KiteSurf.School.CoarseCarvePassesA7` |
+| A7, the kite sent 1 s early or the board carved 0.6 s before the kite moves: passes, of 3 / told why | 0 / 1 (no line under 1.5 s of kite lead) | 0 / 3 | the same |
+| B2 "Small jump": good jumps asked for | 5 in a row | 3, misses between them cost nothing; the scripted ride passes at 44 s (66 s) | `KiteSurf.School.B2ForgivesAMiss`, `RideB2` |
+| Loop jump from the apex, 20 kn, ride-away floor (`Feel.AirLoopCompletes`), kn | 6.5 (measured 8.0) | 7.5, as before part 2 | |
+
+What A7 was: the ride, then the wind, then the criterion. The relaxed stance is not part of it
+(the same rides with it on and off are as far off the plane), and the lessons still ride with it
+off. A4 still does not teach the held edge.
 
 ## Tightening the floors
 

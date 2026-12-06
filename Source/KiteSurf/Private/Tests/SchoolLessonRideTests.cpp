@@ -194,6 +194,7 @@ namespace SchoolRideTest
 		FLessonRideFixture Fx;
 		FHands H;
 		const FLessonDef* Lesson = nullptr;
+		FLessonDef Own;
 		FString Tag;
 		float StartBar = -1.0f;
 
@@ -202,6 +203,17 @@ namespace SchoolRideTest
 			H.Pawn = Fx.Pawn;
 			Lesson = LessonCatalog::Find(Id);
 			if (Fx.IsValid() && Lesson && Fx.Director->BeginLesson(*Lesson, Fx.Pawn))
+			{
+				StartBar = Fx.Pawn->GetCurrentSheetInput();
+			}
+		}
+
+		/** The same on a lesson that is not the catalogue's (a set-up being tried). */
+		explicit FLessonRun(const FLessonDef& Def, const TCHAR* InTag) : H(nullptr), Own(Def), Tag(InTag)
+		{
+			H.Pawn = Fx.Pawn;
+			Lesson = &Own;
+			if (Fx.IsValid() && Fx.Director->BeginLesson(Own, Fx.Pawn))
 			{
 				StartBar = Fx.Pawn->GetCurrentSheetInput();
 			}
@@ -732,15 +744,107 @@ bool FKiteSurfSchoolRideA5::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Lesson A7, carving transition: left unpassable on today's physics (below). The kite flown across early
-// with the board only following it fails with "The kite left the power too soon".
+namespace SchoolRideTest
+{
+	/**
+	 * A7's carving turn with coarse hands (a phone's: the kite stick and the board stick each pushed over and
+	 * held): ride a beam reach with the kite low, then push the kite's stick the other way and, CarveDelay
+	 * later (or sooner), the board's stick downwind; hold both until the kite is down the new side and the
+	 * board is across the wind on the new tack. Nothing slows down first.
+	 */
+	struct FCarver
+	{
+		float Side = 0.0f;
+		float LegSeconds = 6.0f;
+		float RideBar = 0.7f;
+		float ClockDeg = 55.0f;
+		/** The kite's stick through the turn (0..1). */
+		float KiteSteer = 0.8f;
+		/** The board's stick through the turn (0..1). */
+		float CarveEdge = 1.0f;
+		/** Seconds from the kite's stick going over to the board's; negative carves first. */
+		float CarveDelay = 0.0f;
+		/** The kite is let go once this far down the new side (deg of clock). */
+		float KiteToClockDeg = 40.0f;
+		/** The carve is let go once the board is this close to the new beam reach (deg downwind of it). */
+		float CarveOutDeg = 30.0f;
+		float BarInTurn = 0.7f;
+
+		bool bTurning = false;
+		bool bKiteDone = false;
+		bool bBoardDone = false;
+		float Seconds = 0.0f;
+		int32 Turns = 0;
+
+		void Step(FLessonRun& Run)
+		{
+			FHands& H = Run.H;
+			Seconds += RideFrameSeconds;
+			if (Side == 0.0f)
+			{
+				Side = H.Clock() >= 0.0f ? 1.0f : -1.0f;
+			}
+			const float Lead = FMath::Max(-CarveDelay, 0.0f);
+			if (!bTurning)
+			{
+				H.Bar(RideBar);
+				H.SteerToClock(Side * ClockDeg, 40.0f, 0.4f, 0.3f);
+				H.HoldCourse(0.0f);
+				if (Seconds > LegSeconds)
+				{
+					bTurning = true;
+					bKiteDone = bBoardDone = false;
+					Seconds = 0.0f;
+				}
+				return;
+			}
+			H.Bar(BarInTurn);
+			// The kite: over the top and down the new side.
+			bKiteDone = bKiteDone || -Side * H.Clock() > KiteToClockDeg;
+			if (Seconds < Lead)
+			{
+				H.SteerToClock(Side * ClockDeg, 40.0f, 0.4f, 0.3f);
+			}
+			else if (!bKiteDone)
+			{
+				H.Steer(-Side * KiteSteer);
+			}
+			else
+			{
+				H.SteerToClock(-Side * ClockDeg, 40.0f, 0.4f, 0.3f);
+			}
+			// The board: downwind and round.
+			bBoardDone = bBoardDone || (H.Tack() == -int32(Side) && H.CourseDeg() > -CarveOutDeg);
+			if (Seconds < FMath::Max(CarveDelay, 0.0f))
+			{
+				H.HoldCourse(0.0f);
+			}
+			else if (!bBoardDone)
+			{
+				H.Edge(-Side * CarveEdge);
+			}
+			else
+			{
+				H.HoldCourse(0.0f);
+			}
+			if ((bKiteDone && bBoardDone) || Seconds > 10.0f)
+			{
+				Side = -Side;
+				bTurning = false;
+				Seconds = 0.0f;
+				++Turns;
+			}
+		}
+	};
+}
+
+// Lesson A7, carving transition (tuned: 16 kn, at most 0.5 s off the plane): the kite sent across and the
+// board carved hard round 0.3 s later, at speed, passes. The kite flown across early with the board only
+// following it fails with "The kite left the power too soon".
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideA7, "KiteSurf.School.RideA7", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 {
-	// Left unpassable on today's physics (docs/tutorials.md 2.1): the carving transitions found keep the kite's
-	// timing in A7's band but are off the plane for 0.6 to 3.5 s of the 4 s around the tack change (the pass asks for
-	// at most 0.1 s). The test rides it and records what it measures, so a physics change that makes it passable shows.
 	{
 		FLessonRun Run(TEXT("A7"), TEXT("A7good"));
 		if (!TestTrue(TEXT("A7 begins"), Run.IsValid()))
@@ -748,34 +852,12 @@ bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 			return false;
 		}
 		TestNearlyEqual(TEXT("Player default: the bar starts at the middle"), Run.StartBar, 0.5f, 1e-3f);
-		FTacker Tacker;
-		Tacker.LegSeconds = 8.0f;
-		Tacker.CarveEdge = 0.5f;
-		Run.Ride(90.0f, false, [&](FLessonRun& R) { Tacker.Step(R); });
-		const FLessonTelemetry& Tel = Run.Director()->GetTelemetry();
-		int32 Judged = 0;
-		float BestOffPlane = UE_BIG_NUMBER;
-		FString Measured;
-		for (const float Change : Tel.FindTackChanges())
-		{
-			FLessonMeasure M;
-			M.Anchor = ELessonAnchor::Event;
-			float OffPlane = 0.0f;
-			float Lead = 0.0f;
-			M.Metric = ELessonMetric::TransitionNotPlaningSeconds;
-			if (!LessonEval::ReadMeasure(M, Tel, nullptr, FLessonJumpExtras(), Change, OffPlane))
-			{
-				continue;
-			}
-			M.Metric = ELessonMetric::KiteLeadAtTransition;
-			const bool bLead = LessonEval::ReadMeasure(M, Tel, nullptr, FLessonJumpExtras(), Change, Lead);
-			++Judged;
-			BestOffPlane = FMath::Min(BestOffPlane, OffPlane);
-			Measured += FString::Printf(TEXT(" [off the plane %.2f s, kite lead %s]"), OffPlane, bLead ? *FString::Printf(TEXT("%.2f s"), Lead) : TEXT("none"));
-		}
-		AddInfo(FString::Printf(TEXT("A7 carving transitions:%s; pass needs at most 0.1 s off the plane"), *Measured));
-		TestTrue(TEXT("The carving rider turns: transitions are judged"), Judged >= 2);
-		TestTrue(FString::Printf(TEXT("and gets back on the plane after each (best %.2f s off it in the 4 s around the change)"), BestOffPlane), BestOffPlane < 4.0f);
+		FCarver Carver;
+		Carver.CarveDelay = 0.3f;
+		const ELessonOutcome Outcome = Run.Ride(60.0f, false, [&](FLessonRun& R) { Carver.Step(R); });
+		TestEqual(TEXT("A carving turn at speed passes A7"), Outcome, ELessonOutcome::Passed);
+		TestEqual(TEXT("without a failed turn"), Run.Director()->GetStepFailures(), 0);
+		AddInfo(FString::Printf(TEXT("A7: passed after %.0f s, the turn %.2f s off the plane, %d stars"), Run.Fx.Time, Run.Director()->GetObjectiveValue(), Run.Director()->GetStars()));
 	}
 	{
 		// The kite flown across early, lazily, with a third of the bar, and the board only following it: it
@@ -789,6 +871,62 @@ bool FKiteSurfSchoolRideA7::RunTest(const FString& Parameters)
 		const ELessonOutcome Outcome = Run.Ride(90.0f, true, [&](FLessonRun& R) { Tacker.Step(R); });
 		TestEqual(TEXT("The kite across long before the board fails"), Outcome, ELessonOutcome::AttemptFailed);
 		TestEqual(TEXT("with the line"), Run.Director()->GetLastFaultLine().ToString(), FString(TEXT("The kite left the power too soon")));
+	}
+	return true;
+}
+
+// Lesson A7 with a phone's hands (the kite's stick and the board's stick each pushed over and held, nothing
+// slowed down first, the bar at a phone's resting 0.7): the two sticks need not go over together. Carved hard,
+// the board's stick may follow the kite's by anything up to 0.6 s; carved gently, it may lead it by 0.3 s or
+// follow by 0.3 s. The kite sent a second before a gentle carve, or a hard carve begun 0.6 s before the kite
+// moves, does not pass.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolCoarseCarvePassesA7, "KiteSurf.School.CoarseCarvePassesA7", SchoolRideTest::RideFlags)
+
+bool FKiteSurfSchoolCoarseCarvePassesA7::RunTest(const FString& Parameters)
+{
+	struct FCase { float KiteSteer; float CarveEdge; float CarveDelay; bool bPasses; };
+	const FCase Cases[] = {
+		{ 1.0f, 1.0f, 0.0f, true }, { 1.0f, 1.0f, 0.3f, true }, { 1.0f, 1.0f, 0.6f, true },
+		{ 0.6f, 1.0f, 0.0f, true }, { 0.6f, 1.0f, 0.3f, true }, { 0.6f, 1.0f, 0.6f, true },
+		{ 1.0f, 0.6f, -0.3f, true }, { 1.0f, 0.6f, 0.0f, true }, { 1.0f, 0.6f, 0.3f, true },
+		{ 0.6f, 0.6f, -0.3f, true }, { 0.6f, 0.6f, 0.0f, true },
+		{ 1.0f, 0.6f, 1.0f, false }, { 0.6f, 0.6f, 1.0f, false }, { 0.6f, 1.0f, -0.6f, false },
+	};
+	for (const FCase& C : Cases)
+	{
+		const FString Tag = FString::Printf(TEXT("A7c_k%.1f_e%.1f_d%+.1f"), C.KiteSteer, C.CarveEdge, C.CarveDelay);
+		FLessonRun Run(TEXT("A7"), *Tag);
+		if (!TestTrue(TEXT("A7 begins"), Run.IsValid()))
+		{
+			return false;
+		}
+		FCarver Carver;
+		Carver.KiteSteer = C.KiteSteer;
+		Carver.CarveEdge = C.CarveEdge;
+		Carver.CarveDelay = C.CarveDelay;
+		TSet<FString> Lines;
+		const ELessonOutcome Outcome = Run.Ride(C.bPasses ? 40.0f : 60.0f, false, [&](FLessonRun& R)
+		{
+			Carver.Step(R);
+			if (R.Director()->GetOutcome() == ELessonOutcome::AttemptFailed && !R.Director()->GetLastFaultLine().IsEmpty())
+			{
+				Lines.Add(R.Director()->GetLastFaultLine().ToString());
+			}
+		});
+		const FString What = FString::Printf(TEXT("kite stick %.1f, board stick %.1f, the board's %+.1f s after the kite's: %s after %.1f s and %d turns, %d failed, lines: %s"),
+			C.KiteSteer, C.CarveEdge, C.CarveDelay, Outcome == ELessonOutcome::Passed ? TEXT("passed") : TEXT("not passed"), Run.Fx.Time, Carver.Turns,
+			Run.Director()->GetStepFailures(), *FString::Join(Lines.Array(), TEXT(" | ")));
+		AddInfo(What);
+		UE_LOG(LogTemp, Display, TEXT("A7CARVE %s"), *What);
+		if (C.bPasses)
+		{
+			TestEqual(*(TEXT("Passes A7: ") + What), Outcome, ELessonOutcome::Passed);
+		}
+		else
+		{
+			TestNotEqual(*(TEXT("Does not pass A7: ") + What), Outcome, ELessonOutcome::Passed);
+			TestTrue(*(TEXT("and is told why: ") + What), Lines.Num() > 0);
+		}
 	}
 	return true;
 }
@@ -1039,7 +1177,7 @@ bool FKiteSurfSchoolRideB1::RunTest(const FString& Parameters)
 }
 
 // Lesson B2, small jump: sends with the bar part out and the bar in as the kite reaches the top
-// (LessonTiming::SheetPerfectMinDeg, tuned to 75 deg) land five 1 to 2 m jumps Clean in a row and pass,
+// (LessonTiming::SheetPerfectMinDeg, tuned to 75 deg) land three 1 to 4 m jumps Clean and pass,
 // with the slow-motion cue and the sheet-in grade agreeing on the moment; the bar in while the kite
 // climbs fails with "Bar out while it climbs, in at 12".
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB2, "KiteSurf.School.RideB2", SchoolRideTest::RideFlags)

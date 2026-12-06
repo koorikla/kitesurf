@@ -138,6 +138,17 @@ namespace LessonCatalogPrivate
 	/** A5's wind (kn). */
 	constexpr float A5WindKnots = 14.0f;
 
+	/**
+	 * A7's wind (kn) and the most a carving turn may be off the plane in the 4 s round the tack change (s). Tuned on
+	 * rides (docs/tutorials.md 2.1, KiteSurf.School.CoarseCarvePassesA7): in 14 kn the board comes through the turn at
+	 * 2.9 to 3.8 m/s, either side of the large board's planing speed (3.3 m/s), so the same hands were 0 s off the plane
+	 * one turn and 1.2 s the next, and 0.1 s allowed passed nobody twice. In 16 kn a turn with both sticks pushed over
+	 * within 0.3 s of each other never leaves the plane, and one 0.6 s out is 0 to 0.5 s off it; the kite sent a second
+	 * early is 0.7 to 3.6 s off it.
+	 */
+	constexpr float A7WindKnots = 16.0f;
+	constexpr float A7MaxOffPlaneSeconds = 0.5f;
+
 	/** A2: planing within this long of the step start (s). A full dive with the bar in planes after 3.8 s in 12 kn. */
 	constexpr float A2PlaningSeconds = 6.0f;
 
@@ -175,6 +186,9 @@ namespace LessonCatalogPrivate
 	 * landed 1.6 to 1.7 m, so a 1 to 2 m window failed every competent jump. Still a small jump: B3 goes to 5 m.
 	 */
 	constexpr float B2MaxHeightM = 4.0f;
+
+	/** B2's pass: this many jumps in the window landed Clean, not in a row. */
+	constexpr int32 B2Jumps = 3;
 
 	/** B3's slow motion: the rider passing this height on the way down (m above the water). */
 	constexpr float B3DiveCueHeightM = 4.0f;
@@ -382,20 +396,21 @@ namespace LessonCatalogPrivate
 			FLessonDef L = Lesson(TEXT("A7"), TEXT("A"), LOCTEXT("A7.Title", "Carving transition"),
 				LOCTEXT("A7.Summary", "Carve round while the kite crosses 12, and never stop planing."), { TEXT("A5") });
 			L.Setup = RidingSetup(ELessonStart::Riding, 14.0f);
+			L.Setup.WindKnots = A7WindKnots;
 			// Tuned on rides (docs/tutorials.md 2.1): without auto-edge the board rides flat unless the load heels it, and a
 			// rider not holding the jump button slows to 3 m/s and off the plane in 14 kn. Auto-edge on, as in the rest of
 			// chapter A; turning it off still earns the stars.
 			L.Setup.Assists.bAutoEdge = true;
 			L.Steps.Add(Step(LOCTEXT("A7.Step1", "Kite across 12 as you carve"), TEXT("IA_Steer"), ELessonCue::TimingRing,
 				Objective(EM::Transition, 1.0f)));
-			const FLessonObjective Carve = Objective(EM::TransitionNotPlaningSeconds, 0.0f, 0.1f);
+			const FLessonObjective Carve = Objective(EM::TransitionNotPlaningSeconds, 0.0f, A7MaxOffPlaneSeconds);
 			L.Steps.Add(Step(LOCTEXT("A7.Step2", "Carve through without stopping"), TEXT("IA_Edge"), ELessonCue::TimingRing, Carve));
 			L.Pass = Carve;
-			L.Faults.Add(Fault(TEXT("KiteEarly"), Transition(EM::KiteLeadAtTransition), ECmp::Greater, 1.5f, 2,
+			L.Faults.Add(Fault(TEXT("KiteEarly"), Transition(EM::KiteLeadAtTransition), ECmp::Greater, LessonTiming::KiteLeadMaxSeconds, 2,
 				LOCTEXT("A7.Fault.Early", "The kite left the power too soon")));
 			L.Faults.Add(Fault(TEXT("KiteLate"), Transition(EM::KiteLeadAtTransition), ECmp::Less, 0.0f, 1,
 				LOCTEXT("A7.Fault.Late", "You sank waiting for pull")));
-			L.Stars.HigherBar.Add(Condition(Transition(EM::KiteLeadAtTransition), 0.0f, 1.0f));
+			L.Stars.HigherBar.Add(Condition(Transition(EM::KiteLeadAtTransition), 0.0f, LessonTiming::KiteLeadMaxSeconds));
 			L.Stars.HigherBarText = LOCTEXT("A7.Higher", "Kite and board in time");
 			Out.Add(L);
 		}
@@ -442,8 +457,9 @@ namespace LessonCatalogPrivate
 			L.Setup.Assists.bSlowMotion = true;
 			L.Steps.Add(Step(LOCTEXT("B2.Step1", "Send the kite slowly to 12"), TEXT("IA_Steer"), ELessonCue::GhostKite,
 				[] { FLessonObjective O = Objective(EM::Channel, LessonTiming::SheetPerfectMinDeg); O.Channel = EC::KiteElevation; return O; }()));
-			FLessonObjective Jump1 = Objective(EM::JumpHeight, 1.0f, B2MaxHeightM, 5);
-			Jump1.bInARow = true;
+			// Three good jumps, and a miss in between costs nothing: five in a row sent a player who landed four and
+			// missed one back to none (the feel epic, workstream E: a phone's coarse inputs must be enough).
+			FLessonObjective Jump1 = Objective(EM::JumpHeight, 1.0f, B2MaxHeightM, B2Jumps);
 			Jump1.Conditions.Add(Clean);
 			// The lesson is the timing of the bar: a jump only counts with the bar kept out while the kite climbed (the
 			// sheeted-in-while-climbing rule's own measure). Tuned on rides (docs/tutorials.md 2.1): sheeted in early, the

@@ -31,7 +31,7 @@ enum class ELessonTimingGrade : uint8
  *   SheetPerfectWaitSeconds, Late after SheetLateWaitSeconds).
  * - The others are graded when their attempt is judged:
  *   - the landing dive (DiveBeforeTouchdown) and the kite's lead at a transition: the value against
- *     the objective's band (A7's: 0 to 1.5 s), a high value (dived or crossed too soon) Early;
+ *     the objective's band (A7's: 0 to 0.4 s), a high value (dived or crossed too soon) Early;
  *   - a loop start against the apex: offset from the apex;
  *   - a stomp (a jump step with glyph IA_Jump): take-off against the peak line tension in the second
  *     before it.
@@ -52,8 +52,13 @@ namespace LessonTiming
 	inline constexpr float SheetLateWaitSeconds = 0.7f;
 	/** A second sheet-in within this long is not graded again (s). */
 	inline constexpr float SheetRegradeSeconds = 1.5f;
-	/** The kite's lead at a transition: A7's band, crossing 12 up to 1.5 s before the board (s). */
-	inline constexpr float KiteLeadMaxSeconds = 1.5f;
+	/**
+	 * The kite's lead at a transition: A7's band, crossing 12 up to this long before the board (s). Tuned on rides
+	 * (docs/tutorials.md 2.1): in A7's 16 kn the carving turns that stay on the plane have the kite across 0.1 s after
+	 * the board to 0.3 s before it, and nearly every turn with it 0.4 s ahead or more drops off the plane (1.5 s, the
+	 * estimate, gave those no line).
+	 */
+	inline constexpr float KiteLeadMaxSeconds = 0.4f;
 	/** Stomp: take-off within this long after the peak load is Perfect, within StompGoodSeconds Good, later Late (s). */
 	inline constexpr float StompPerfectSeconds = 0.1f;
 	inline constexpr float StompGoodSeconds = 0.3f;

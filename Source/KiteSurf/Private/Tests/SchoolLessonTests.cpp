@@ -777,6 +777,49 @@ bool FKiteSurfSchoolStars::RunTest(const FString& Parameters)
 
 // ---------------------------------------------------------------------------------------------
 
+// Lesson B2's pass forgives misses: three good jumps pass it with a too-high jump and a crash between
+// them (it asked for five in a row, and one miss after four sent the player back to none).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolB2ForgivesAMiss, "KiteSurf.School.B2ForgivesAMiss",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfSchoolB2ForgivesAMiss::RunTest(const FString& Parameters)
+{
+	const FLessonDef* B2 = LessonCatalog::Find(TEXT("B2"));
+	if (!TestNotNull(TEXT("B2 exists"), B2))
+	{
+		return false;
+	}
+	TestEqual(TEXT("B2 asks for three jumps"), B2->Pass.Count, 3);
+	TestFalse(TEXT("not in a row"), B2->Pass.bInARow);
+
+	FLessonProgress P;
+	int32 NextIndex = 0;
+	auto Jump = [&](float HeightM, ELandingGrade Grade)
+	{
+		SchoolTestScenes::FJumpScene J;
+		J.Index = NextIndex++;
+		J.HeightM = HeightM;
+		J.Grade = Grade;
+		const SchoolTestScenes::FSchoolScene Scene = SchoolTestScenes::BuildJump(J);
+		const FObjectiveResult R = LessonEval::EvaluateObjective(B2->Pass, P, Scene.Telemetry, &Scene.Jump, Scene.Extras);
+		LessonEval::ApplyResult(P, R);
+		return R;
+	};
+	TestTrue(TEXT("A clean 1.5 m jump counts"), Jump(1.5f, ELandingGrade::Clean).bCounted);
+	TestTrue(TEXT("A 6 m jump is a miss"), Jump(6.0f, ELandingGrade::Clean).bFailed);
+	TestEqual(TEXT("and the count is kept"), P.Count, 1);
+	TestTrue(TEXT("A second good jump counts"), Jump(2.5f, ELandingGrade::Stomped).bCounted);
+	const FObjectiveResult Crash = Jump(1.5f, ELandingGrade::Crash);
+	TestTrue(TEXT("A crash is a miss"), Crash.bFailed);
+	TestFalse(TEXT("that does not pass"), Crash.bPassed);
+	TestEqual(TEXT("and the count is still two"), P.Count, 2);
+	const FObjectiveResult Third = Jump(3.0f, ELandingGrade::Clean);
+	TestTrue(TEXT("The third good jump passes B2, two misses in between"), Third.bPassed);
+	TestEqual(TEXT("Five jumps judged"), P.Attempts, 5);
+	TestEqual(TEXT("Two misses"), P.Failures, 2);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolExtrasFromSignature, "KiteSurf.School.ExtrasFromSignature",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

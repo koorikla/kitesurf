@@ -48,7 +48,8 @@ enum class EKiteInputDevice : uint8
  * The on-screen buttons. The trick buttons are contextual (FKiteTouchModel::IsButtonShown): the
  * grabs and the one-footer only in the air, the hook only on the water, the pass only unhooked where
  * a pass can be made. The rotation modifier (IA_Rotate) has no button: the board stick touched down
- * while loading or in the air holds it (FKiteTouchModel::IsBoardStickTrick).
+ * while loading or in the air holds it (FKiteTouchModel::IsBoardStickTrick) and rotates with its
+ * sideways throw; its up and down stays the bar.
  */
 enum class EKiteTouchButton : uint8
 {
@@ -83,6 +84,11 @@ struct FKiteTouchRiderContext
 	bool bPassAvailable = false;
 	/** The bar was pulled from the hands: nothing to hook into until the reset. */
 	bool bBarLost = false;
+	/**
+	 * +1 when the rider's back is on the right of the screen, -1 on the left (AKiteRiderPawn::GetScreenBackSign):
+	 * which way on the board stick is towards the rider's back, for the grab zones picked by its sideways throw.
+	 */
+	float ScreenBackSign = 1.0f;
 };
 
 /** What the touch controls ask of the rider this frame, in the gamepad's terms. */
@@ -90,9 +96,11 @@ struct FKiteTouchFrame
 {
 	/**
 	 * The left stick: X turns the board (IA_Edge), Y up puts weight on the nose (IA_WeightShift). -1..1.
-	 * With the power on the board stick (EKiteTouchPowerMode::Stick) a riding touch's up and down is the bar,
-	 * not this: Y is then 0, or the tail weight of a load while JUMP is held on the water
-	 * (KiteTouchSizes::LoadTailWeight). A trick touch, and a thumb picking a grab's zone, keep their Y.
+	 * With the power on the board stick (EKiteTouchPowerMode::Stick) the thumb's up and down is always the
+	 * bar, never this. A riding touch's Y is 0, or the tail weight of a load while JUMP is held on the water
+	 * (KiteTouchSizes::LoadTailWeight). A trick touch gives its sideways throw alone (KiteTouch::TrickStickX,
+	 * Y 0): the roll or spin. While a grab is held in the air the sideways throw picks the zone and Y is made
+	 * from it (FKiteTouchModel::ConsumeFrame). With the power on the phone's pitch the stick's Y is the thumb's.
 	 */
 	FVector2D BoardStick = FVector2D::ZeroVector;
 	/** IA_Steer, -1..1: right is positive. */
@@ -187,6 +195,12 @@ namespace KiteTouchSizes
 	 * (the pop's tail weight bonus) comes with the load. Estimate.
 	 */
 	constexpr float LoadTailWeight = -0.6f;
+	/**
+	 * The part of the board stick's sideways throw that does not rotate a trick touch with the power on the
+	 * stick: a thumb put down in the air to pull the bar in or let it out drifts sideways without turning the
+	 * rider (2.75 mm). Estimate.
+	 */
+	constexpr float TrickStickDeadzone = 0.25f;
 	/** The board stick's fixed centre is at least this far from the screen's side and bottom edges: room for the thumb round a full throw. */
 	constexpr float BoardStickFromSideMm = 24.0f;
 	constexpr float BoardStickFromBottomMm = 19.0f;
@@ -314,18 +328,18 @@ public:
 	 * the bar fully in, pushed up to the rim fully out (KiteTouch::PowerStickBar: each half uses the whole
 	 * throw). Sideways is the board, unchanged. The right thumb is free for JUMP and the trick buttons.
 	 *
-	 * The stick is the bar while it is a riding touch (IsPowerStickHeld). It is not while it is a trick touch
-	 * (IsBoardStickTrick: its up and down is the rotation) or, in the air, while a grab button is held (its up
-	 * and down picks the grab's zone): the bar then stays where it is. A riding touch held through the pop
-	 * stays the bar in the air, so the power can be held through the jump.
+	 * The stick is the bar for as long as a thumb is on it (IsPowerStickHeld), whenever the touch began: on
+	 * the water, while JUMP loads, through the pop, in the air, as a trick touch and while a grab is held
+	 * (owner playtest 2026-12-06: the bar could not be worked during the load, the pop or the flight unless
+	 * the thumb was already down before JUMP). The tricks therefore use only the stick's sideways throw.
 	 *
 	 * Lifted, the bar is owed a return to RidePower (HasPowerReturn): UKiteSurfTouchControls eases it there
-	 * (KiteTouch::DrivePowerStick) on the water and leaves it alone in the air, then asks nothing until the
-	 * thumb is back, so a ride's start or a lesson's bar stands.
+	 * (KiteTouch::DrivePowerStick) on the water and leaves it alone in the air (it holds, and eases once the
+	 * rider has landed), then asks nothing until the thumb is back, so a ride's start or a lesson's bar stands.
 	 */
 	bool UsesPowerStick() const { return PowerMode == EKiteTouchPowerMode::Stick; }
 	bool IsPowerStickHeld() const;
-	/** The bar the stick asks for, 0 (out) to 1 (in): the thumb's height while IsPowerStickHeld, else RidePower. */
+	/** The bar the stick asks for, 0 (out) to 1 (in): the thumb's height while a thumb is on it, else RidePower. */
 	float GetPowerStickBar() const;
 	bool HasPowerReturn() const { return bPowerReturnPending; }
 	/** The bar is back at RidePower: nothing more is asked until the thumb is on the stick again. */
@@ -350,6 +364,8 @@ public:
 	 * air (the rotation), so IA_Rotate is held with it, as LT / LeftShift with the gamepad's stick. A
 	 * touch that began while riding stays the board's carve for its whole life, so a plain jump
 	 * stays straight; lift the thumb and touch again in the air to rotate. Cleared on the landing.
+	 * With the power on the stick only its sideways throw rotates (a roll, or a flat spin without a
+	 * pre-wind); up and down is the bar, so flips and the axis tilt are not on the touch stick.
 	 */
 	bool IsBoardStickTrick() const { return BoardStick.IsActive() && bBoardStickTrick; }
 
@@ -472,6 +488,13 @@ namespace KiteTouch
 	KITESURF_API float PowerStickBar(float StickUp, float DeadzoneFraction = KiteTouchSizes::PowerStickDeadzone);
 	/** The inverse, for drawing where the bar is on the stick: the StickUp at which PowerStickBar gives Bar (0 at RidePower). */
 	KITESURF_API float PowerStickUpForBar(float Bar, float DeadzoneFraction = KiteTouchSizes::PowerStickDeadzone);
+
+	/**
+	 * A trick touch's rotation input, -1..1, from the board stick's sideways throw alone, StickRight -1..1
+	 * (the thumb's offset over the throw, right positive): 0 inside the deadzone, ramping from its edge to
+	 * full at the rim, whatever the thumb's height is doing to the bar.
+	 */
+	KITESURF_API float TrickStickX(float StickRight, float DeadzoneFraction = KiteTouchSizes::TrickStickDeadzone);
 
 	/** Inside a circle of this radius (edge included). */
 	KITESURF_API bool HitCircle(const FVector2D& Point, const FVector2D& Centre, float Radius);

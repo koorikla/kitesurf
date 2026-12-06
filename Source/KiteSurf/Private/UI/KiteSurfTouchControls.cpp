@@ -278,7 +278,8 @@ public:
 				Circle(Stick.GetKnob(), 0.45f * R, &KnobBrush, ShapeLayer + 1);
 				if (bTrick)
 				{
-					Label(Home - FVector2D(0.0f, R + 2.0f * U), TEXT("TRICK"), 2.0f, TextColor);
+					// Under the base with the power on the stick: POWER and its number are above it.
+					Label(Home + FVector2D(0.0f, (Model.UsesPowerStick() ? 1.0f : -1.0f) * (R + 2.0f * U)), TEXT("TRICK"), 2.0f, TextColor);
 				}
 			}
 			else
@@ -492,10 +493,10 @@ void KiteTouch::DrivePowerStick(FKiteTouchModel& Model, AKiteRiderPawn& Rider, f
 		Target = Model.GetPowerStickBar();
 		Rate = KiteTouchSizes::PowerStickRatePerSec;
 	}
-	else if (!Model.HasPowerReturn() || Model.GetRiderContext().bAirborne || Model.GetBoardStick().IsActive())
+	else if (!Model.HasPowerReturn() || Model.GetRiderContext().bAirborne)
 	{
 		// Nothing asked (a ride's start, a lesson or a key has the bar), or the bar holds: in the air with
-		// the thumb off, and under a trick touch or a grab's zone pick, it stays where it was left.
+		// the thumb off it stays where it was left, and eases back once the rider has landed.
 		return;
 	}
 	// The bar goes there as a held position (AKiteRiderPawn::SheetKite): no sheet input is held, so the
@@ -516,6 +517,7 @@ FKiteTouchRiderContext KiteTouch::RiderContextFor(const AKiteRiderPawn& Rider)
 	Context.bHooked = Rider.IsHooked();
 	Context.bBarLost = Rider.IsBarLost();
 	Context.bPassAvailable = !Context.bHooked && !Context.bBarLost && (Context.bAirborne || Rider.GetRidingStance() != ETrickStance::Heelside);
+	Context.ScreenBackSign = Rider.GetScreenBackSign();
 	return Context;
 }
 

@@ -5,6 +5,8 @@
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfSaveGame.h"
 #include "KiteRiderPawn.h"
+#include "Tricks/GrabState.h"
+#include "Tricks/BoardOffState.h"
 #include "KiteSurfGameMode.h"
 #include "BoardMovementComponent.h"
 #include "EnhancedPlayerInput.h"
@@ -1421,8 +1423,9 @@ bool FKiteSurfTouchPowerStickReturn::RunTest(const FString& Parameters)
 	Step(60);
 	TestNearlyEqual(TEXT("Lifted: back up to the riding power"), Bar(), RidePower, 1e-3f);
 
-	// In the air the bar holds: the power pulled in for the jump is not let out by a lifted thumb, or by
-	// the thumb coming back as the trick stick. It settles once the rider is back on the water.
+	// In the air the bar holds with the thumb off: the power pulled in for the jump is not let out by a
+	// lifted thumb. A thumb that comes back in the air is the trick stick and still the bar. It settles
+	// once the rider is back on the water.
 	Model.PointerDown(0, StickAt(L, 0.0f, -1.0f));
 	Step(30);
 	bAir = true;
@@ -1434,13 +1437,29 @@ bool FKiteSurfTouchPowerStickReturn::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("The thumb lifted in the air: a second later the bar is where it was"), Bar(), 1.0f, 1e-3f);
 	Model.PointerDown(0, StickAt(L, 0.0f, 1.0f));
 	Step(30);
-	TestTrue(TEXT("Back down in the air it is the trick stick"), Model.IsBoardStickTrick() && !Model.IsPowerStickHeld());
-	TestNearlyEqual(TEXT("and pushing it up for a rotation does not let the bar out"), Bar(), 1.0f, 1e-3f);
+	TestTrue(TEXT("Back down in the air it is the trick stick, and the bar too"), Model.IsBoardStickTrick() && Model.IsPowerStickHeld());
+	TestNearlyEqual(TEXT("Pushed up in the air: the bar goes fully out (the depower for the landing)"), Bar(), 0.0f, 1e-3f);
+	Model.PointerMove(0, StickAt(L, 0.0f, -1.0f));
+	Step(30);
+	TestNearlyEqual(TEXT("Pulled down in the air: the bar comes fully in"), Bar(), 1.0f, 1e-3f);
 	Model.PointerUp(0, FVector2D::ZeroVector);
 	Step(10);
+	TestNearlyEqual(TEXT("Lifted again in the air: it holds"), Bar(), 1.0f, 1e-3f);
 	bAir = false;
+	Step(1);
+	TestTrue(FString::Printf(TEXT("The frame after the landing with the thumb off the bar has barely moved (%.3f)"), Bar()), Bar() < 1.0f && Bar() > 0.95f);
 	Step(60);
 	TestNearlyEqual(TEXT("Landed with the thumb off: the bar settles at the riding power"), Bar(), RidePower, 1e-3f);
+
+	// A thumb held through the landing keeps the bar where the thumb is.
+	bAir = true;
+	Model.PointerDown(0, StickAt(L, 0.0f, -1.0f));
+	Step(30);
+	bAir = false;
+	Step(60);
+	TestNearlyEqual(TEXT("Landed with the thumb down: the bar follows the thumb, not the riding power"), Bar(), 1.0f, 1e-3f);
+	Model.PointerUp(0, FVector2D::ZeroVector);
+	Step(60);
 
 	// TOUCH POWER: TILT: the stick does nothing to the bar.
 	Model.SetPowerMode(EKiteTouchPowerMode::Tilt);
@@ -1495,14 +1514,13 @@ bool FKiteSurfTouchTricksWithPower::RunTest(const FString& Parameters)
 		TestTrue(TEXT("with the power still held"), Model.IsPowerStickHeld() && Model.GetPowerStickBar() == Held && Frame.BoardStick.Y == 0.0f);
 		Model.PointerUp(1, FVector2D::ZeroVector);
 	}
-	// A grab takes the stick's up and down for its zone while it is held; the bar waits where it is.
+	// A grab leaves the stick's up and down to the bar: its zone comes from the sideways throw (GrabZoneFromSidewaysThrow).
 	TestTrue(TEXT("The right thumb presses GRAB F"), Model.PointerDown(1, L.Centre(EKiteTouchButton::GrabFront)));
 	Frame = Model.ConsumeFrame();
 	TestTrue(TEXT("The grab is held"), Frame.bGrabFront);
-	TestTrue(FString::Printf(TEXT("and the stick's up and down picks its zone (%.2f)"), Frame.BoardStick.Y), Frame.BoardStick.Y < -0.8f && !Model.IsPowerStickHeld());
-	TestFalse(TEXT("without a return owed to the bar: it holds"), Model.HasPowerReturn());
+	TestTrue(FString::Printf(TEXT("and the thumb's height is not its zone (%.2f): the power is still held"), Frame.BoardStick.Y), Frame.BoardStick.Y == 0.0f && Model.IsPowerStickHeld() && Model.GetPowerStickBar() == Held);
 	Model.PointerUp(1, FVector2D::ZeroVector);
-	TestTrue(TEXT("The grab let go: the stick is the bar again, where the thumb is"), Model.IsPowerStickHeld() && Model.GetPowerStickBar() == Held);
+	TestTrue(TEXT("The grab let go: the stick is the bar still, where the thumb is"), Model.IsPowerStickHeld() && Model.GetPowerStickBar() == Held);
 	TestTrue(TEXT("The both-grabs spot takes the right thumb too"), Model.PointerDown(1, L.GrabChordCentre));
 	Frame = Model.ConsumeFrame();
 	TestTrue(TEXT("and holds both grabs"), Frame.bGrabFront && Frame.bGrabBack);
@@ -1521,10 +1539,163 @@ bool FKiteSurfTouchTricksWithPower::RunTest(const FString& Parameters)
 	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
 	Frame = Model.ConsumeFrame();
 	TestTrue(TEXT("JUMP with no thumb on the stick: the tail weight comes with the load"), Frame.bJump && Frame.BoardStick.X == 0.0f && Frame.BoardStick.Y == LoadTailWeight);
-	// The stick touched down now is the pre-wind: its up and down is the rotation, not the bar.
+	// The stick touched down now is the trick stick, and its up and down is the bar all the same.
 	Model.PointerDown(0, StickAt(L, 0.0f, 1.0f));
 	Frame = Model.ConsumeFrame();
-	TestTrue(FString::Printf(TEXT("Touched down while loading: the trick stick keeps its up and down (%.2f)"), Frame.BoardStick.Y), Frame.bRotate && Frame.BoardStick.Y > 0.9f && !Model.IsPowerStickHeld());
+	TestTrue(FString::Printf(TEXT("Touched down while loading: the trick stick's up and down is the bar, not a rotation (%.2f)"), Frame.BoardStick.Y),
+		Frame.bRotate && Frame.BoardStick.IsZero() && Model.IsPowerStickHeld() && Model.GetPowerStickBar() < 0.05f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchPowerAlways, "KiteSurf.Touch.LeftStickVerticalIsAlwaysPower", TouchTest::Flags)
+
+bool FKiteSurfTouchPowerAlways::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	using namespace KiteTouchSizes;
+	// Owner playtest 2026-12-06: a thumb put on the stick after JUMP went down, or in the air, was the trick
+	// stick and froze the bar. The stick's up and down is the bar whenever the touch began; the rotation
+	// reads its sideways throw alone.
+	FKiteTouchModel Model;
+	Model.SetLayout(PhoneLayout());
+	const FKiteTouchLayout& L = Model.GetLayout();
+	auto BarAt = [&](float X, float YUp)
+	{
+		Model.PointerMove(0, StickAt(L, X, YUp));
+		return Model.GetPowerStickBar();
+	};
+
+	// The touch begins while JUMP is held (the load).
+	Model.SetRiderContext(OnTheWater());
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::Jump));
+	Model.PointerDown(0, StickAt(L, 0.0f, -1.0f));
+	FKiteTouchFrame Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Loading, then the thumb pulled down: the power is held"), Frame.bJump && Model.IsPowerStickHeld());
+	TestTrue(FString::Printf(TEXT("and the bar is fully in (%.2f)"), Model.GetPowerStickBar()), Model.GetPowerStickBar() > 0.95f);
+	TestTrue(TEXT("It is a trick touch, with nothing wound up by the thumb's height"), Frame.bRotate && Frame.BoardStick.IsZero());
+	TestTrue(TEXT("Pushed up while loading: the bar fully out"), BarAt(0.0f, 1.0f) < 0.05f);
+	TestEqual(TEXT("At the centre: the riding power"), BarAt(0.0f, 0.0f), RidePower);
+	TestTrue(TEXT("Down again: fully in"), BarAt(0.0f, -1.0f) > 0.95f);
+	const float In = Model.GetPowerStickBar();
+
+	// The pop, and the frames before the board leaves the water: the same thumb is still the bar.
+	Model.PointerUp(1, FVector2D::ZeroVector);
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("JUMP let go (the pop): the power is still held where the thumb is"), !Frame.bJump && Model.IsPowerStickHeld() && Model.GetPowerStickBar() == In);
+	TestFalse(TEXT("with no return owed"), Model.HasPowerReturn());
+	Model.SetRiderContext(InTheAir());
+	TestTrue(TEXT("In the air: still held"), Model.IsPowerStickHeld() && Model.GetPowerStickBar() == In);
+	TestTrue(TEXT("and let out for the landing by pushing up"), BarAt(0.0f, 1.0f) < 0.05f);
+	Model.PointerUp(0, FVector2D::ZeroVector);
+	TestTrue(TEXT("Lifted in the air: the return is owed (it waits for the landing)"), !Model.IsPowerStickHeld() && Model.HasPowerReturn());
+
+	// The touch begins in the air.
+	Model.PointerDown(0, StickAt(L, 0.0f, -1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Touched down in the air: the power is held and the bar fully in"), Model.IsPowerStickHeld() && Model.GetPowerStickBar() > 0.95f);
+	TestTrue(TEXT("The trick stick, turning nothing while it is only pulled down"), Frame.bRotate && Frame.BoardStick.IsZero());
+	// A thumb working the bar drifts sideways: inside the trick deadzone that is no rotation.
+	Model.PointerMove(0, StickAt(L, 0.2f, -0.95f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("A 20 %% sideways drift while pulling down does not rotate (%.2f)"), Frame.BoardStick.X), Frame.bRotate && Frame.BoardStick.IsZero());
+	// Sideways rotates, and the height goes on being the bar.
+	Model.PointerMove(0, StickAt(L, 1.0f, 0.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Sideways in the air: the rotation (%.2f, %.2f)"), Frame.BoardStick.X, Frame.BoardStick.Y), Frame.bRotate && Frame.BoardStick.X > 0.95f && Frame.BoardStick.Y == 0.0f);
+	TestEqual(TEXT("with the bar at the riding power"), Model.GetPowerStickBar(), RidePower);
+	Model.PointerMove(0, StickAt(L, -1.0f, -1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(FString::Printf(TEXT("Down and to the side: the full rotation the other way (%.2f) with no flip in it (%.2f)"), Frame.BoardStick.X, Frame.BoardStick.Y), Frame.BoardStick.X < -0.95f && Frame.BoardStick.Y == 0.0f);
+	TestTrue(TEXT("and the bar fully in at once: the two axes do not share the throw"), Model.GetPowerStickBar() > 0.95f);
+
+	// During a grab.
+	const float BeforeGrab = Model.GetPowerStickBar();
+	Model.PointerDown(1, L.Centre(EKiteTouchButton::GrabBack));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("A grab held: the power is still held, where it was"), Frame.bGrabBack && Model.IsPowerStickHeld() && Model.GetPowerStickBar() == BeforeGrab);
+	TestTrue(TEXT("Pushed up during the grab: the bar fully out"), BarAt(0.0f, 1.0f) < 0.05f);
+	TestTrue(TEXT("Pulled down during the grab: fully in"), BarAt(0.0f, -1.0f) > 0.95f);
+	TestTrue(TEXT("and the thumb's height picks no zone"), Model.ConsumeFrame().BoardStick.IsZero());
+	Model.PointerUp(1, FVector2D::ZeroVector);
+
+	// The landing with the thumb down: the board's stick again, and the bar still the thumb's.
+	Model.PointerMove(0, StickAt(L, 0.8f, -1.0f));
+	Model.SetRiderContext(OnTheWater());
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("Landed with the thumb down: the carve is back, the power still held"), !Frame.bRotate && Frame.BoardStick.X > 0.3f && Frame.BoardStick.Y == 0.0f && Model.IsPowerStickHeld() && Model.GetPowerStickBar() > 0.95f);
+
+	// With the power on the phone's pitch the stick is the gamepad's: its up and down is the rotation's.
+	Model.ReleaseAll();
+	Model.SetPowerMode(EKiteTouchPowerMode::Tilt);
+	Model.SetRiderContext(InTheAir());
+	Model.PointerDown(0, StickAt(L, 0.0f, 1.0f));
+	Frame = Model.ConsumeFrame();
+	TestTrue(TEXT("TOUCH POWER: TILT keeps the stick's up and down for the rotation"), Frame.bRotate && Frame.BoardStick.Y > 0.9f && !Model.IsPowerStickHeld());
+
+	// The deadzone's ramp.
+	TestEqual(TEXT("Inside the trick deadzone: nothing"), KiteTouch::TrickStickX(TrickStickDeadzone), 0.0f);
+	TestEqual(TEXT("At the rim: full"), KiteTouch::TrickStickX(-1.0f), -1.0f);
+	TestEqual(TEXT("Past the rim: still full"), KiteTouch::TrickStickX(1.6f), 1.0f);
+	TestNearlyEqual(TEXT("Half way from the deadzone to the rim: half"), KiteTouch::TrickStickX(0.5f * (1.0f + TrickStickDeadzone)), 0.5f, 1e-5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchGrabZoneSideways, "KiteSurf.Touch.GrabZoneFromSidewaysThrow", TouchTest::Flags)
+
+bool FKiteSurfTouchGrabZoneSideways::RunTest(const FString& Parameters)
+{
+	using namespace TouchTest;
+	// With the power on the stick a grab's zone comes from the stick's sideways throw and the hand, never
+	// from the thumb's height: centred the toe edge, towards the rider's back the heel edge, towards the
+	// chest the hand's own end of the board. Checked as the pawn reads it: X times the screen-back sign,
+	// through FGrabState::ResolveZone and FBoardOffState::ResolveVariant.
+	const float ZoneDeadzone = FGrabStateTuning().StickDeadzone;
+	const float VariantDeadzone = FBoardOffTuning().StickDeadzone;
+	for (const float BackSign : { 1.0f, -1.0f })
+	{
+		FKiteTouchModel Model;
+		Model.SetLayout(PhoneLayout());
+		const FKiteTouchLayout& L = Model.GetLayout();
+		FKiteTouchRiderContext Air = InTheAir();
+		Air.ScreenBackSign = BackSign;
+		Model.SetRiderContext(Air);
+		Model.PointerDown(0, StickAt(L, 0.0f, -1.0f));
+		auto ZoneStick = [&](float TowardsBack, float YUp)
+		{
+			Model.PointerMove(0, StickAt(L, TowardsBack * BackSign, YUp));
+			const FKiteTouchFrame Frame = Model.ConsumeFrame();
+			return FVector2D(Frame.BoardStick.X * BackSign, Frame.BoardStick.Y);
+		};
+		struct FCase { EKiteTouchButton Button; float TowardsBack; ETrickGrabZone Zone; const TCHAR* What; };
+		const FCase Cases[] =
+		{
+			{ EKiteTouchButton::GrabFront, 0.0f, ETrickGrabZone::ToeEdge, TEXT("front hand, centred: the toe edge (mute)") },
+			{ EKiteTouchButton::GrabFront, 1.0f, ETrickGrabZone::HeelEdge, TEXT("front hand, towards the back: the heel edge") },
+			{ EKiteTouchButton::GrabFront, -1.0f, ETrickGrabZone::Nose, TEXT("front hand, towards the chest: the nose") },
+			{ EKiteTouchButton::GrabBack, 0.0f, ETrickGrabZone::ToeEdge, TEXT("back hand, centred: the toe edge (indy)") },
+			{ EKiteTouchButton::GrabBack, 1.0f, ETrickGrabZone::HeelEdge, TEXT("back hand, towards the back: the heel edge") },
+			{ EKiteTouchButton::GrabBack, -1.0f, ETrickGrabZone::Tail, TEXT("back hand, towards the chest: the tail") },
+		};
+		for (const FCase& Case : Cases)
+		{
+			Model.PointerDown(1, L.Centre(Case.Button));
+			// The thumb's height is the bar's: the zone is the same with the bar in, at rest and out.
+			for (const float YUp : { -1.0f, 0.0f, 1.0f })
+			{
+				const ETrickGrabZone Zone = FGrabState::ResolveZone(ZoneStick(Case.TowardsBack, YUp), ZoneDeadzone);
+				TestEqual(*FString::Printf(TEXT("Back sign %+.0f, %s (thumb height %+.0f)"), BackSign, Case.What, YUp), Zone, Case.Zone);
+			}
+			TestTrue(TEXT("and the power is held throughout"), Model.IsPowerStickHeld());
+			Model.PointerUp(1, FVector2D::ZeroVector);
+		}
+
+		// Both hands, the board-off: the style from the sideways throw too.
+		Model.PointerDown(1, L.GrabChordCentre);
+		TestEqual(TEXT("Board-off, centred: plain"), FBoardOffState::ResolveVariant(ZoneStick(0.0f, -1.0f), VariantDeadzone), ETrickBoardOff::Plain);
+		TestEqual(TEXT("Board-off, towards the chest: superman"), FBoardOffState::ResolveVariant(ZoneStick(-1.0f, -1.0f), VariantDeadzone), ETrickBoardOff::Superman);
+		TestEqual(TEXT("Board-off, towards the back: board pass"), FBoardOffState::ResolveVariant(ZoneStick(1.0f, 1.0f), VariantDeadzone), ETrickBoardOff::BoardPass);
+		Model.PointerUp(1, FVector2D::ZeroVector);
+	}
 	return true;
 }
 

@@ -40,7 +40,8 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
      When `scripts/render-menu-video.sh` has filmed the menu videos (`Content/Movies/*.webm`), the
      stills use a frame of the film, so run that first, then this.
    - The world's look is three scripts, run in this order before the level scripts:
-     `make_water_fx_materials.py` (below), then `scripts/editor/make_world_materials.py` (the ocean
+     `make_water_fx_materials.py` (below), then `scripts/editor/make_world_materials.py` (`M_Ocean`, a copy
+     of the Water plugin's water master with the stylised layers, and the ocean
      instances `MI_Ocean*_<Spot>`, the prop master `M_WorldProp` with one `MI_Prop<Slot>` per
      palette entry, and `MI_VolumetricCloud_<Spot>`, the engine's volumetric cloud material tuned per
      spot), then

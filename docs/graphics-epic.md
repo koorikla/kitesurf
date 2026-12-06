@@ -324,7 +324,7 @@ live effect instances, two screens of translucent overdraw, 0.5 ms GPU on the ph
 splash's trigger and the effect caps.
 
 **Owns.** `scripts/editor/make_world_materials.py` (ocean part),
-`make_water_fx_materials.py`, the `ocean` entries of `world_look.PRESETS` and `style_ocean`,
+`make_water_fx_materials.py`, the `ocean` entries of `world_look.PRESETS` and `style_ocean`, `M_Ocean`,
 `BoardWakeComponent.*`, `WindStreakComponent.*`, a new `WaterSplashComponent`, the water
 materials and `SM_SprayPuff`.
 
@@ -337,12 +337,26 @@ in the ocean material, so the plugin's material and the waves are untouched; the
 are short, faint ripples; the pools are capped at 400 instances (`WaterFxBudget`,
 `KiteSurf.WaterFx.EffectCaps`). Measured cost: `docs/graphics-budget.md` section 3.
 
-Still open: the ocean material itself (stylised sun sparkle, the soft horizon blend, depth
-colour over the sandbars and round the island, shoreline foam, caustics on desktop); whitecaps
-beyond 95 m of the rider (the far crests are bare; wants foam in the material or a far ring of
-larger patches); a gust seen as a darker patch travelling over the water; the underwater tint
-and fog; a look at the flat-water spot with the new effects (only storm and open water were
-filmed); the landing ring reads as a patch more than a ring from the chase camera.
+The second part is the ocean material. `M_Ocean` is a copy of the Water plugin's water master with
+four layers laid over its output (`make_world_materials.make_ocean_master`); the waves are the
+plugin's own graph, unchanged, and the water queries are CPU side. Shoreline foam: a lacy fringe where
+the sea floor is within half a metre of the surface, so it follows the real waterline, plus a band
+of swash in the sand's own material. Depth colour: `SM_IslandShallows` and `SM_SandbarShallows`, shelves
+of pale sand under the water round each island and sandbar (looks only; `KiteSurfSpot` spawns them),
+which the sea's absorption turns into pale turquoise shallows. Gust patches: `UWindStreakComponent`
+writes the wind's own gust field into a 48 x 48 texture round the rider (`FillGustField`) and the sea
+darkens by it, so a gust is seen coming. Sun sparkle: twinkling glints on the faces that mirror the
+sun, strong at midday, faint in the storm. A horizon haze beyond 600 m. `kitesurf.Shot Shallows` looks
+down on the nearest sand. Measured on the phone preset (window tiled to 466 x 504): GPU 2.42 to 2.43 ms
+on open water, 2.41 to 2.41 ms in the storm; no translucent overdraw added.
+
+Still open: caustics over the shallows on desktop (the plugin's `Caustics` switch is a static switch,
+so it needs a desktop-only instance); the underwater tint and fog (the Water plugin's underwater post
+process was not looked at); whitecaps beyond 95 m of the rider; a look at the flat-water spot with the
+new material (only storm and open water were filmed); the landing ring reads as a patch more than a
+ring from the chase camera; whether single layer water's depth read, which the shoreline foam uses,
+works on the iPhone's renderer (not checked on a device); the shoreline foam also fringes anything
+else that sits in the water, the board included, which reads as contact foam but was not tuned.
 
 ### D. Lighting, post and readability
 

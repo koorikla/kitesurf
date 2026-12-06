@@ -6,6 +6,7 @@
 
 class UBoardMovementComponent;
 class UInstancedStaticMeshComponent;
+class UTexture2D;
 class UWindComponent;
 
 /** One streak of wind on the water. */
@@ -47,8 +48,29 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Wind Streaks")
 	float GetStrengthForWind(float WindKnots) const;
 
+	/**
+	 * The gusts round Centre as the sea shows them: Size x Size values, row by row from the corner
+	 * the returned square starts at, 255 where a gust is at its strongest and 0 where the wind is at
+	 * its mean or in a lull, fading to 0 at the square's edge so the patches do not end in a line.
+	 * The square is CellCm * Size across and snapped to whole cells, so it does not swim as its centre
+	 * moves. M_Ocean darkens the water by it (GustField, GustRect).
+	 */
+	static FBox2D FillGustField(const UWindComponent* Wind, const FVector2D& Centre, float TimeSeconds, int32 Size, float CellCm, TArray<uint8>& OutValues);
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wind Streaks", meta = (ClampMin = "1"))
 	int32 StreakCount;
+
+	/** The gust patches on the sea are drawn over a square of this many cells a side round the rider... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wind Streaks|Gust Patches", meta = (ClampMin = "4", ClampMax = "128"))
+	int32 GustFieldSize;
+
+	/** ...each this wide (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wind Streaks|Gust Patches", meta = (ClampMin = "100.0"))
+	float GustFieldCellCm;
+
+	/** The gust patches are redrawn this often (s): they move at the wind's speed, slowly against their size. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wind Streaks|Gust Patches", meta = (ClampMin = "0.02"))
+	float GustFieldInterval;
 
 	/** The field of streaks reaches this far from the rider (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wind Streaks")
@@ -85,6 +107,14 @@ protected:
 
 private:
 	void UpdateInstances();
+	void UpdateGustField(float DeltaTime);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> GustTexture;
+
+	TArray<uint8> GustValues;
+	float GustFieldAge = 0.0f;
+	bool bGustFieldBound = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UWindComponent> Wind;

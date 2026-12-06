@@ -5,6 +5,8 @@
 #include "GameFramework/PlayerController.h"
 #include "KiteComponent.h"
 #include "KiteRiderPawn.h"
+#include "KiteSurfSpot.h"
+#include "EngineUtils.h"
 
 namespace
 {
@@ -88,6 +90,7 @@ bool AKiteSurfCinematicCamera::ParseShot(const FString& Name, EKiteSurfShot& Out
 		{ TEXT("KiteView"), EKiteSurfShot::KiteView },
 		{ TEXT("Close"), EKiteSurfShot::Close },
 		{ TEXT("KiteClose"), EKiteSurfShot::KiteClose },
+		{ TEXT("Shallows"), EKiteSurfShot::Shallows },
 	};
 	for (const TPair<const TCHAR*, EKiteSurfShot>& Entry : Names)
 	{
@@ -149,6 +152,11 @@ FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputeShotFrame(EKiteSurfShot InSh
 		Frame.LookAt = RiderLocation + RiderToKite * 0.3f;
 		Frame.FieldOfViewDeg = 55.0f;
 		break;
+	case EKiteSurfShot::Shallows:
+		Frame.Location = InShotAnchor + Axes.Upwind * 5000.0f + Up * 4200.0f;
+		Frame.LookAt = InShotAnchor;
+		Frame.FieldOfViewDeg = 70.0f;
+		break;
 	case EKiteSurfShot::KiteView:
 		Frame.Location = KiteLocation + RiderToKite.GetSafeNormal() * 1300.0f + Up * 400.0f;
 		Frame.LookAt = RiderLocation;
@@ -180,7 +188,7 @@ FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputeShotFrame(EKiteSurfShot InSh
 		Frame.FieldOfViewDeg = 90.0f;
 		break;
 	}
-	if (InShot != EKiteSurfShot::KiteView && InShot != EKiteSurfShot::Close && InShot != EKiteSurfShot::KiteClose)
+	if (InShot != EKiteSurfShot::KiteView && InShot != EKiteSurfShot::Close && InShot != EKiteSurfShot::KiteClose && InShot != EKiteSurfShot::Shallows)
 	{
 		// The rider first; then the kite too, by opening the lens as far as needed (to a point) and,
 		// if that is not enough, by standing further back. A planted shot stays where it is.
@@ -231,6 +239,23 @@ void AKiteSurfCinematicCamera::StartShot(EKiteSurfShot InShot, AKiteRiderPawn* I
 	const UKiteComponent* Kite = Rider->GetKite();
 	ShotAnchor = ComputeShotAnchor(Shot, Rider->GetActorLocation(), Rider->GetBoardVelocity(),
 		Kite ? Kite->GetKiteWorldPosition() : Rider->GetActorLocation() + FVector(0.0f, 0.0f, 2000.0f), GetWaterZ());
+	if (Shot == EKiteSurfShot::Shallows)
+	{
+		// The sand nearest the rider; the rider's own place when the spot has none.
+		float NearestSq = TNumericLimits<float>::Max();
+		for (TActorIterator<AKiteSurfSpot> It(GetWorld()); It; ++It)
+		{
+			for (const FSpotObstacle& Obstacle : It->GetObstacles())
+			{
+				const float DistanceSq = FVector2D::DistSquared(Obstacle.Centre, FVector2D(Rider->GetActorLocation()));
+				if (DistanceSq < NearestSq)
+				{
+					NearestSq = DistanceSq;
+					ShotAnchor = FVector(Obstacle.Centre.X, Obstacle.Centre.Y, GetWaterZ());
+				}
+			}
+		}
+	}
 	if (Shot == EKiteSurfShot::Chase)
 	{
 		PC->SetViewTarget(Rider);
@@ -282,7 +307,7 @@ void AKiteSurfCinematicCamera::UpdateFrame(float DeltaTime, bool bSnap)
 		SmoothedLocationOffset = FMath::VInterpTo(SmoothedLocationOffset, LocationOffset, DeltaTime, 3.0f);
 		SmoothedLookAtOffset = FMath::VInterpTo(SmoothedLookAtOffset, LookAtOffset, DeltaTime, 4.0f);
 	}
-	SmoothedLocation = Shot == EKiteSurfShot::Wide ? Frame.Location : RiderLocation + SmoothedLocationOffset;
+	SmoothedLocation = (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Shallows) ? Frame.Location : RiderLocation + SmoothedLocationOffset;
 	SmoothedLookAt = RiderLocation + SmoothedLookAtOffset;
 
 	SetActorLocationAndRotation(SmoothedLocation, (SmoothedLookAt - SmoothedLocation).Rotation());

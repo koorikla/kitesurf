@@ -25,7 +25,9 @@ enum class EKiteSurfShot : uint8
 	/** A close-up of the rider from the kite's side (their chest) and a little ahead, about 4 m away and level with the board, without the kite: for checking a pose such as a grab. */
 	Close,
 	/** A close-up of the kite from about 9 m on the rider's side and a little to its right, looking at the canopy: for checking the kite, its bridle and the line attachments. */
-	KiteClose
+	KiteClose,
+	/** From a kite's height over the sand nearest the rider (a sandbar or an island), looking down at its beach and shallows; the chase view when the spot has none. */
+	Shallows
 };
 
 /** Where the camera is and what it looks at for one frame of a shot. */

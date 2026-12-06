@@ -7,6 +7,11 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture2D.h"
+#include "EngineUtils.h"
+#include "WaterBodyActor.h"
+#include "WaterBodyComponent.h"
 
 UWindStreakComponent::UWindStreakComponent()
 {
@@ -21,6 +26,9 @@ UWindStreakComponent::UWindStreakComponent()
 	MinWindKnots = 4.0f;
 	FullStrengthWindKnots = 18.0f;
 	HeightAboveWaterCm = 8.0f;
+	GustFieldSize = 48;
+	GustFieldCellCm = 1000.0f; // 10 m cells: 480 m of sea, against gust cells of 60 m by 30 m
+	GustFieldInterval = 0.15f;
 	Random.Initialize(7919);
 }
 
@@ -78,6 +86,7 @@ void UWindStreakComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	const bool bShow = WaterFx::IsEnabled();
 	WaterFx::SetPoolVisible(Instances, bShow);
+	UpdateGustField(bShow ? DeltaTime : -1.0f);
 	if (!bShow)
 	{
 		return;
@@ -176,4 +185,94 @@ void UWindStreakComponent::UpdateInstances()
 		Instances->SetCustomDataValue(Index, 0, Streak.Opacity * MaxOpacity, false);
 	}
 	Instances->MarkRenderStateDirty();
+}
+
+FBox2D UWindStreakComponent::FillGustField(const UWindComponent* Wind, const FVector2D& Centre, float TimeSeconds, int32 Size, float CellCm, TArray<uint8>& OutValues)
+{
+	Size = FMath::Max(Size, 1);
+	const FVector2D Corner((FMath::FloorToFloat(Centre.X / CellCm) - Size / 2) * CellCm, (FMath::FloorToFloat(Centre.Y / CellCm) - Size / 2) * CellCm);
+	OutValues.SetNumUninitialized(Size * Size);
+	const float Strength = Wind ? FMath::Max(Wind->GustStrength, 0.01f) : 1.0f;
+	// The outer sixth of the square fades out.
+	const float FadeCells = FMath::Max(Size / 6.0f, 1.0f);
+	for (int32 Row = 0; Row < Size; ++Row)
+	{
+		for (int32 Column = 0; Column < Size; ++Column)
+		{
+			float Value = 0.0f;
+			if (Wind)
+			{
+				const FVector Place(Corner.X + (Column + 0.5f) * CellCm, Corner.Y + (Row + 0.5f) * CellCm, Wind->ReferenceHeightCm);
+				const float Gust = FMath::Clamp((Wind->GetGustFactorAtTime(Place, TimeSeconds) - 1.0f) / Strength, 0.0f, 1.0f);
+				const float FromEdge = FMath::Min(FMath::Min(Column, Size - 1 - Column), FMath::Min(Row, Size - 1 - Row));
+				// Squared: the body of a gust shows, the mild air round it does not.
+				Value = Gust * Gust * FMath::Clamp(FromEdge / FadeCells, 0.0f, 1.0f);
+			}
+			OutValues[Row * Size + Column] = static_cast<uint8>(FMath::RoundToInt32(Value * 255.0f));
+		}
+	}
+	return FBox2D(Corner, Corner + FVector2D(Size * CellCm, Size * CellCm));
+}
+
+void UWindStreakComponent::UpdateGustField(float DeltaTime)
+{
+	const AActor* Owner = GetOwner();
+	UWorld* World = GetWorld();
+	if (!Owner || !World || !FApp::CanEverRender())
+	{
+		return;
+	}
+	GustFieldAge += FMath::Abs(DeltaTime);
+	if (GustTexture && bGustFieldBound && GustFieldAge < GustFieldInterval)
+	{
+		return;
+	}
+	GustFieldAge = 0.0f;
+
+	// Effects off (kitesurf.WaterFx 0): a field with no wind in it, so the sea shows no patches.
+	const FBox2D Square = FillGustField(DeltaTime < 0.0f ? nullptr : Wind.Get(), FVector2D(Owner->GetActorLocation()), World->GetTimeSeconds(), GustFieldSize, GustFieldCellCm, GustValues);
+	if (!GustTexture || GustTexture->GetSizeX() != GustFieldSize)
+	{
+		GustTexture = UTexture2D::CreateTransient(GustFieldSize, GustFieldSize, PF_G8, TEXT("GustField"));
+		if (!GustTexture)
+		{
+			return;
+		}
+		GustTexture->SRGB = false;
+		GustTexture->Filter = TF_Bilinear;
+		GustTexture->AddressX = TA_Clamp;
+		GustTexture->AddressY = TA_Clamp;
+		GustTexture->UpdateResource();
+		bGustFieldBound = false;
+	}
+	// The render thread reads the copy after this function has returned; it frees it when done.
+	const int32 Size = GustFieldSize;
+	uint8* Copy = static_cast<uint8*>(FMemory::Malloc(GustValues.Num()));
+	FMemory::Memcpy(Copy, GustValues.GetData(), GustValues.Num());
+	FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, Size, Size);
+	GustTexture->UpdateTextureRegions(0, 1, Region, Size, 1, Copy, [](uint8* Data, const FUpdateTextureRegion2D* Regions)
+	{
+		FMemory::Free(Data);
+		delete Regions;
+	});
+
+	// The sea's own material instances (the Water plugin makes them and sets its parameters on them).
+	const FLinearColor Rect(Square.Min.X, Square.Min.Y, 1.0f / FMath::Max(Square.GetSize().X, 1.0f), 0.0f);
+	for (TActorIterator<AWaterBody> It(World); It; ++It)
+	{
+		UWaterBodyComponent* Body = It->GetWaterBodyComponent();
+		if (!Body)
+		{
+			continue;
+		}
+		for (UMaterialInstanceDynamic* Material : { Body->GetWaterMaterialInstance(), Body->GetWaterLODMaterialInstance() })
+		{
+			if (Material)
+			{
+				Material->SetTextureParameterValue(TEXT("GustField"), GustTexture);
+				Material->SetVectorParameterValue(TEXT("GustRect"), Rect);
+				bGustFieldBound = true;
+			}
+		}
+	}
 }

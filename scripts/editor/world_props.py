@@ -395,6 +395,50 @@ def add_sand_dome(mesh, radii, centre_z, rings, segments):
     mesh.add_surface(positions, uvs, triangles, 'Sand', SAND)
 
 
+SHALLOWS = (0.98, 0.90, 0.66)
+
+
+def build_shallows(radii, centre_z, reach, floor_z, seed, rings=7, segments=48):
+    """The shelf of pale sand under the water round a sand dome: it starts just inside and under the dome's
+    waterline and runs out about `reach` cm (uneven, so the shallows are not an ellipse drawn on the sea),
+    gently at first and then down to floor_z, where the water's own colour has taken over. The sea's
+    absorption turns it into the colour bands of a lagoon: pale sand, then turquoise, then deep. Looks
+    only: KiteSurfSpot collides with the dome, and the shelf is deeper than a board draws."""
+    mesh = Mesh()
+    positions, uvs, triangles = [], [], []
+    top_z = centre_z - 6.0
+    for i in range(rings + 1):
+        t = i / rings
+        for j in range(segments):
+            theta = 2.0 * math.pi * j / segments
+            c, s = math.cos(theta), math.sin(theta)
+            wobble = 0.72 + 0.56 * fbm((c * 1.7 + 3.0, s * 1.7 + 5.0, seed * 1.3), seed=seed)
+            out = -0.06 * min(radii[0], radii[1]) + (reach * wobble + 0.06 * min(radii[0], radii[1])) * t
+            # Nearly level near the beach, falling away faster further out.
+            z = top_z + (floor_z - top_z) * (0.25 * t + 0.75 * t ** 2.6)
+            positions.append(((radii[0] + out) * c, (radii[1] + out) * s, z))
+            uvs.append((0.5 + 0.5 * t * c, 0.5 + 0.5 * t * s))
+
+    def ring(i, j):
+        return i * segments + (j % segments)
+
+    for i in range(rings):
+        for j in range(segments):
+            a, b, c, d = ring(i, j), ring(i, j + 1), ring(i + 1, j + 1), ring(i + 1, j)
+            triangles.append((a, c, b))
+            triangles.append((a, d, c))
+    mesh.add_surface(positions, uvs, triangles, 'Shallows', SHALLOWS)
+    return mesh
+
+
+def build_island_shallows():
+    return build_shallows(ISLAND_RADII, ISLAND_CENTRE_Z, reach=3000.0, floor_z=-1500.0, seed=3)
+
+
+def build_sandbar_shallows():
+    return build_shallows(SANDBAR_RADII, SANDBAR_CENTRE_Z, reach=1600.0, floor_z=-1300.0, seed=8)
+
+
 def add_palm(mesh, base, lean, height, seed):
     """A cartoon palm: a curved, ringed trunk, a crown of broad drooping leaves and coconuts."""
     rng = random.Random(seed)
@@ -650,6 +694,8 @@ def generate_spot(output_dir):
     builders = {
         'SM_Island': build_island,
         'SM_Sandbar': build_sandbar,
+        'SM_IslandShallows': build_island_shallows,
+        'SM_SandbarShallows': build_sandbar_shallows,
         'SM_Shark': build_shark,
         'SM_Dolphin': build_dolphin,
         'SM_Seagull': build_seagull,

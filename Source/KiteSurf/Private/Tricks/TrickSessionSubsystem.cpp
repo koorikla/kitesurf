@@ -1,4 +1,5 @@
 #include "Tricks/TrickSessionSubsystem.h"
+#include "Career/CareerSessionDirector.h"
 #include "BoardMovementComponent.h"
 #include "KiteRiderPawn.h"
 #include "KiteSurf.h"
@@ -55,6 +56,9 @@ bool UTrickSessionSubsystem::StartSession(float DurationSeconds, UTrickTrackerCo
 		return false;
 	}
 
+	// One mode at a time: a career session on the water ends first (its banked goals stay banked).
+	ACareerSessionDirector::EndAllInWorld(GetWorld());
+
 	Tracker = InTracker;
 	Board = InTracker->GetOwner() ? InTracker->GetOwner()->FindComponentByClass<UBoardMovementComponent>() : nullptr;
 	SeenRecordCount = InTracker->GetJumpRecordCount();
@@ -64,6 +68,15 @@ bool UTrickSessionSubsystem::StartSession(float DurationSeconds, UTrickTrackerCo
 	ReadLocalBest();
 	UE_LOG(LogKiteSurf, Log, TEXT("Best-three session: %.1f s started (local best %.1f)"), Session.GetDuration(), PreviousBest);
 	return true;
+}
+
+void UTrickSessionSubsystem::CancelSession()
+{
+	if (Session.GetPhase() != EBestThreePhase::Idle)
+	{
+		UE_LOG(LogKiteSurf, Log, TEXT("Best-three session: cancelled"));
+		Session = FBestThreeSession(Session.Settings);
+	}
 }
 
 float UTrickSessionSubsystem::ReadClock() const

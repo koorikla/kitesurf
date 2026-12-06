@@ -2,6 +2,7 @@
 #include "BoardMovementComponent.h"
 #include "KiteRiderPawn.h"
 #include "KiteSurf.h"
+#include "Career/CareerSessionDirector.h"
 #include "School/LessonDirector.h"
 #include "Tricks/TrickSessionSubsystem.h"
 #include "Tricks/TrickTrackerComponent.h"
@@ -59,6 +60,10 @@ EHeatStartResult UFreestyleHeatSubsystem::FindBlockingMode() const
 			return EHeatStartResult::LessonActive;
 		}
 	}
+	if (ACareerSessionDirector::IsRunActiveInWorld(World))
+	{
+		return EHeatStartResult::CareerActive;
+	}
 	return EHeatStartResult::Started;
 }
 
@@ -68,6 +73,7 @@ EHeatStartResult UFreestyleHeatSubsystem::StartHeat(int32 Attempts, UTrickTracke
 	if (Blocking != EHeatStartResult::Started)
 	{
 		PostNotice(Blocking == EHeatStartResult::SessionActive ? TEXT("Finish the session before a freestyle heat")
+			: Blocking == EHeatStartResult::CareerActive ? TEXT("Finish the career session before a freestyle heat")
 			: TEXT("Leave the lesson before a freestyle heat"));
 		UE_LOG(LogKiteSurf, Log, TEXT("Freestyle heat: not started, %s"), *UEnum::GetDisplayValueAsText(Blocking).ToString());
 		return Blocking;

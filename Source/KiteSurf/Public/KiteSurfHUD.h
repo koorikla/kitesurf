@@ -514,6 +514,16 @@ public:
 protected:
 	FLessonHUDLayer LessonLayer;
 	mutable TWeakObjectPtr<ALessonDirector> CachedLessonDirector;
+
+	// --- Career session (docs/story.md CR2): one status line until CR3's session HUD. ---
+	/** The career session director with a session on in this world, or null. */
+	class ACareerSessionDirector* FindCareerDirector() const;
+	/** The director's status line as a row at the top centre, and its newest notice on the notice line. */
+	void DrawCareerSession(float ScreenW);
+	mutable TWeakObjectPtr<class ACareerSessionDirector> CachedCareerDirector;
+	/** The career notice last shown: the director it came from and its serial. */
+	TWeakObjectPtr<class ACareerSessionDirector> SeenCareerNoticeDirector;
+	int32 SeenCareerNoticeSerial = 0;
 	/** The rider's input component the lesson actions are bound on. */
 	TWeakObjectPtr<UInputComponent> LessonInputComponent;
 	/** Binds the lesson actions to the rider's existing jump and reset actions, beside the rider's own handlers. */

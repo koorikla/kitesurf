@@ -7,6 +7,8 @@
 #include "Career/CareerTypes.h"
 #include "CareerSubsystem.generated.h"
 
+class ACareerSessionDirector;
+class APawn;
 class UKiteSurfSaveGame;
 
 /** The career's log: goals banked, runs and challenges recorded. */
@@ -120,8 +122,46 @@ public:
 	/** Broadcast by BankGoal the first time a goal is banked, before the save is written. */
 	FOnCareerGoalBanked OnGoalBanked;
 
+	// --- Starting a session (CR2). ---
+
+	/**
+	 * Starts a session of a stop (ACareerSessionDirector). False for an unknown stop or session, a
+	 * session with no goals, or a stop that is not open (bIgnoreLocks skips that, for the console).
+	 * Otherwise the session becomes pending and, in a ride on the stop's map (or on any map when the
+	 * stop's does not exist yet or travel is off), starts there at once; else it opens the stop's
+	 * map, where AKiteSurfGameMode calls StartPendingSession once the rider is set up. A pending
+	 * kite school lesson is dropped: one mode at a time.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool StartSession(FName StopId, FName SessionId, bool bIgnoreLocks = false);
+
+	/** The session waiting for its rider; None when there is none. */
+	UFUNCTION(BlueprintPure, Category = "Career")
+	FName GetPendingSessionId() const { return PendingSessionId; }
+	UFUNCTION(BlueprintPure, Category = "Career")
+	FName GetPendingStopId() const { return PendingStopId; }
+	void ClearPendingSession() { PendingStopId = NAME_None; PendingSessionId = NAME_None; }
+
+	/** Starts the pending session on Rider in its world and clears it. Null when nothing is pending or it cannot begin. */
+	ACareerSessionDirector* StartPendingSession(APawn* Rider);
+
+	/** Whether StartSession may open the stop's map (on by default). Tests turn it off. */
+	void SetTravelEnabled(bool bEnabled) { bTravelEnabled = bEnabled; }
+
+	/**
+	 * A stop by what the console types: its id without regard to case ("mirrorlagoon"), or its
+	 * 1-based place in the catalogue. Null when there is none.
+	 */
+	static const FCareerStopDef* FindStopByText(const FString& Text);
+	/** A session of Stop by its id ("ML1") or its 1-based number. Null when there is none. */
+	static const FCareerSessionDef* FindSessionByText(const FCareerStopDef& Stop, const FString& Text);
+
 private:
 	void SaveProgress();
+
+	FName PendingStopId;
+	FName PendingSessionId;
+	bool bTravelEnabled = true;
 
 	FCareerSave Save;
 	bool bWriteToDisk = true;

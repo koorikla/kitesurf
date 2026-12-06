@@ -1,6 +1,7 @@
 #include "School/LessonDirector.h"
 
 #include "BoardMovementComponent.h"
+#include "Career/CareerSessionDirector.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
@@ -336,8 +337,12 @@ float ALessonDirector::BoardTime() const
 
 FLessonSample ALessonDirector::MakeSample() const
 {
+	return SampleRider(Rider.Get(), CompletedLoops);
+}
+
+FLessonSample ALessonDirector::SampleRider(const AKiteRiderPawn* P, int32 InCompletedLoops)
+{
 	FLessonSample S;
-	const AKiteRiderPawn* P = Rider.Get();
 	const UBoardMovementComponent* Board = P ? P->GetBoardMovement() : nullptr;
 	const UKiteComponent* Kite = P ? P->GetKite() : nullptr;
 	if (!Board || !Kite)
@@ -374,7 +379,7 @@ FLessonSample ALessonDirector::MakeSample() const
 	S.BarPosition = P->GetCurrentSheetInput();
 	S.SteerInput = P->GetCurrentSteerInput();
 	S.UpwindM = -KiteUnits::CmToM(FVector::DotProduct(RiderPos, Downwind));
-	S.CompletedLoops = CompletedLoops;
+	S.CompletedLoops = InCompletedLoops;
 	S.bFallen = Board->IsCrashing() || Kite->IsCrashed();
 	S.bToeside = false; // toeside riding does not exist yet (tricks T3.7)
 	return S;
@@ -889,6 +894,8 @@ ALessonDirector* ALessonDirector::StartInWorld(UWorld* World, const FLessonDef& 
 		UE_LOG(LogKiteSchool, Warning, TEXT("Lesson %s: no kite rider in %s to run it on"), *InLesson.Id.ToString(), *World->GetName());
 		return nullptr;
 	}
+	// One mode at a time: a career session on the water ends first (its banked goals stay banked).
+	ACareerSessionDirector::EndAllInWorld(World);
 	// One lesson at a time: a running one ends (and puts the rider's gear back) first.
 	TArray<ALessonDirector*> Existing;
 	for (TActorIterator<ALessonDirector> It(World); It; ++It)

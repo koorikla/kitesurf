@@ -1,4 +1,5 @@
 #include "KiteSurfGameMode.h"
+#include "Career/CareerSubsystem.h"
 #include "UI/KiteSurfTouchControls.h"
 #include "KiteRiderPawn.h"
 #include "KiteSurfHUD.h"
@@ -170,5 +171,11 @@ void AKiteSurfGameMode::HandleStartingNewPlayer_Implementation(APlayerController
 	if (Lessons && NewPlayer && !Lessons->GetPendingLessonId().IsNone())
 	{
 		Lessons->StartPendingLesson(NewPlayer->GetPawn());
+	}
+	// A career session waiting for this map's rider (UCareerSubsystem::StartSession opened the stop's map).
+	UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+	if (Career && NewPlayer && !Career->GetPendingSessionId().IsNone())
+	{
+		Career->StartPendingSession(NewPlayer->GetPawn());
 	}
 }

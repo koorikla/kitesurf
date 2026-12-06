@@ -581,7 +581,7 @@ bool FKiteSurfFeelAirLoopCompletes::RunTest(const FString& Parameters)
 	// pull's floors are 20% the safe side; the landings' are looser, the measure moves by a g with
 	// the timing. Target: 3 body weights or more (docs/physics/feel.md).
 	struct FRig { float WindKnots; float MinPullBW; float MaxLandingG; float MinRideAwayKnots; };
-	const FRig Rigs[] = { { DefaultWindKnots, 2.0f, 5.0f, 6.5f }, { 30.0f, 4.5f, 6.0f, 8.5f } };
+	const FRig Rigs[] = { { DefaultWindKnots, 2.0f, 5.0f, 7.5f }, { 30.0f, 4.5f, 6.0f, 8.5f } };
 	for (const FRig& Rig : Rigs)
 	{
 		FFeelRide Ride(Rig.WindKnots, DefaultKiteAreaM2);

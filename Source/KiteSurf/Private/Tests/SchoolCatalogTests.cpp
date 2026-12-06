@@ -60,7 +60,7 @@ namespace SchoolCatalogTest
 		return SteadyRide(9.0f, [&Change](FLessonSample& S, float T)
 		{
 			S.Tack = T < 5.0f ? 1 : -1;
-			S.KiteClockDeg = (T - 4.5f) * 20.0f; // the kite crosses 12 half a second before the board turns
+			S.KiteClockDeg = (T - 4.8f) * 20.0f; // the kite crosses 12 a fifth of a second before the board turns
 			if (Change)
 			{
 				Change(S, T);
@@ -291,7 +291,7 @@ bool FKiteSurfSchoolCatalogIntegrity::RunTest(const FString& Parameters)
 		const float Wind = L.Setup.WindKnots;
 		if (Id.StartsWith(TEXT("A")))
 		{
-			TestTrue(Id + TEXT(": chapter A wind 10 to 14 kn"), Wind >= 10.0f && Wind <= 14.0f);
+			TestTrue(Id + TEXT(": chapter A wind 10 to 16 kn"), Wind >= 10.0f && Wind <= 16.0f);
 		}
 		else
 		{

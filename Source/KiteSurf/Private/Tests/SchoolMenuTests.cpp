@@ -195,7 +195,7 @@ bool FKiteSurfSchoolMenuTilesShowProgress::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A1 teaches its summary and its step"), School->GetDetailTeachText().ToString().StartsWith(LessonCatalog::Find(TEXT("A1"))->Summary.ToString())
 		&& School->GetDetailTeachText().ToString().Contains(TEXT("1. Dive the kite to 45")));
 	School->FocusLesson(TEXT("B2"));
-	TestTrue(TEXT("B2's pass criterion in words"), School->GetDetailPassText().ToString().StartsWith(TEXT("Jump 1–4 m, 5 in a row, landed Clean or better.")));
+	TestTrue(TEXT("B2's pass criterion in words"), School->GetDetailPassText().ToString().StartsWith(TEXT("Jump 1–4 m, 3 times, landed Clean or better.")));
 	TestTrue(TEXT("and how to earn more stars"), School->GetDetailPassText().ToString().Contains(TEXT("2 stars: fewer assists, or Stomped landings. 3 stars: every assist off.")));
 	TestEqual(TEXT("B2 never played"), School->GetDetailBestText().ToString(), FString(TEXT("Not played yet.")));
 	TestFalse(TEXT("No lesson has a demonstration yet: Watch demo is hidden"), School->IsWatchDemoVisible());

@@ -183,9 +183,9 @@ bool FKiteSurfHUDLessonFormatters::RunTest(const FString& Parameters)
 	TestEqual(TEXT("A2 step 1: up within 6 s"), LessonHUD::FormatTarget(A2->Steps[0].Objective), FString(TEXT("0.0 - 6.0 s")));
 
 	TestEqual(TEXT("Held progress in seconds"), LessonHUD::FormatProgress(A3->Steps[0].Objective, 0.64f), FString(TEXT("3.2 / 5.0 s")));
-	TestEqual(TEXT("Counted progress"), LessonHUD::FormatProgress(B2->Pass, 0.4f), FString(TEXT("2 / 5")));
+	TestEqual(TEXT("Counted progress"), LessonHUD::FormatProgress(B2->Pass, 0.67f), FString(TEXT("2 / 3")));
 	TestEqual(TEXT("A single event in percent"), LessonHUD::FormatProgress(B2->Steps[0].Objective, 0.5f), FString(TEXT("50%")));
-	TestEqual(TEXT("Progress is clamped"), LessonHUD::FormatProgress(B2->Pass, 1.7f), FString(TEXT("5 / 5")));
+	TestEqual(TEXT("Progress is clamped"), LessonHUD::FormatProgress(B2->Pass, 1.7f), FString(TEXT("3 / 3")));
 	return true;
 }
 

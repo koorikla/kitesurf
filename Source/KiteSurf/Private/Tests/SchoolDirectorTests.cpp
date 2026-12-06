@@ -248,7 +248,7 @@ namespace SchoolDirectorTest
 
 using namespace SchoolDirectorTest;
 
-// docs/tutorials.md S3: a scripted ride passes lesson B2 (five 1 to 2 m jumps landed Clean in a row)
+// docs/tutorials.md S3: a scripted ride passes lesson B2 (three 1 to 4 m jumps landed Clean)
 // on a pawn under -nullrhi, the director reports the pass with its stars and records it in the
 // progress book, and Next goes on to B3.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolDirectorPassesB2, "KiteSurf.School.DirectorPassesB2", SchoolDirectorTest::Flags)
@@ -288,10 +288,10 @@ bool FKiteSurfSchoolDirectorPassesB2::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestEqual(TEXT("The director shows the result"), Fx.Director->GetPhase(), ELessonPhase::Result);
-	TestTrue(TEXT("Progress climbed in fifths before the pass"), ProgressSeen >= 0.8f - KINDA_SMALL_NUMBER);
+	TestTrue(TEXT("Progress climbed in thirds before the pass"), ProgressSeen >= 2.0f / 3.0f - KINDA_SMALL_NUMBER);
 	TestEqual(TEXT("Objective progress is full at the pass"), Fx.Director->GetObjectiveProgress(), 1.0f);
 	TestTrue(TEXT("The passing jump's height is the objective value, 1 to 2 m"), Fx.Director->GetObjectiveValue() >= 1.0f && Fx.Director->GetObjectiveValue() <= 2.0f);
-	TestTrue(TEXT("At least five jumps were judged"), Fx.Director->GetLessonAttempts() >= 5);
+	TestTrue(TEXT("At least three jumps were judged"), Fx.Director->GetLessonAttempts() >= 3);
 	// Ridden with the lesson's own assists (the landing assist): one star, two with the higher bar (Stomped).
 	TestEqual(TEXT("Stars: one, or two with the higher bar"), Fx.Director->GetStars(), Fx.Director->PassedHigherBar() ? 2 : 1);
 

@@ -1,0 +1,128 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "Career/CareerRules.h"
+#include "Career/CareerSave.h"
+#include "Career/CareerTypes.h"
+#include "CareerSubsystem.generated.h"
+
+class UKiteSurfSaveGame;
+
+/** The career's log: goals banked, runs and challenges recorded. */
+KITESURF_API DECLARE_LOG_CATEGORY_EXTERN(LogKiteCareer, Log, All);
+
+/** A goal was banked for the first time (BankGoal), before the save is written. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnCareerGoalBanked, FName /*GoalId*/);
+
+/**
+ * The player's career (docs/story.md, CR1): owns the FCareerSave, banks goals, records runs and
+ * challenge results, and answers followers, sponsor tier, what is open and what is unlocked
+ * through CareerRules over CareerCatalog::Get(). It runs nothing: the session director is CR2.
+ *
+ * Persistence goes through the game instance's existing save path, like ULessonSubsystem:
+ * UKiteSurfGameInstance::ApplySaveGame hands the loaded UKiteSurfSaveGame to LoadFromSaveGame,
+ * WriteToSaveGame asks WriteToSaveGame, and every change here calls SaveSettingsToDisk. Exists
+ * only on a UKiteSurfGameInstance.
+ */
+UCLASS()
+class KITESURF_API UCareerSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+
+	const FCareerSave& GetSave() const { return Save; }
+
+	/**
+	 * Banks a goal (CareerRules::BankGoal) and writes the save. It stays banked whatever happens to
+	 * the run. True the first time; false for a goal already banked or one the catalogue does not have.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool BankGoal(FName GoalId);
+
+	/** Counts a run of a session, finished or abandoned (CareerRules::RecordRun), and writes the save. True when the session's best score was raised. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool RecordRun(FName SessionId, float Score);
+
+	/** A signature challenge result (CareerRules::RecordChallenge); writes the save when anything changed. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool RecordChallenge(FName StopId, float Value);
+
+	/** Marks a stop visited (its map opens in free ride) and makes it the CONTINUE stop. False for a stop that is unknown or not open. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool VisitStop(FName StopId);
+
+	/** The Settings toggle UNLOCK EVERYTHING. Takes and gives no progress. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	void SetUnlockAll(bool bEnabled);
+
+	/** Forgets goals, bests, stamps and the finale. The grandfathered flag and the two toggles are kept. */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	void ResetProgress();
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsGoalBanked(FName GoalId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	int32 GetGoalsBanked(FName StopId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsStopOpen(FName StopId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsChallengeOpen(FName StopId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	FName GetContinueStop() const;
+
+	/** CareerRules::Followers, with the kite shack tips passed read from ULessonSubsystem. */
+	UFUNCTION(BlueprintPure, Category = "Career")
+	int32 GetFollowers() const;
+
+	/** The sponsor tier's id ("Nobody" on a new save). */
+	UFUNCTION(BlueprintPure, Category = "Career")
+	FName GetTierId() const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	float GetCompletion() const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsKiteModelUnlocked(EKiteModel Model) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsKiteSizeUnlocked(float SizeM2) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsBoardUnlocked(EBoardSize Board) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsRiderUnlocked(ERiderCharacter Rider) const;
+
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool IsFreeRideMapUnlocked(FName Map) const;
+
+	FCareerWindRange GetWindRange() const;
+
+	/** Kite shack tips passed, from ULessonSubsystem; 0 without one. */
+	int32 GetTipsPassed() const;
+
+	/** Takes the career from a loaded save (FCareerSave::Sanitize applied). Replaces what was held. */
+	void LoadFromSaveGame(const UKiteSurfSaveGame& SaveGame);
+	/** Writes the career into a save about to be written, stamped with FCareerSave::CurrentVersion. */
+	void WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const;
+
+	/** Whether changes write the Settings slot (on by default). Tests turn it off so the player's save is never written. */
+	void SetWriteToDisk(bool bEnabled) { bWriteToDisk = bEnabled; }
+	bool GetWriteToDisk() const { return bWriteToDisk; }
+
+	/** Broadcast by BankGoal the first time a goal is banked, before the save is written. */
+	FOnCareerGoalBanked OnGoalBanked;
+
+private:
+	void SaveProgress();
+
+	FCareerSave Save;
+	bool bWriteToDisk = true;
+};

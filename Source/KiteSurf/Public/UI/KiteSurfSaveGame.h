@@ -4,6 +4,7 @@
 #include "GameFramework/SaveGame.h"
 #include "Tricks/TrickBook.h"
 #include "School/LessonProgress.h"
+#include "Career/CareerSave.h"
 #include "KiteSurfSaveGame.generated.h"
 
 UCLASS()
@@ -136,6 +137,14 @@ public:
 	FLessonProgressBook LessonProgress;
 
 	/**
+	 * Career progress (docs/story.md section 8, CR1), owned at run time by UCareerSubsystem: goals
+	 * banked, bests, stamps, the finale, and the unlock toggles. Saves made before the career have no
+	 * such property and load with it empty; MigrateToCurrentVersion then marks them grandfathered.
+	 */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "Progress")
+	FCareerSave Career;
+
+	/**
 	 * What the save's content follows: 0 for a save written before versions existed (tagged property
 	 * serialisation leaves the constructor's 0), CurrentVersion for one written since. Loading
 	 * (LoadOrCreateSettings) migrates an older save in memory, and every write (SaveSettings,
@@ -150,12 +159,18 @@ public:
 	 * default loadout once.
 	 */
 	static constexpr int32 DefaultLoadoutVersion = 1;
-	static constexpr int32 CurrentVersion = DefaultLoadoutVersion;
+	/**
+	 * 2: the career (docs/story.md section 5). A save from before it is grandfathered: it keeps every
+	 * kite, board, rider, spot and wind it could already choose (Career.bGrandfathered, set once).
+	 */
+	static constexpr int32 CareerVersion = 2;
+	static constexpr int32 CurrentVersion = CareerVersion;
 
 	/**
 	 * Brings a save of an older SaveVersion up to CurrentVersion. Below DefaultLoadoutVersion the gear
 	 * (wind, kite size, kite model, board) becomes the default loadout; the rider, the spot features,
-	 * volumes and controls, the onboarding flags and all progress are kept. True when anything was
+	 * volumes and controls, the onboarding flags and all progress are kept. Below CareerVersion the
+	 * save is marked grandfathered (Career.bGrandfathered): everything stays unlocked. True when anything was
 	 * migrated; false, with nothing changed, for a current save.
 	 */
 	bool MigrateToCurrentVersion();

@@ -1,0 +1,593 @@
+#include "Career/CareerCatalog.h"
+#include "School/LessonEvaluator.h"
+
+#define LOCTEXT_NAMESPACE "CareerCatalog"
+
+// --- FCareerData ---
+
+const FCareerStopDef* FCareerData::FindStop(FName StopId) const
+{
+	return Stops.FindByPredicate([StopId](const FCareerStopDef& S) { return S.Id == StopId; });
+}
+
+const FCareerSessionDef* FCareerData::FindSession(FName SessionId, const FCareerStopDef** OutStop) const
+{
+	for (const FCareerStopDef& Stop : Stops)
+	{
+		for (const FCareerSessionDef& Session : Stop.Sessions)
+		{
+			if (Session.Id == SessionId)
+			{
+				if (OutStop)
+				{
+					*OutStop = &Stop;
+				}
+				return &Session;
+			}
+		}
+	}
+	return nullptr;
+}
+
+const FCareerGoal* FCareerData::FindGoal(FName GoalId, const FCareerStopDef** OutStop, const FCareerSessionDef** OutSession) const
+{
+	if (GoalId.IsNone())
+	{
+		return nullptr;
+	}
+	for (const FCareerStopDef& Stop : Stops)
+	{
+		for (const FCareerSessionDef& Session : Stop.Sessions)
+		{
+			for (const FCareerGoal& Goal : Session.Goals)
+			{
+				if (Goal.Id == GoalId)
+				{
+					if (OutStop)
+					{
+						*OutStop = &Stop;
+					}
+					if (OutSession)
+					{
+						*OutSession = &Session;
+					}
+					return &Goal;
+				}
+			}
+		}
+	}
+	return nullptr;
+}
+
+const FCareerRivalRecord* FCareerData::FindRivalRecord(FName RecordId) const
+{
+	return RecordId.IsNone() ? nullptr : RivalRecords.FindByPredicate([RecordId](const FCareerRivalRecord& R) { return R.Id == RecordId; });
+}
+
+const FCareerRivalRecord* FCareerData::FindStopRecord(FName StopId) const
+{
+	return RivalRecords.FindByPredicate([StopId](const FCareerRivalRecord& R) { return R.StopId == StopId && R.IsStopRecord(); });
+}
+
+const FCareerTier* FCareerData::FindTier(FName TierId) const
+{
+	return Tiers.FindByPredicate([TierId](const FCareerTier& T) { return T.Id == TierId; });
+}
+
+// --- Builders ---
+
+FCareerGoal CareerGoals::Objective(FName Id, const FText& Title, ECareerTier Tier, const FLessonObjective& InObjective)
+{
+	FCareerGoal G;
+	G.Id = Id;
+	G.Title = Title;
+	G.Tier = Tier;
+	G.Type = ECareerGoalType::Objective;
+	G.Objective = InObjective;
+	return G;
+}
+
+FCareerGoal CareerGoals::Jump(FName Id, const FText& Title, ECareerTier Tier, ELessonMetric Metric, float Min, int32 Count)
+{
+	FLessonObjective O;
+	O.Metric = Metric;
+	O.Min = Min;
+	O.Count = Count;
+	return Objective(Id, Title, Tier, O);
+}
+
+FCareerGoal CareerGoals::Trick(FName Id, const FText& Title, ECareerTier Tier, const FString& Text)
+{
+	FLessonObjective O;
+	O.Metric = ELessonMetric::TrickNameContains;
+	O.Text = Text;
+	O.Min = 1.0f;
+	return Objective(Id, Title, Tier, O);
+}
+
+FCareerGoal CareerGoals::Aggregate(FName Id, const FText& Title, ECareerTier Tier, ECareerGoalType Type, float Target)
+{
+	FCareerGoal G;
+	G.Id = Id;
+	G.Title = Title;
+	G.Tier = Tier;
+	G.Type = Type;
+	G.Target = Target;
+	return G;
+}
+
+FCareerGoal CareerGoals::JumpAggregate(FName Id, const FText& Title, ECareerTier Tier, ECareerGoalType Type, ELessonMetric Metric, float Target, float MinPerJump)
+{
+	FCareerGoal G = Aggregate(Id, Title, Tier, Type, Target);
+	G.Objective.Metric = Metric;
+	G.Objective.Min = MinPerJump;
+	return G;
+}
+
+FCareerGoal CareerGoals::BeatRival(FName Id, const FText& Title, FName RivalRecordId)
+{
+	FCareerGoal G = Aggregate(Id, Title, ECareerTier::Sick, ECareerGoalType::SessionScore, 0.0f);
+	G.RivalRecord = RivalRecordId;
+	return G;
+}
+
+// --- The catalogue ---
+
+namespace CareerCatalogPrivate
+{
+	using EM = ELessonMetric;
+	using ET = ECareerTier;
+	using EG = ECareerGoalType;
+
+	/**
+	 * Mirror Lagoon's scores, all estimates until the stop is tuned on its reference ride (CR9):
+	 * the club's jam score is the reference jam, Brock's records 125 % of it and his rematch 150 %.
+	 */
+	constexpr float ClubJamScore = 60.0f;
+	constexpr float BrockJamScore = 75.0f;
+	constexpr float BrockJamRematchScore = 90.0f;
+
+	FCareerStopDef Stop(FName Id, const FText& Title, const TCHAR* Map, bool bMapExists, float WindKnots, EKiteModel Kite, float KiteSizeM2,
+		EBoardSize Board, const FText& Crew, const FText& Lead)
+	{
+		FCareerStopDef S;
+		S.Id = Id;
+		S.Title = Title;
+		S.Map = Map;
+		S.bMapExists = bMapExists;
+		S.Loadout.WindKnots = WindKnots;
+		S.Loadout.Kite = Kite;
+		S.Loadout.KiteSizeM2 = KiteSizeM2;
+		S.Loadout.Board = Board;
+		S.Crew = Crew;
+		S.Lead = Lead;
+		return S;
+	}
+
+	FCareerChallengeDef Challenge(FName Id, const FText& Title, const FText& Description, ECareerChallengeType Type, float Target, bool bLowerIsBetter = false)
+	{
+		FCareerChallengeDef C;
+		C.Id = Id;
+		C.Title = Title;
+		C.Description = Description;
+		C.Type = Type;
+		C.Target = Target;
+		C.bLowerIsBetter = bLowerIsBetter;
+		return C;
+	}
+
+	FCareerSessionDef Session(FName Id, const FText& Title, TArray<FCareerGoal> Goals, float BatterySeconds = 150.0f)
+	{
+		FCareerSessionDef S;
+		S.Id = Id;
+		S.Title = Title;
+		S.BatterySeconds = BatterySeconds;
+		S.Goals = MoveTemp(Goals);
+		return S;
+	}
+
+	FCareerRivalRecord Record(FName Id, FName StopId, FName SessionId, float Value, float RematchValue, bool bLowerIsBetter, const FText& Unit)
+	{
+		FCareerRivalRecord R;
+		R.Id = Id;
+		R.StopId = StopId;
+		R.SessionId = SessionId;
+		R.Value = Value;
+		R.RematchValue = RematchValue;
+		R.bLowerIsBetter = bLowerIsBetter;
+		R.Unit = Unit;
+		return R;
+	}
+
+	FCareerUnlock Unlock(FName Id, const FText& Title, ECareerUnlockKind Kind, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U;
+		U.Id = Id;
+		U.Title = Title;
+		U.Kind = Kind;
+		U.Source = Source;
+		U.SourceId = SourceId;
+		return U;
+	}
+
+	FCareerUnlock KiteModelUnlock(FName Id, const FText& Title, EKiteModel Model, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U = Unlock(Id, Title, ECareerUnlockKind::KiteModel, Source, SourceId);
+		U.KiteModel = Model;
+		return U;
+	}
+
+	FCareerUnlock KiteSizeUnlock(FName Id, const FText& Title, float MinM2, float MaxM2, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U = Unlock(Id, Title, ECareerUnlockKind::KiteSize, Source, SourceId);
+		U.MinSizeM2 = MinM2;
+		U.MaxSizeM2 = MaxM2;
+		return U;
+	}
+
+	FCareerUnlock BoardUnlock(FName Id, const FText& Title, EBoardSize Board, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U = Unlock(Id, Title, ECareerUnlockKind::Board, Source, SourceId);
+		U.Board = Board;
+		return U;
+	}
+
+	FCareerUnlock RiderUnlock(FName Id, const FText& Title, ERiderCharacter Rider, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U = Unlock(Id, Title, ECareerUnlockKind::Rider, Source, SourceId);
+		U.Rider = Rider;
+		return U;
+	}
+
+	FCareerUnlock MapUnlock(FName Id, const FText& Title, FName Map, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U = Unlock(Id, Title, ECareerUnlockKind::FreeRideMap, Source, SourceId);
+		U.Map = Map;
+		return U;
+	}
+
+	FCareerUnlock WindUnlock(FName Id, const FText& Title, float MinKnots, float MaxKnots, ECareerUnlockSource Source, FName SourceId = NAME_None)
+	{
+		FCareerUnlock U = Unlock(Id, Title, ECareerUnlockKind::WindRange, Source, SourceId);
+		U.MinWindKnots = MinKnots;
+		U.MaxWindKnots = MaxKnots;
+		return U;
+	}
+
+	FCareerTier Tier(FName Id, const FText& Title, int32 Followers)
+	{
+		FCareerTier T;
+		T.Id = Id;
+		T.Title = Title;
+		T.Followers = Followers;
+		return T;
+	}
+
+	/** Mirror Lagoon's three sessions (docs/story.md section 3, "Session lists"). Values are estimates against the feel targets. */
+	TArray<FCareerSessionDef> MirrorLagoonSessions()
+	{
+		// Session 2's jump transition: lesson B5's objective, a jump that comes down going the other way.
+		FLessonObjective Transition;
+		Transition.Metric = EM::HeadingChange;
+		Transition.Min = 120.0f;
+
+		TArray<FCareerSessionDef> Sessions;
+		Sessions.Add(Session(TEXT("ML1"), LOCTEXT("ML1", "Something with a grab"), {
+			CareerGoals::Jump(TEXT("ML1.Jump3"), LOCTEXT("ML1.Jump3", "Jump 3 m"), ET::WarmUp, EM::JumpHeight, 3.0f),
+			CareerGoals::Jump(TEXT("ML1.AnyGrab"), LOCTEXT("ML1.AnyGrab", "Any grab"), ET::WarmUp, EM::GrabHoldSeconds, 0.3f),
+			CareerGoals::Jump(TEXT("ML1.GrabHold"), LOCTEXT("ML1.GrabHold", "Hold a grab 1.5 s"), ET::Solid, EM::GrabHoldSeconds, 1.5f),
+			CareerGoals::Aggregate(TEXT("ML1.ThreeGrabs"), LOCTEXT("ML1.ThreeGrabs", "Three different grabs in one battery"), ET::Sick, EG::DistinctGrabs, 3.0f) }));
+		Sessions.Add(Session(TEXT("ML2"), LOCTEXT("ML2", "Upside down"), {
+			CareerGoals::Trick(TEXT("ML2.BackRoll"), LOCTEXT("ML2.BackRoll", "Back roll"), ET::WarmUp, TEXT("back roll")),
+			CareerGoals::Trick(TEXT("ML2.FrontRoll"), LOCTEXT("ML2.FrontRoll", "Front roll"), ET::Solid, TEXT("front roll")),
+			CareerGoals::Objective(TEXT("ML2.Transition"), LOCTEXT("ML2.Transition", "Jump transition"), ET::Solid, Transition),
+			CareerGoals::Trick(TEXT("ML2.DoubleBackRoll"), LOCTEXT("ML2.DoubleBackRoll", "Double back roll"), ET::Sick, TEXT("double back roll")) }));
+		Sessions.Add(Session(TEXT("ML3"), LOCTEXT("ML3", "Coco's list"), {
+			CareerGoals::Aggregate(TEXT("ML3.ThreeTricks"), LOCTEXT("ML3.ThreeTricks", "Three different tricks"), ET::WarmUp, EG::DistinctTricks, 3.0f),
+			CareerGoals::Aggregate(TEXT("ML3.LineOfThree"), LOCTEXT("ML3.LineOfThree", "A line of three"), ET::Solid, EG::LineLength, 3.0f),
+			CareerGoals::BeatRival(TEXT("ML3.BeatBrock"), LOCTEXT("ML3.BeatBrock", "Beat Brock's clip"), TEXT("Brock.ML3")),
+			CareerGoals::Aggregate(TEXT("ML3.ClubScore"), LOCTEXT("ML3.ClubScore", "Best three over the club's score"), ET::Sick, EG::SessionScore, ClubJamScore) }));
+		return Sessions;
+	}
+
+	FCareerData Build()
+	{
+		using namespace CareerCatalog;
+		using EK = ECareerUnlockKind;
+		using ES = ECareerUnlockSource;
+		using ECh = ECareerChallengeType;
+		FCareerData D;
+
+		// --- The road (docs/story.md section 2). Winds and sizes are estimates. ---
+		{
+			FCareerStopDef S = Stop(ShackBay, LOCTEXT("ShackBay", "Shack Bay"), TEXT("L_BeachBay"), false, 18.0f, EKiteModel::Boost, 10.0f, EBoardSize::Medium,
+				LOCTEXT("ShackBay.Crew", "The Shack Rats"), LOCTEXT("ShackBay.Lead", "Mags and Tiny"));
+			S.Challenge = Challenge(TEXT("RoundBob"), LOCTEXT("RoundBob", "Round Bob"),
+				LOCTEXT("RoundBob.Desc", "Ride upwind, round the buoy and come back before Buzz's battery dies."), ECh::CourseTime, 150.0f, true);
+			D.Stops.Add(S);
+		}
+		{
+			FCareerStopDef S = Stop(MirrorLagoon, LOCTEXT("MirrorLagoon", "Mirror Lagoon"), TEXT("L_FlatWater"), true, 20.0f, EKiteModel::Loop, 9.0f, EBoardSize::Medium,
+				LOCTEXT("MirrorLagoon.Crew", "The Golden Hour Club"), LOCTEXT("MirrorLagoon.Lead", "Coco"));
+			S.Sessions = MirrorLagoonSessions();
+			S.Challenge = Challenge(TEXT("GoldenHourJam"), LOCTEXT("GoldenHourJam", "Golden hour jam"),
+				LOCTEXT("GoldenHourJam.Desc", "Beat the club's score with three different tricks."), ECh::BestThree, ClubJamScore);
+			S.Challenge.MinDistinctTricks = 3;
+			D.Stops.Add(S);
+		}
+		{
+			FCareerStopDef S = Stop(TradewindChannel, LOCTEXT("TradewindChannel", "Tradewind Channel"), TEXT("L_OpenWater"), true, 25.0f, EKiteModel::Loop, 7.0f, EBoardSize::Medium,
+				LOCTEXT("TradewindChannel.Crew", "The Ferry Crew"), LOCTEXT("TradewindChannel.Lead", "Captain Odd"));
+			// The ferry's time is an estimate; the course is CR7's.
+			S.Challenge = Challenge(TEXT("BeatTheFerry"), LOCTEXT("BeatTheFerry", "Beat the ferry"),
+				LOCTEXT("BeatTheFerry.Desc", "Race downwind through the buoy gates against the ferry's time."), ECh::CourseTime, 130.0f, true);
+			D.Stops.Add(S);
+		}
+		{
+			FCareerStopDef S = Stop(PierPoint, LOCTEXT("PierPoint", "Pier Point"), TEXT("L_PierPoint"), false, 30.0f, EKiteModel::Boost, 6.0f, EBoardSize::Medium,
+				LOCTEXT("PierPoint.Crew", "Pier Pressure"), LOCTEXT("PierPoint.Lead", "Big Sven"));
+			// Sven's fishing-line mark is an estimate.
+			S.Challenge = Challenge(TEXT("ClearThePier"), LOCTEXT("ClearThePier", "Clear the pier"),
+				LOCTEXT("ClearThePier.Desc", "Take off on one side of the pier, land on the other and beat Sven's mark."), ECh::LongJump, 30.0f);
+			D.Stops.Add(S);
+		}
+		{
+			FCareerStopDef S = Stop(LoopReef, LOCTEXT("LoopReef", "Loop Reef"), TEXT("L_LoopReef"), false, 35.0f, EKiteModel::Loop, 5.0f, EBoardSize::Small,
+				LOCTEXT("LoopReef.Crew", "The Spin Cycle"), LOCTEXT("LoopReef.Lead", "Lou and Lou"));
+			S.Challenge = Challenge(TEXT("FiveIsLunch"), LOCTEXT("FiveIsLunch", "Five is lunch"),
+				LOCTEXT("FiveIsLunch.Desc", "Land five kite loops in one battery. Megaloops count double."), ECh::LoopCount, 5.0f);
+			D.Stops.Add(S);
+		}
+		{
+			FCareerStopDef S = Stop(Stormbreak, LOCTEXT("Stormbreak", "Stormbreak"), TEXT("L_StormWater"), true, 45.0f, EKiteModel::Loop, 4.0f, EBoardSize::Small,
+				LOCTEXT("Stormbreak.Crew", "Everyone, plus three judges"), LOCTEXT("Stormbreak.Lead", "The third judge"));
+			S.bFinale = true;
+			// The contest is CR10: until its heats are data the challenge has no type, and the stop is not on the road.
+			S.Challenge = Challenge(TEXT("KingOfTheStorm"), LOCTEXT("KingOfTheStorm", "King of the Storm"),
+				LOCTEXT("KingOfTheStorm.Desc", "Three heats in the Howler. Best three jumps count."), ECh::None, 0.0f);
+			D.Stops.Add(S);
+		}
+
+		// --- Brock's records (section 3, "Brock's records"): the example values, estimates. ---
+		const FText Seconds = LOCTEXT("Unit.Seconds", "s");
+		const FText Metres = LOCTEXT("Unit.Metres", "m");
+		const FText Points = LOCTEXT("Unit.Points", "pts");
+		const FText Loops = LOCTEXT("Unit.Loops", "loops");
+		D.RivalRecords.Add(Record(TEXT("Brock.ShackBay"), ShackBay, NAME_None, 70.0f, 0.0f, true, Seconds));
+		D.RivalRecords.Add(Record(TEXT("Brock.MirrorLagoon"), MirrorLagoon, NAME_None, BrockJamScore, BrockJamRematchScore, false, Points));
+		D.RivalRecords.Add(Record(TEXT("Brock.ML3"), MirrorLagoon, TEXT("ML3"), BrockJamScore, 0.0f, false, Points));
+		D.RivalRecords.Add(Record(TEXT("Brock.TradewindChannel"), TradewindChannel, NAME_None, 95.0f, 0.0f, true, Seconds));
+		D.RivalRecords.Add(Record(TEXT("Brock.PierPoint"), PierPoint, NAME_None, 38.0f, 0.0f, false, Metres));
+		D.RivalRecords.Add(Record(TEXT("Brock.LoopReef"), LoopReef, NAME_None, 8.0f, 0.0f, false, Loops));
+		D.RivalRecords.Add(Record(TEXT("Brock.Stormbreak"), Stormbreak, NAME_None, 22.0f, 0.0f, false, Metres));
+
+		// --- Sponsor tiers (section 5): looks only. ---
+		D.Tiers.Add(Tier(TEXT("Nobody"), LOCTEXT("Tier.Nobody", "Nobody yet"), 0));
+		D.Tiers.Add(Tier(TEXT("LocalHero"), LOCTEXT("Tier.LocalHero", "Local hero"), 500));
+		D.Tiers.Add(Tier(TEXT("FlowRider"), LOCTEXT("Tier.FlowRider", "Gustline flow rider"), 2500));
+		D.Tiers.Add(Tier(TEXT("Team"), LOCTEXT("Tier.Team", "Gustline team"), 8000));
+		D.Tiers.Add(Tier(TEXT("Pro"), LOCTEXT("Tier.Pro", "Pro"), 20000));
+		D.Tiers.Add(Tier(TEXT("Legend"), LOCTEXT("Tier.Legend", "Legend of the chain"), 40000));
+
+		// --- Unlocks (section 5, "Gear"). ---
+		// What a new save starts with.
+		D.Unlocks.Add(KiteModelUnlock(TEXT("Start.LoopKite"), LOCTEXT("U.LoopKite", "Loop kite"), EKiteModel::Loop, ES::Start));
+		D.Unlocks.Add(KiteModelUnlock(TEXT("Start.BoostKite"), LOCTEXT("U.BoostKite", "Boost kite"), EKiteModel::Boost, ES::Start));
+		D.Unlocks.Add(KiteSizeUnlock(TEXT("Start.Kites7To12"), LOCTEXT("U.Kites7To12", "7 to 12 m kites"), 7.0f, 12.0f, ES::Start));
+		D.Unlocks.Add(BoardUnlock(TEXT("Start.Board138"), LOCTEXT("U.Board138", "138 board"), EBoardSize::Medium, ES::Start));
+		D.Unlocks.Add(RiderUnlock(TEXT("Start.Santa"), LOCTEXT("U.Santa", "Santa"), ERiderCharacter::Santa, ES::Start));
+		D.Unlocks.Add(RiderUnlock(TEXT("Start.Wetsuit"), LOCTEXT("U.Wetsuit", "Wetsuit rider"), ERiderCharacter::Wetsuit, ES::Start));
+		D.Unlocks.Add(MapUnlock(TEXT("Start.OpenWater"), LOCTEXT("U.OpenWater", "Free ride on open water"), TEXT("L_OpenWater"), ES::Start));
+		D.Unlocks.Add(MapUnlock(TEXT("Start.FlatWater"), LOCTEXT("U.FlatWater", "Free ride on the lagoon"), TEXT("L_FlatWater"), ES::Start));
+		D.Unlocks.Add(WindUnlock(TEXT("Start.Wind12To25"), LOCTEXT("U.Wind12To25", "Free ride wind 12 to 25 kn"), 12.0f, 25.0f, ES::Start));
+		// Stamps give gear that changes the ride.
+		D.Unlocks.Add(BoardUnlock(TEXT("ShackBay.Board145"), LOCTEXT("U.Board145", "145 board"), EBoardSize::Large, ES::Stamp, ShackBay));
+		D.Unlocks.Add(KiteSizeUnlock(TEXT("ShackBay.Kite14"), LOCTEXT("U.Kite14", "14 m kite"), 14.0f, 14.0f, ES::Stamp, ShackBay));
+		D.Unlocks.Add(KiteSizeUnlock(TEXT("ShackBay.Kite17"), LOCTEXT("U.Kite17", "17 m kite"), 17.0f, 17.0f, ES::Stamp, ShackBay));
+		D.Unlocks.Add(WindUnlock(TEXT("ShackBay.WindFrom8"), LOCTEXT("U.WindFrom8", "Free ride wind down to 8 kn"), 8.0f, 25.0f, ES::Stamp, ShackBay));
+		D.Unlocks.Add(KiteModelUnlock(TEXT("MirrorLagoon.FreestyleKite"), LOCTEXT("U.FreestyleKite", "Freestyle kite"), EKiteModel::Freestyle, ES::Stamp, MirrorLagoon));
+		D.Unlocks.Add(BoardUnlock(TEXT("MirrorLagoon.Board132"), LOCTEXT("U.Board132", "132 board"), EBoardSize::Small, ES::Stamp, MirrorLagoon));
+		D.Unlocks.Add(KiteModelUnlock(TEXT("TradewindChannel.WaveKite"), LOCTEXT("U.WaveKite", "Wave kite"), EKiteModel::Wave, ES::Stamp, TradewindChannel));
+		D.Unlocks.Add(KiteSizeUnlock(TEXT("TradewindChannel.Kites5To6"), LOCTEXT("U.Kites5To6", "5 and 6 m kites"), 5.0f, 6.0f, ES::Stamp, TradewindChannel));
+		D.Unlocks.Add(WindUnlock(TEXT("TradewindChannel.WindTo35"), LOCTEXT("U.WindTo35", "Free ride wind up to 35 kn"), 12.0f, 35.0f, ES::Stamp, TradewindChannel));
+		D.Unlocks.Add(Unlock(TEXT("PierPoint.StormDrysuit"), LOCTEXT("U.StormDrysuit", "Storm drysuit outfit"), EK::Cosmetic, ES::Stamp, PierPoint));
+		D.Unlocks.Add(KiteSizeUnlock(TEXT("LoopReef.Kite4"), LOCTEXT("U.Kite4", "4 m kite"), 4.0f, 4.0f, ES::Stamp, LoopReef));
+		D.Unlocks.Add(RiderUnlock(TEXT("LoopReef.GL9"), LOCTEXT("U.GL9", "Gustline's GL-9"), ERiderCharacter::Robot, ES::Stamp, LoopReef));
+		// King of the Storm: storm free ride.
+		D.Unlocks.Add(MapUnlock(TEXT("Crown.StormWater"), LOCTEXT("U.StormWater", "Storm free ride"), TEXT("L_StormWater"), ES::Crown));
+		D.Unlocks.Add(WindUnlock(TEXT("Crown.WindTo90"), LOCTEXT("U.WindTo90", "Free ride wind up to 90 kn"), 12.0f, 90.0f, ES::Crown));
+		D.Unlocks.Add(KiteSizeUnlock(TEXT("Crown.Kites2To3"), LOCTEXT("U.Kites2To3", "2 and 3 m kites"), 2.0f, 3.0f, ES::Crown));
+		D.Unlocks.Add(Unlock(TEXT("Crown.Outfit"), LOCTEXT("U.CrownOutfit", "The crown outfit"), EK::Cosmetic, ES::Crown));
+		// Visiting a stop opens its map in free ride at once. The finale's map is the crown's.
+		for (const FCareerStopDef& S : D.Stops)
+		{
+			if (!S.bFinale)
+			{
+				D.Unlocks.Add(MapUnlock(FName(*FString::Printf(TEXT("Visit.%s"), *S.Id.ToString())),
+					FText::Format(LOCTEXT("U.Visit", "Free ride at {0}"), S.Title), S.Map, ES::Visit, S.Id));
+			}
+		}
+		// Tiers give looks; the art arrives with the graphics epic.
+		D.Unlocks.Add(Unlock(TEXT("LocalHero.SunriseKite"), LOCTEXT("U.SunriseKite", "Kite colourway: Shack Bay sunrise"), EK::Cosmetic, ES::Tier, TEXT("LocalHero")));
+		D.Unlocks.Add(Unlock(TEXT("LocalHero.VanSticker"), LOCTEXT("U.VanSticker", "A sticker on the van"), EK::Cosmetic, ES::Tier, TEXT("LocalHero")));
+		D.Unlocks.Add(Unlock(TEXT("FlowRider.Wetsuit"), LOCTEXT("U.GustlineWetsuit", "Gustline wetsuit outfit"), EK::Cosmetic, ES::Tier, TEXT("FlowRider")));
+		D.Unlocks.Add(Unlock(TEXT("FlowRider.LimeKite"), LOCTEXT("U.LimeKite", "Kite colourway: Gustline lime"), EK::Cosmetic, ES::Tier, TEXT("FlowRider")));
+		D.Unlocks.Add(Unlock(TEXT("Team.BoardGraphics"), LOCTEXT("U.BoardGraphics", "Board graphics set"), EK::Cosmetic, ES::Tier, TEXT("Team")));
+		D.Unlocks.Add(Unlock(TEXT("Team.MagentaKite"), LOCTEXT("U.MagentaKite", "Kite colourway: magenta storm"), EK::Cosmetic, ES::Tier, TEXT("Team")));
+		D.Unlocks.Add(Unlock(TEXT("Pro.Outfit"), LOCTEXT("U.ProOutfit", "Pro outfit"), EK::Cosmetic, ES::Tier, TEXT("Pro")));
+		D.Unlocks.Add(Unlock(TEXT("Pro.GoldBar"), LOCTEXT("U.GoldBar", "Gold bar and lines"), EK::Cosmetic, ES::Tier, TEXT("Pro")));
+		D.Unlocks.Add(Unlock(TEXT("Legend.MagsKite"), LOCTEXT("U.MagsKite", "Mags's own 1998 kite colourway"), EK::Cosmetic, ES::Tier, TEXT("Legend")));
+		return D;
+	}
+}
+
+const FCareerData& CareerCatalog::Get()
+{
+	static const FCareerData Data = CareerCatalogPrivate::Build();
+	return Data;
+}
+
+TArray<FString> CareerCatalog::Validate(const FCareerData& Data)
+{
+	TArray<FString> Problems;
+	TSet<FName> StopIds, SessionIds, GoalIds, RecordIds, UnlockIds, TierIds;
+	auto Unique = [&Problems](TSet<FName>& Seen, FName Id, const TCHAR* What)
+	{
+		if (Id.IsNone())
+		{
+			Problems.Add(FString::Printf(TEXT("A %s has no id"), What));
+		}
+		else if (Seen.Contains(Id))
+		{
+			Problems.Add(FString::Printf(TEXT("%s id %s is used twice"), What, *Id.ToString()));
+		}
+		Seen.Add(Id);
+	};
+
+	for (const FCareerRivalRecord& R : Data.RivalRecords)
+	{
+		Unique(RecordIds, R.Id, TEXT("rival record"));
+	}
+	for (const FCareerTier& T : Data.Tiers)
+	{
+		Unique(TierIds, T.Id, TEXT("tier"));
+	}
+	for (int32 I = 0; I < Data.Tiers.Num(); ++I)
+	{
+		if (I == 0 ? Data.Tiers[I].Followers != 0 : Data.Tiers[I].Followers <= Data.Tiers[I - 1].Followers)
+		{
+			Problems.Add(FString::Printf(TEXT("Tier %s: tiers start at 0 followers and rise"), *Data.Tiers[I].Id.ToString()));
+		}
+	}
+
+	for (const FCareerStopDef& Stop : Data.Stops)
+	{
+		Unique(StopIds, Stop.Id, TEXT("stop"));
+		const FString StopName = Stop.Id.ToString();
+		if (Stop.Title.IsEmpty() || Stop.Map.IsNone())
+		{
+			Problems.Add(FString::Printf(TEXT("Stop %s needs a title and a map"), *StopName));
+		}
+		if (Stop.Loadout.WindKnots < KiteGear::MinWindKnots || Stop.Loadout.WindKnots > KiteGear::MaxWindKnots || Stop.Loadout.KiteSizeM2 <= 0.0f)
+		{
+			Problems.Add(FString::Printf(TEXT("Stop %s: the loadout's wind or kite size is out of range"), *StopName));
+		}
+		if (Stop.Challenge.IsSet() && Stop.Challenge.Id.IsNone())
+		{
+			Problems.Add(FString::Printf(TEXT("Stop %s: the challenge has no id"), *StopName));
+		}
+		for (const FCareerSessionDef& Session : Stop.Sessions)
+		{
+			Unique(SessionIds, Session.Id, TEXT("session"));
+			const FString SessionName = Session.Id.ToString();
+			if (Session.Goals.Num() < 3 || Session.Goals.Num() > 5)
+			{
+				Problems.Add(FString::Printf(TEXT("Session %s has %d goals; three to five are allowed"), *SessionName, Session.Goals.Num()));
+			}
+			if (Session.BatterySeconds <= 0.0f || Session.Title.IsEmpty())
+			{
+				Problems.Add(FString::Printf(TEXT("Session %s needs a title and a battery"), *SessionName));
+			}
+			for (const FCareerGoal& Goal : Session.Goals)
+			{
+				Unique(GoalIds, Goal.Id, TEXT("goal"));
+				const FString GoalName = Goal.Id.ToString();
+				if (Goal.Title.IsEmpty())
+				{
+					Problems.Add(FString::Printf(TEXT("Goal %s has no title"), *GoalName));
+				}
+				const bool bNeedsObjective = Goal.Type == ECareerGoalType::Objective || Goal.Type == ECareerGoalType::JumpCount
+					|| Goal.Type == ECareerGoalType::JumpSum || Goal.Type == ECareerGoalType::JumpPeak;
+				if (bNeedsObjective)
+				{
+					if (!Goal.Objective.IsSet())
+					{
+						Problems.Add(FString::Printf(TEXT("Goal %s has no objective metric"), *GoalName));
+					}
+					else if (Goal.Type != ECareerGoalType::Objective && LessonEval::GetMetricSource(Goal.Objective.Metric) != ELessonMetricSource::Jump)
+					{
+						Problems.Add(FString::Printf(TEXT("Goal %s: a jump aggregate needs a jump metric"), *GoalName));
+					}
+					if (Goal.Objective.Metric == ELessonMetric::TrickNameContains && Goal.Objective.Text.IsEmpty())
+					{
+						Problems.Add(FString::Printf(TEXT("Goal %s names no trick"), *GoalName));
+					}
+				}
+				if (!Goal.RivalRecord.IsNone())
+				{
+					const FCareerRivalRecord* Record = Data.FindRivalRecord(Goal.RivalRecord);
+					if (!Record)
+					{
+						Problems.Add(FString::Printf(TEXT("Goal %s names rival record %s, which does not exist"), *GoalName, *Goal.RivalRecord.ToString()));
+					}
+					else if (Record->SessionId != Session.Id)
+					{
+						Problems.Add(FString::Printf(TEXT("Goal %s names a rival record of another session"), *GoalName));
+					}
+				}
+				else if (Goal.Type != ECareerGoalType::Objective && Goal.Target <= 0.0f)
+				{
+					Problems.Add(FString::Printf(TEXT("Goal %s has no target"), *GoalName));
+				}
+			}
+		}
+	}
+
+	for (const FCareerRivalRecord& R : Data.RivalRecords)
+	{
+		const FCareerStopDef* Stop = Data.FindStop(R.StopId);
+		if (!Stop)
+		{
+			Problems.Add(FString::Printf(TEXT("Rival record %s names stop %s, which does not exist"), *R.Id.ToString(), *R.StopId.ToString()));
+		}
+		else if (!R.SessionId.IsNone())
+		{
+			const FCareerStopDef* SessionStop = nullptr;
+			if (!Data.FindSession(R.SessionId, &SessionStop) || SessionStop != Stop)
+			{
+				Problems.Add(FString::Printf(TEXT("Rival record %s names a session its stop does not have"), *R.Id.ToString()));
+			}
+		}
+		if (R.Value <= 0.0f)
+		{
+			Problems.Add(FString::Printf(TEXT("Rival record %s has no value"), *R.Id.ToString()));
+		}
+		if (R.RematchValue != 0.0f && (R.bLowerIsBetter ? R.RematchValue >= R.Value : R.RematchValue <= R.Value))
+		{
+			Problems.Add(FString::Printf(TEXT("Rival record %s: the rematch record must be the harder one"), *R.Id.ToString()));
+		}
+	}
+
+	for (const FCareerUnlock& U : Data.Unlocks)
+	{
+		Unique(UnlockIds, U.Id, TEXT("unlock"));
+		const FString Name = U.Id.ToString();
+		if (U.Title.IsEmpty())
+		{
+			Problems.Add(FString::Printf(TEXT("Unlock %s has no title"), *Name));
+		}
+		if ((U.Source == ECareerUnlockSource::Stamp || U.Source == ECareerUnlockSource::Visit) && !Data.FindStop(U.SourceId))
+		{
+			Problems.Add(FString::Printf(TEXT("Unlock %s names stop %s, which does not exist"), *Name, *U.SourceId.ToString()));
+		}
+		if (U.Source == ECareerUnlockSource::Tier && !Data.FindTier(U.SourceId))
+		{
+			Problems.Add(FString::Printf(TEXT("Unlock %s names tier %s, which does not exist"), *Name, *U.SourceId.ToString()));
+		}
+		if (U.Kind == ECareerUnlockKind::KiteSize && (U.MinSizeM2 <= 0.0f || U.MaxSizeM2 < U.MinSizeM2))
+		{
+			Problems.Add(FString::Printf(TEXT("Unlock %s: the kite size range is empty"), *Name));
+		}
+		if (U.Kind == ECareerUnlockKind::WindRange && (U.MinWindKnots <= 0.0f || U.MaxWindKnots < U.MinWindKnots))
+		{
+			Problems.Add(FString::Printf(TEXT("Unlock %s: the wind range is empty"), *Name));
+		}
+		if (U.Kind == ECareerUnlockKind::FreeRideMap && U.Map.IsNone())
+		{
+			Problems.Add(FString::Printf(TEXT("Unlock %s names no map"), *Name));
+		}
+	}
+	return Problems;
+}
+
+#undef LOCTEXT_NAMESPACE

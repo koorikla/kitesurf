@@ -319,6 +319,13 @@ namespace KiteFeel
 		float StartSheet = 0.7f;
 		/** The slight steer a player holds towards the kite's side to keep it low: just past the dead zone, it lowers the kite gently and the band's other edge catches it. */
 		float HoldSteer = 0.15f;
+		/**
+		 * MeasureJump's ride before the jump is flown with the kite parked in its band by the hold
+		 * (UKiteComponent::bParkHoldAssist, the kite school's auto-park) and the bar let go there, as
+		 * every jump was until 2026-12-06, in place of the slight steer held. The hold goes off again as
+		 * the bar goes over for the send, so the jump, its landing and the ride away are the player's.
+		 */
+		bool bParkKiteBeforeJump = false;
 		int32 Landings = 0;
 		float LastJumpDistanceCm = 0.0f;
 
@@ -624,6 +631,7 @@ namespace KiteFeel
 	{
 		bool bLeftTheWater = false;
 		bool bPopped = false;
+		float SendFromClockDeg = 0.0f;   // where on the clock the kite was, on the riding side, when the send began
 		float SendSeconds = 0.0f;        // bar over to leaving the water
 		float ApexCm = 0.0f;
 		float AirtimeSeconds = 0.0f;
@@ -667,14 +675,24 @@ namespace KiteFeel
 	{
 		FJump Out;
 		const float Side = Ride.RidingSide();
+		const bool bHoldBefore = Ride.Kite->bParkHoldAssist;
+		const float HoldSteerBefore = Ride.HoldSteer;
+		if (Ride.bParkKiteBeforeJump)
+		{
+			Ride.Kite->bParkHoldAssist = true;
+			Ride.HoldSteer = 0.0f;
+		}
 		for (float T = 0.0f; T < SettleSeconds; T += FrameSeconds)
 		{
-			// The held steer rests the kite at the low edge of this band (60), where a centred bar used to
-			// hold it wherever in the band it was (about 50). The jump rows are sensitive to that: the
-			// 20 kn loop jump's pull reads 2.27 BW from here and 1.75 BW from a 40 to 50 band.
+			// The held steer rests the kite at the low edge of this band, about where the hold used to park
+			// it (sent from clock 62 against 58 in 20 kn, 58 against 59 in 30 kn), but not as still, and
+			// the loop jump is sensitive to that (bParkKiteBeforeJump, KiteSurf.Feel.AirLoopCompletes).
 			Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
 			Ride.Frame();
 		}
+		Ride.Kite->bParkHoldAssist = bHoldBefore;
+		Ride.HoldSteer = HoldSteerBefore;
+		Out.SendFromClockDeg = Ride.Kite->GetClockDeg() * Side;
 		const int32 LandingsBefore = Ride.Landings;
 		const int32 RiderCrashesBefore = Ride.RiderCrashes;
 		const int32 KiteCrashesBefore = Ride.KiteCrashes;

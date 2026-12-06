@@ -144,10 +144,12 @@ namespace LessonCatalogPrivate
 	 * 2.9 to 3.8 m/s, either side of the large board's planing speed (3.3 m/s), so the same hands were 0 s off the plane
 	 * one turn and 1.2 s the next, and 0.1 s allowed passed nobody twice. In 16 kn a turn with both sticks pushed over
 	 * within 0.3 s of each other never leaves the plane, and one 0.6 s out is 0 to 0.5 s off it; the kite sent a second
-	 * early is 0.7 to 3.6 s off it.
+	 * early is 0.7 to 3.6 s off it. On the free ride's firmer return to 12 (2026-12-06; lessons no longer fly a
+	 * gentler one) two of a phone's turns that pass are 0.53 to 0.63 s off the plane, and the ones that must not pass
+	 * (the kite a second early, the board 0.6 s early) 1.0 s or more: the line went from 0.5 to 0.8 s.
 	 */
 	constexpr float A7WindKnots = 16.0f;
-	constexpr float A7MaxOffPlaneSeconds = 0.5f;
+	constexpr float A7MaxOffPlaneSeconds = 0.8f;
 
 	/** A2: planing within this long of the step start (s). A full dive with the bar in planes after 3.8 s in 12 kn. */
 	constexpr float A2PlaningSeconds = 6.0f;
@@ -172,6 +174,13 @@ namespace LessonCatalogPrivate
 
 	/** B6's wind (kn). */
 	constexpr float B6WindKnots = 14.0f;
+
+	/**
+	 * B6: a kite under this elevation (deg) round the turn was let go mid-loop. Tuned on rides
+	 * (KiteSurf.School.RideB6) on the free ride's return to 12: a downloop steered all the way round bottoms
+	 * at 18.6 deg, one let go half a second in is at 11 deg and falling when the board turns. It was 20.
+	 */
+	constexpr float B6LetGoElevationDeg = 15.0f;
 
 	/**
 	 * B3's lowest jump (m). Tuned on rides (docs/tutorials.md 2.1): a send that keeps the kite high enough to dive
@@ -334,7 +343,7 @@ namespace LessonCatalogPrivate
 
 		{
 			FLessonDef L = Lesson(TEXT("A4"), TEXT("A"), LOCTEXT("A4.Title", "Upwind"),
-				LOCTEXT("A4.Summary", "Edge against the kite to gain ground upwind."), { TEXT("A3") });
+				LOCTEXT("A4.Summary", "Edge against the kite to gain ground upwind. Hold a slight steer to keep the kite low: a centred bar flies it back to 12."), { TEXT("A3") });
 			L.Setup = RidingSetup(ELessonStart::Riding, 12.0f);
 			L.Setup.Assists.bAutoEdge = true;
 			L.Steps.Add(Step(LOCTEXT("A4.Step1", "Plane, then edge and look upwind"), TEXT("IA_Edge"), ELessonCue::Gate,
@@ -518,7 +527,7 @@ namespace LessonCatalogPrivate
 			L.Steps.Add(Step(LOCTEXT("B4.Step1", "Grab in the air"), NAME_None, ELessonCue::None, Grab));
 			L.Pass = Grab;
 			L.Faults.Add(Fault(TEXT("KiteDrifted"), Channel(EC::KiteClockAbs, EA::Apex, ER::Max, -0.5f, 0.5f), ECmp::Greater, 15.0f, 1,
-				LOCTEXT("B4.Fault.Drift", "Hold the kite at 12 while you grab")));
+				LOCTEXT("B4.Fault.Drift", "Centre the bar: the kite stays at 12 while you grab")));
 			L.Faults.Append(LandingCauseFaults(0));
 			L.Stars.HigherBar.Add(Condition(Jump(EM::GrabHoldSeconds), 1.0f));
 			L.Stars.HigherBarText = LOCTEXT("B4.Higher", "Hold the grab 1 s");
@@ -557,7 +566,7 @@ namespace LessonCatalogPrivate
 			L.Steps.Add(Step(LOCTEXT("B6.Step1", "Ride downwind, then loop the kite"), TEXT("IA_Steer"), ELessonCue::GhostKite, Loop));
 			L.Pass = Loop;
 			L.Faults.Add(Fault(TEXT("LetGoMidLoop"), Channel(EC::KiteElevation, EA::Event, ER::Min, -4.0f, LessonEval::TransitionSettleSeconds),
-				ECmp::Less, 20.0f, 1, LOCTEXT("B6.Fault.LetGo", "Keep steering until the kite climbs")));
+				ECmp::Less, B6LetGoElevationDeg, 1, LOCTEXT("B6.Fault.LetGo", "Keep steering until the kite climbs")));
 			L.Stars.HigherBar.Add(Condition(Transition(EM::TransitionSpeedKept), 0.7f));
 			L.Stars.HigherBarText = LOCTEXT("B6.Higher", "Keep 70% of your speed");
 			Out.Add(L);

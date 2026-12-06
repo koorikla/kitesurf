@@ -91,9 +91,10 @@ UKiteComponent::UKiteComponent()
 	DepoweredDeadTimeExponent = 2.0f;
 	TravelHeadingDeg = 100.0f;
 	SteerAssistGain = 2.5f;
-	ZenithDriftGain = 1.0f;
-	ZenithDriftMaxHeadingDeg = 20.0f;
-	bParkHoldAssist = true;
+	ZenithDriftGain = 2.0f;
+	ZenithDriftMaxHeadingDeg = 45.0f;
+	ZenithReturnLeadSeconds = 0.2f;
+	bParkHoldAssist = false;
 	bNoWaterLoopAssist = false;
 	ParkHoldGain = 2.5f;
 	ParkHoldMaxDeg = 45.0f;
@@ -809,8 +810,18 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		bHasParkClock = false;
 		bLandingRedirect = false;
 		bHasLowParkSide = false;
+		bHasLastClock = false;
 		return 0.0f;
 	}
+
+	// How fast the kite is going round the clock (deg/s), for the centred bar's return to 12.
+	const float ClockNowDeg = GetClockDeg();
+	const float MaxClockRateDegS = 400.0f; // a placed kite jumps; nothing flown goes round faster
+	const float MaxLeadDeg = 45.0f;
+	const float ClockRateDegS = bHasLastClock && DeltaTime > KINDA_SMALL_NUMBER
+		? FMath::Clamp(FMath::FindDeltaAngleDegrees(LastClockDeg, ClockNowDeg) / DeltaTime, -MaxClockRateDegS, MaxClockRateDegS) : 0.0f;
+	LastClockDeg = ClockNowDeg;
+	bHasLastClock = true;
 
 	const bool bSteering = FMath::Abs(Bar) >= CentredBarThreshold;
 	if (!bRiderAirborne || bSteering)
@@ -942,7 +953,6 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		// position with sin(elevation) = cos(clock) cos(depth), the geometry of SetWindowPosition.
 		bHasParkClock = false;
 		bLandingRedirect = false;
-		const float ClockNowDeg = GetClockDeg();
 		if (!bHasLowParkSide)
 		{
 			const float SideFromClock = FMath::Sign(ClockNowDeg);
@@ -1059,8 +1069,11 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 		bHasParkClock = false;
 		bLandingRedirect = false;
 		bHeldOverheadAirborne = false;
+		// It leads the kite by ZenithReturnLeadSeconds of its own travel round the clock, so one that
+		// comes up fast out of a loop has its nose eased off before 12 and is caught there, not past it.
 		const float ZenithClockDeg = 0.0f;
-		const float DriftDeg = FMath::FindDeltaAngleDegrees(GetClockDeg(), ZenithClockDeg);
+		const float LeadClockDeg = ClockNowDeg + FMath::Clamp(ClockRateDegS * ZenithReturnLeadSeconds, -MaxLeadDeg, MaxLeadDeg);
+		const float DriftDeg = FMath::FindDeltaAngleDegrees(LeadClockDeg, ZenithClockDeg);
 		OffsetDeg = FMath::Clamp(ZenithDriftGain * DriftDeg, -ZenithDriftMaxHeadingDeg, ZenithDriftMaxHeadingDeg);
 	}
 

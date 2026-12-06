@@ -54,8 +54,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnKiteRelaunched);
  * middle (FullSteeringSheet) turns more slowly, and the bar reaches the canopy only after a short
  * dead time that grows as the bar goes out past the middle. A slow kite flying across the window
  * drops its nose. Normally an assist flies it: bar over means travel round the window that way; bar
- * centred holds the kite where the bar was centred (bParkHoldAssist, on by default; off, the kite
- * drifts up the window edge to the zenith and sits there, as a real kite does with the bar neutral).
+ * centred flies the kite back to the zenith the short way and parks it there, as a real kite does with
+ * the bar neutral (ZenithDriftGain; with bParkHoldAssist, the kite school's auto-park, it holds the
+ * kite where the bar was centred instead).
  * With the rider in the
  * air (SetRiderAirborne) bar centred flies the kite to the zenith over them and holds it there. The
  * assist judges where the window is from the wind the rider feels across the water: the true wind
@@ -630,8 +631,10 @@ public:
 	float SteerAssistGain;
 
 	/**
-	 * With the bar centred the kite drifts up the window edge to the zenith (12 o'clock): the assist
-	 * leans its nose towards 12 by this many degrees per degree of clock it still has to go...
+	 * With the bar centred the kite flies back to the zenith (12 o'clock) the short way and parks
+	 * there, on the water as in the air (AirborneZenithGain): the assist leans its nose towards 12 by
+	 * this many degrees per degree of clock it still has to go... (2 and 45 since 2026-12-06, from 1
+	 * and 20: clock 65 to within 10 deg of 12 in about 3 s standing in 20 kn, from 7.7 s.)
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0"))
 	float ZenithDriftGain;
@@ -641,10 +644,21 @@ public:
 	float ZenithDriftMaxHeadingDeg;
 
 	/**
+	 * The return to 12 aims from where the kite will be this many seconds on at its present rate round
+	 * the clock (up to 45 deg ahead), which eases the nose off before 12: a kite coming up fast out of a
+	 * water loop is caught at 12 instead of swinging past it. 0 aims from where the kite is. Estimate,
+	 * tuned on KiteSurf.Kite.CentredBarReturnsToTwelve.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Tuning", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ZenithReturnLeadSeconds;
+
+	/**
 	 * With the bar centred, hold the kite at the clock position it had when the bar was centred,
-	 * instead of letting it drift up to 12. On by default since the feel epic: a kite that climbs to
-	 * 12 by itself takes the power with it and the board stops (docs/physics/feel.md, hands-off
-	 * planing share 0.22). The kite school turns it off for lessons without FLessonAssists::bAutoPark.
+	 * instead of flying it back to 12, and after a landing bring it down to LandingParkClockDeg. Off
+	 * by default: the owner's decision of 2026-12-06 is one rule everywhere, a centred bar flies the
+	 * kite back to 12 and parks it, and riding powered takes a slight steer held (docs/physics/feel.md).
+	 * It was on by default from the feel epic's workstream A until then. What is left of it is the kite
+	 * school's auto-park (FLessonAssists::bAutoPark) and test fixtures that park a kite to measure it.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist")
 	bool bParkHoldAssist;
@@ -1159,6 +1173,9 @@ protected:
 	float LoopSide;
 	/** Seconds since the last loop in this flight ended (0 while looping; large when none was thrown): the catch fades with it (AirLoopCatchWindM). */
 	float SecondsSinceAirLoop = 1000.0f;
+	/** The kite's clock at the last ComputeSteering, for its rate round the clock (ZenithReturnLeadSeconds). */
+	float LastClockDeg = 0.0f;
+	bool bHasLastClock = false;
 	/** The rider was in the air at the last ComputeSteering: tells the step they left the water on. */
 	bool bSteeredAirborne = false;
 	/** The side (+1, -1) of a full bar held since the rider left the water, which does not loop in the air; 0 when none. */

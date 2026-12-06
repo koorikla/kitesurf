@@ -19,10 +19,11 @@ if [[ "$UE_HOST_PLATFORM" == Mac ]]; then
     STDOUT=(-stdout -FullStdOutLogOutput)
 fi
 
-echo "=== Running KiteSurf Automation Tests ==="
+# KITESURF_TEST_FILTER narrows the run, e.g. KiteSurf.Feel or KiteSurf.Feel+KiteSurf.Kite (default: every KiteSurf test).
+echo "=== Running KiteSurf Automation Tests (${KITESURF_TEST_FILTER:-KiteSurf}) ==="
 # A failed test makes the editor exit non-zero (on Mac); summarise the report first, then pass it on.
 STATUS=0
-${LOCK[@]+"${LOCK[@]}"} "$UE_EDITOR_CMD" "$UPROJECT"     -unattended     "$UE_NO_MCP_SERVER_ARG"     -nopause     -nosplash     -log     -ExecCmds="Automation RunTests KiteSurf; Quit"     -ReportExportPath="$REPORT_PATH"     ${STDOUT[@]+"${STDOUT[@]}"} "$@" || STATUS=$?
+${LOCK[@]+"${LOCK[@]}"} "$UE_EDITOR_CMD" "$UPROJECT"     -unattended     "$UE_NO_MCP_SERVER_ARG"     -nopause     -nosplash     -log     -ExecCmds="Automation RunTests ${KITESURF_TEST_FILTER:-KiteSurf}; Quit"     -ReportExportPath="$REPORT_PATH"     ${STDOUT[@]+"${STDOUT[@]}"} "$@" || STATUS=$?
 
 INDEX_JSON="$REPORT_PATH/index.json"
 if [[ -f "$INDEX_JSON" ]]; then

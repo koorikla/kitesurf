@@ -46,7 +46,9 @@ Do not use this for writing new tests (`kitesurf-automation-tests`) or generatin
    ```
    This runs every test whose name starts with `KiteSurf` and writes a report to
    `Saved/Automation/Report/index.json`. The last line printed should read
-   `Test Results: Total=N, Succeeded=N, Failed=0`.
+   `Test Results: Total=N, Succeeded=N, Failed=0`. `KITESURF_TEST_FILTER=KiteSurf.Feel` (or
+   `KiteSurf.Feel+KiteSurf.Kite`) in front narrows the run while tuning; run the whole suite
+   before a pull request.
 4. **Launch the game in a window** (needs a display and the GPU):
    ```bash
    scripts/run-editor.sh -game -windowed -ResX=1920 -ResY=1080 -log

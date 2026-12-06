@@ -218,6 +218,12 @@ namespace TrickGripTest
 			}
 			const bool bEased = EaseAt >= 0.0f && Now >= EaseAt;
 			Ride.Pawn->EdgeBoard(bEased ? 0.0f : (Ride.Board->Velocity.Y >= 0.0f ? Edge : -Edge));
+			if (Edge != 0.0f)
+			{
+				// Riding against the kite is the kite held low with a slight steer: a centred bar flies it
+				// back to 12 (owner decision 2026-12-06), where there is nothing to hold an edge against.
+				Ride.Pawn->SteerKite((Ride.Board->Velocity.Y >= 0.0f ? 1.0f : -1.0f) * 0.15f);
+			}
 			Ride.Frame();
 			const float BW = Ride.TensionBW();
 			Out.PeakBW = FMath::Max(Out.PeakBW, BW);

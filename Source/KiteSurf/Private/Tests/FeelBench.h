@@ -283,13 +283,14 @@ namespace KiteFeel
 
 		/**
 		 * A player's hands keeping the kite in a band of the window on one side: the bar goes towards the
-		 * band when the kite is above it and away when it is below, and is let go inside it. Returns the
-		 * bar it set.
+		 * band when the kite is above it and away when it is below, and inside it is held a little
+		 * towards the kite's side (HoldSteer). A centred bar flies the kite back to 12 (owner decision
+		 * 2026-12-06), so riding powered is a slight steer held, not a bar let go. Returns the bar it set.
 		 */
 		float HoldKiteBetween(float Side, float LowClockDeg, float HighClockDeg, float BarAmount = 1.0f)
 		{
 			const float Clock = Kite->GetClockDeg() * Side;
-			float Bar = 0.0f;
+			float Bar = Side * HoldSteer;
 			if (Clock < LowClockDeg)
 			{
 				Bar = Side * BarAmount;
@@ -313,6 +314,8 @@ namespace KiteFeel
 		FVector Nose() const { return Kite->GetKiteHeading(); }
 
 		float StartSheet = 0.7f;
+		/** The slight steer a player holds towards the kite's side to keep it low: just past the dead zone, it lowers the kite gently and the band's other edge catches it. */
+		float HoldSteer = 0.15f;
 		int32 Landings = 0;
 		float LastJumpDistanceCm = 0.0f;
 
@@ -471,9 +474,8 @@ namespace KiteFeel
 		Ride.PlaceAtRest();
 		Ride.Simulate(2.0f);
 		const float Side = 1.0f;
-		// The hands dive the kite and keep it low, between 50 and 65 on the clock. The band was 35 to 60
-		// while a centred bar let the kite climb back to 12 and every climb was followed by another dive;
-		// the kite now stays where the bar leaves it, and left at 36 it is too high to keep a board planing.
+		// The hands dive the kite and keep it low, between 50 and 65 on the clock, with a slight steer
+		// held inside the band (HoldKiteBetween): a centred bar flies the kite back to 12.
 		const float WaterStartLowClockDeg = 50.0f;
 		const float WaterStartHighClockDeg = 65.0f;
 		const int32 TakeoffsBefore = Ride.UnpoppedTakeoffs;
@@ -535,12 +537,15 @@ namespace KiteFeel
 
 	/**
 	 * Ordinary riding: the kite kept between LowClockDeg and HighClockDeg on the riding side with
-	 * BarAmount of the bar, or left alone with bHandsOff, and the board pointed AboveBeamDeg upwind of
+	 * BarAmount of the bar (and a slight steer held inside the band), or left alone with bHandsOff (the
+	 * kite then flies to 12 and parks), and the board pointed AboveBeamDeg upwind of
 	 * a beam reach (negative bears away). With ECruiseEdge::Hard the script keeps that course with the
 	 * carve stick, as a player holding an edge does; relaxed, it points the board once and lets it be.
 	 */
-	inline FCruise MeasureCruise(FFeelRide& Ride, float RideSeconds, bool bHandsOff = false, float AboveBeamDeg = 0.0f, ECruiseEdge Edge = ECruiseEdge::Relaxed, float LowClockDeg = 35.0f, float HighClockDeg = 60.0f, float BarAmount = 1.0f)
+	inline FCruise MeasureCruise(FFeelRide& Ride, float RideSeconds, bool bHandsOff = false, float AboveBeamDeg = 0.0f, ECruiseEdge Edge = ECruiseEdge::Relaxed, float LowClockDeg = 35.0f, float HighClockDeg = 60.0f, float BarAmount = 1.0f, float HeldSteer = 0.0f)
 	{
+		// HeldSteer, if not 0, replaces the band: that much bar held towards the kite's side the whole
+		// ride and nothing else, the least a player does to ride powered.
 		FCruise Out;
 		const float Side = Ride.RidingSide();
 		const float BeamYaw = Ride.Pawn->GetActorRotation().Yaw;
@@ -561,7 +566,11 @@ namespace KiteFeel
 		int32 SlackFrames = 0;
 		for (float T = 0.0f; T < RideSeconds; T += FrameSeconds)
 		{
-			if (!bHandsOff)
+			if (HeldSteer != 0.0f)
+			{
+				Ride.Pawn->SteerKite(Side * HeldSteer);
+			}
+			else if (!bHandsOff)
 			{
 				Ride.HoldKiteBetween(Side, LowClockDeg, HighClockDeg, BarAmount);
 			}
@@ -657,6 +666,9 @@ namespace KiteFeel
 		const float Side = Ride.RidingSide();
 		for (float T = 0.0f; T < SettleSeconds; T += FrameSeconds)
 		{
+			// The held steer rests the kite at the low edge of this band (60), where a centred bar used to
+			// hold it wherever in the band it was (about 50). The jump rows are sensitive to that: the
+			// 20 kn loop jump's pull reads 2.27 BW from here and 1.75 BW from a 40 to 50 band.
 			Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
 			Ride.Frame();
 		}
@@ -675,6 +687,11 @@ namespace KiteFeel
 		float PeakUpN = 0.0f;
 		for (; T < 4.0f; T += FrameSeconds)
 		{
+			if (Timing == EPopTiming::NoSend)
+			{
+				// No send: the kite is kept where it flies, which takes the slight steer held.
+				Ride.HoldKiteBetween(Side, 45.0f, 60.0f, 0.5f);
+			}
 			Ride.Frame();
 			const float UpN = Ride.Kite->GetLineForce().Z / 100.0f;
 			const float Clock = Ride.Kite->GetClockDeg() * Side;
@@ -746,7 +763,15 @@ namespace KiteFeel
 #if !FEEL_NO_LANDING_G
 		Out.LandingG = Ride.Landings > LandingsBefore ? Ride.Board->GetLastLandingG() : 0.0f;
 #endif
-		Ride.Simulate(3.0f);
+		// Riding away is the kite steered back down and held low on the side of travel: a centred bar
+		// would park it at 12 and the board would stop under it.
+		const float AwaySide = Ride.RidingSide();
+		for (float Away = 0.0f; Away < 3.0f; Away += FrameSeconds)
+		{
+			Ride.HoldKiteBetween(AwaySide, 45.0f, 60.0f, 0.5f);
+			Ride.Frame();
+		}
+		Ride.Pawn->SteerKite(0.0f);
 		Out.RideAwayKnots = Ride.SpeedKnots();
 		Out.bRidingAway = Ride.Board->IsPlaning() && !Ride.Board->IsFloating() && !Ride.IsAirborne();
 		Out.bCrashed = Ride.RiderCrashes > RiderCrashesBefore;

@@ -1187,8 +1187,8 @@ bool FKiteSurfPhysicsAssistFrameIsHorizontal::RunTest(const FString& Parameters)
 	};
 	const FCase Cases[] = {
 		{ 0.0f, 0.0f, false },   // bar centred at the zenith
-		{ 45.0f, 0.0f, false },  // bar centred, drifting to 12
-		{ -30.0f, 0.0f, false },
+		{ 8.0f, 0.0f, false },   // bar centred, flying back to 12 (close enough that the firmer return of 2026-12-06 is not at full bar)
+		{ -6.0f, 0.0f, false },
 		{ 45.0f, 0.0f, true },   // bar centred, held where it is
 		{ 45.0f, -0.4f, false }, // bar part way over: travel
 		{ -30.0f, 0.3f, false },

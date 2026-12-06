@@ -24,7 +24,7 @@
 namespace CareerCourseTest
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
-	const float FrameSeconds = 1.0f / 60.0f;
+	const float CourseFrameSeconds = 1.0f / 60.0f;
 
 	/** Feeds a run a straight track from From to To in Steps steps, starting at Seconds, 0.1 s apart. */
 	float Drive(FCareerCourseRun& Run, const FVector2D& From, const FVector2D& To, int32 Steps, float Seconds)
@@ -121,10 +121,10 @@ namespace CareerCourseTest
 
 		void Frame()
 		{
-			Pawn->Tick(FrameSeconds);
+			Pawn->Tick(CourseFrameSeconds);
 			if (::IsValid(Director))
 			{
-				Director->UpdateSession(FrameSeconds);
+				Director->UpdateSession(CourseFrameSeconds);
 			}
 		}
 	};
@@ -410,9 +410,9 @@ bool FKiteSurfCareerCourseDriftLineEndsRun::RunTest(const FString& Parameters)
 
 	FDownwinder Rider;
 	float Seconds = 0.0f;
-	for (; Seconds < 60.0f && Director->IsRunActive(); Seconds += FrameSeconds)
+	for (; Seconds < 60.0f && Director->IsRunActive(); Seconds += CourseFrameSeconds)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, CourseFrameSeconds);
 		Fx.Frame();
 	}
 	const FVector2D At = Director->GetCourseRun().GetLastPosition();
@@ -478,9 +478,9 @@ bool FKiteSurfCareerCourseSixGates::RunTest(const FString& Parameters)
 	FString Track;
 	float Seconds = 0.0f;
 	float NextLog = 0.0f;
-	for (; Seconds < 140.0f && !Director->GetCourseRun().IsFinished() && Director->IsRunActive(); Seconds += FrameSeconds)
+	for (; Seconds < 140.0f && !Director->GetCourseRun().IsFinished() && Director->IsRunActive(); Seconds += CourseFrameSeconds)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, CourseFrameSeconds);
 		Fx.Frame();
 		if (Seconds >= NextLog)
 		{

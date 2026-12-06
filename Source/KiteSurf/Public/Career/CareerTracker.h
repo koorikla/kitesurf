@@ -102,6 +102,13 @@ struct KITESURF_API FCareerRunStats
 	/** The run's best-three total, set by whoever runs the FBestThreeSession (CR2's director). */
 	float SessionScore = 0.0f;
 
+	// --- Course (CR7), copied from the run's FCareerCourseRun by FCareerGoalTracker::SetCourse ---
+	bool bOnCourse = false;
+	int32 CourseMarksPassed = 0;
+	bool bCourseFinished = false;
+	float CourseSeconds = 0.0f;
+	int32 JumpsOver = 0;
+
 private:
 	float LineRawScore = 0.0f;
 };
@@ -170,6 +177,8 @@ public:
 	void Update(const FLessonTelemetry& Telemetry);
 	/** The run's best-three total as it stands. */
 	void SetSessionScore(float Total);
+	/** The run's course as it stands (CR7): marks passed, the course time, jumps over obstacles. */
+	void SetCourse(const class FCareerCourseRun& Course);
 
 	/** The goals met since the last call, in the session's order. Each goal is returned once per run. */
 	TArray<FName> TakeNewlyMet();

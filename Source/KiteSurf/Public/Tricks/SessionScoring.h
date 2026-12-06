@@ -88,6 +88,15 @@ public:
 	 */
 	void Tick(float Seconds, const FJumpRecord* JumpInAir = nullptr);
 
+	/** Ends a running session at once, without overtime (a career course's fault ends the run, CR7). */
+	void EndNow()
+	{
+		if (IsActive())
+		{
+			Finish();
+		}
+	}
+
 	/** Offers a finished jump. True when the session took it (in time, high enough); a crash taken scores 0. */
 	bool AddJump(const FJumpRecord& Record);
 

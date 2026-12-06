@@ -2,6 +2,7 @@
 
 #include "BoardMovementComponent.h"
 #include "Career/CareerCatalog.h"
+#include "Career/CareerCourseActor.h"
 #include "Career/CareerSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -10,6 +11,7 @@
 #include "KiteComponent.h"
 #include "KiteRiderPawn.h"
 #include "KiteSurfGameMode.h"
+#include "KiteSurfSpot.h"
 #include "KiteSurfUnits.h"
 #include "School/LessonDirector.h"
 #include "Tricks/FreestyleHeatSubsystem.h"
@@ -61,6 +63,11 @@ void ACareerSessionDirector::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 		Phase = ECareerSessionPhase::Idle;
 	}
+	if (ACareerCourseActor* Actor = CourseActor.Get())
+	{
+		Actor->Destroy();
+	}
+	CourseActor.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -201,6 +208,8 @@ void ACareerSessionDirector::StartRun()
 	Phase = ECareerSessionPhase::Running;
 	SampleTelemetry();
 	Tracker.Begin(Session, Telemetry);
+	FaultLine.Reset();
+	BeginCourse();
 	Tracker.TakeNewlyMet();
 
 	++RunSerial;
@@ -320,6 +329,11 @@ void ACareerSessionDirector::FeedJumps()
 			UE_LOG(LogKiteCareer, Log, TEXT("Session %s: %s %.1f m, %.1f pts (x%.2f), total %.1f"), *Session.Id.ToString(), *Taken.TrickName,
 				KiteUnits::CmToM(Taken.ApexHeightCm), FBestThreeSession::Paid(Taken), Taken.RepeatFactor, BestThree.GetTotal());
 		}
+		if (bHasCourse && Record.Outcome != EJumpOutcome::Crashed)
+		{
+			CourseRun.AddLandedJump(CareerCourse::ToCourse(Record.TakeoffLocation, CourseOrigin, CourseDownwind),
+				CareerCourse::ToCourse(Record.LandingLocation, CourseOrigin, CourseDownwind));
+		}
 		Tracker.AddJump(Record, Telemetry);
 		if (Record.Grade == ELandingGrade::Crash)
 		{
@@ -397,9 +411,14 @@ void ACareerSessionDirector::UpdateSession(float DeltaSeconds)
 	{
 		Tracker.Update(Telemetry);
 	}
+	const bool bFault = UpdateCourse();
 	BankNewlyMet();
 
-	if (BestThree.IsFinished())
+	if (bFault)
+	{
+		EndRunOnFault();
+	}
+	else if (BestThree.IsFinished())
 	{
 		FinishRun();
 	}
@@ -421,6 +440,126 @@ void ACareerSessionDirector::FinishRun()
 	UE_LOG(LogKiteCareer, Display, TEXT("Session %s: battery dead. Score %.1f%s, %d goal(s) banked this run, %d of %d banked"),
 		*Session.Id.ToString(), Total, bNewBest ? TEXT(" (new best)") : TEXT(""), BankedThisRun.Num(), GetGoalsBanked(), Session.Goals.Num());
 	PostNotice(FString::Printf(TEXT("BATTERY DEAD: %.1f pts, goals %d/%d"), Total, GetGoalsBanked(), Session.Goals.Num()));
+}
+
+void ACareerSessionDirector::BeginCourse()
+{
+	const AKiteRiderPawn* P = Rider.Get();
+	const FCareerCourseDef* Course = Stop.FindCourse(Session.Course);
+	bHasCourse = Course && P;
+	if (!bHasCourse)
+	{
+		CourseRun = FCareerCourseRun();
+		if (ACareerCourseActor* Actor = CourseActor.Get())
+		{
+			Actor->Destroy();
+		}
+		CourseActor.Reset();
+		return;
+	}
+	// Laid from the rider's start and the wind, as the spot lays out its islands.
+	CourseOrigin = P->GetActorLocation();
+	const UWindComponent* Wind = P->GetWind();
+	CourseDownwind = Wind && !Wind->BaseWind.IsNearlyZero() ? Wind->BaseWind.GetSafeNormal2D() : FVector::ForwardVector;
+	CourseRun.Begin(*Course, CareerCourse::ToCourse(CourseOrigin, CourseOrigin, CourseDownwind), BoardTime());
+
+	Spot.Reset();
+	SeenAgroundCount = 0;
+	if (UWorld* World = GetWorld())
+	{
+		TActorIterator<AKiteSurfSpot> It(World);
+		if (It)
+		{
+			Spot = *It;
+			SeenAgroundCount = It->GetAgroundCount();
+		}
+		ACareerCourseActor* Actor = CourseActor.Get();
+		if (!Actor)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Actor = World->SpawnActor<ACareerCourseActor>(ACareerCourseActor::StaticClass(), FTransform(CourseOrigin), Params);
+			CourseActor = Actor;
+		}
+		if (Actor)
+		{
+			// The water's rest height: the ride's flat water is Z = 0 (the waves move round it).
+			Actor->Build(*Course, CourseOrigin, CourseDownwind, 0.0f);
+		}
+	}
+	UE_LOG(LogKiteCareer, Display, TEXT("Session %s: course %s, %d mark(s)%s%s"), *Session.Id.ToString(), *Course->Id.ToString(), Course->Marks.Num(),
+		Course->bDriftLine ? *FString::Printf(TEXT(", drift line %.0f m downwind"), Course->DriftLineDownwindM) : TEXT(""),
+		Course->HasFerry() ? *FString::Printf(TEXT(", ferry %.0f s"), CourseRun.GetFerrySeconds()) : TEXT(""));
+}
+
+bool ACareerSessionDirector::UpdateCourse()
+{
+	const AKiteRiderPawn* P = Rider.Get();
+	if (!bHasCourse || !P || !CourseRun.IsActive())
+	{
+		return false;
+	}
+	const int32 MarksBefore = CourseRun.GetMarksPassed();
+	const float Now = BoardTime();
+	CourseRun.AddPosition(CareerCourse::ToCourse(P->GetActorLocation(), CourseOrigin, CourseDownwind), Now);
+	if (const AKiteSurfSpot* S = Spot.Get())
+	{
+		if (S->GetAgroundCount() > SeenAgroundCount)
+		{
+			SeenAgroundCount = S->GetAgroundCount();
+			CourseRun.NotifyAground();
+		}
+	}
+	Tracker.SetCourse(CourseRun);
+	if (ACareerCourseActor* Actor = CourseActor.Get())
+	{
+		Actor->SetNextMark(CourseRun.GetMarksPassed());
+		Actor->SetFerryDistance(CourseRun.GetFerryDistanceM(Now));
+	}
+	if (CourseRun.GetMarksPassed() > MarksBefore)
+	{
+		UE_LOG(LogKiteCareer, Display, TEXT("Session %s: %s"), *Session.Id.ToString(), *GetCourseLine());
+		if (CourseRun.IsFinished())
+		{
+			PostNotice(GetCourseLine());
+		}
+	}
+	return CourseRun.GetFault() != ECareerCourseFault::None;
+}
+
+void ACareerSessionDirector::EndRunOnFault()
+{
+	FaultLine = CareerCourse::FaultLine(CourseRun.GetFault());
+	const float Total = BestThree.GetTotal();
+	BestThree.EndNow();
+	Phase = ECareerSessionPhase::Finished;
+	bNewBest = false;
+	if (UCareerSubsystem* Career = GetCareer())
+	{
+		bNewBest = Career->RecordRun(Session.Id, Total);
+	}
+	UE_LOG(LogKiteCareer, Display, TEXT("Session %s: %s Score %.1f, %d goal(s) banked this run"), *Session.Id.ToString(), *FaultLine, Total, BankedThisRun.Num());
+	PostNotice(FaultLine);
+}
+
+FString ACareerSessionDirector::GetCourseLine() const
+{
+	if (!HasCourse() || CourseRun.GetNumMarks() == 0)
+	{
+		return FString();
+	}
+	if (CourseRun.IsFinished())
+	{
+		const float T = CourseRun.GetCourseSeconds();
+		return FString::Printf(TEXT("COURSE %d:%04.1f"), FMath::FloorToInt(T / 60.0f), FMath::Fmod(T, 60.0f));
+	}
+	const FCareerCourseDef& Course = CourseRun.GetCourse();
+	const int32 Gates = Course.NumGates();
+	if (Gates == Course.Marks.Num())
+	{
+		return FString::Printf(TEXT("GATE %d/%d"), CourseRun.GetGatesPassed(), Gates);
+	}
+	return FString::Printf(TEXT("MARK %d/%d"), CourseRun.GetMarksPassed(), Course.Marks.Num());
 }
 
 void ACareerSessionDirector::AbandonRun()
@@ -517,15 +656,24 @@ FString ACareerSessionDirector::GetStatusLine() const
 	const FString Goals = FString::Printf(TEXT("goals %d/%d"), GetGoalsBanked(), Session.Goals.Num());
 	if (Phase == ECareerSessionPhase::Finished)
 	{
-		return BestThree.IsFinished() && BestThree.GetSecondsSinceFinished() < ResultsShowSeconds
+		if (!BestThree.IsFinished() || BestThree.GetSecondsSinceFinished() >= ResultsShowSeconds)
+		{
+			return FString();
+		}
+		return FaultLine.IsEmpty()
 			? FString::Printf(TEXT("BATTERY DEAD  %.1f pts  %s"), BestThree.GetTotal(), *Goals)
-			: FString();
+			: FString::Printf(TEXT("RUN OVER  %.1f pts  %s  %s"), BestThree.GetTotal(), *Goals, *FaultLine);
 	}
 	const int32 SessionNumber = Stop.Sessions.IndexOfByPredicate([this](const FCareerSessionDef& S) { return S.Id == Session.Id; }) + 1;
 	FString Line = FString::Printf(TEXT("%s %d  %s"), *Stop.Title.ToString().ToUpper(), FMath::Max(SessionNumber, 1), *CareerSessionDirectorPrivate::Clock(BestThree.GetTimeLeft()));
 	if (Phase == ECareerSessionPhase::Overtime)
 	{
 		Line += TEXT("  OVERTIME");
+	}
+	const FString CourseLine = GetCourseLine();
+	if (!CourseLine.IsEmpty())
+	{
+		Line += TEXT("  ") + CourseLine;
 	}
 	return Line + FString::Printf(TEXT("  %.1f pts  %s"), BestThree.GetTotal(), *Goals);
 }

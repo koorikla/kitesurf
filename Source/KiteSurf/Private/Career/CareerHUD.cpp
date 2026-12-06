@@ -34,6 +34,8 @@ namespace CareerHUDPrivate
 		case ECareerGoalType::LineLength:
 		case ECareerGoalType::WaterLoops:
 		case ECareerGoalType::AirLoops:
+		case ECareerGoalType::CourseMarks:
+		case ECareerGoalType::JumpOvers:
 			return true;
 		default:
 			return false;
@@ -382,6 +384,8 @@ FCareerHUDInput CareerHUD::Gather(const ACareerSessionDirector* Director)
 	In.BatteryLeft = Director->GetBatterySecondsLeft();
 	In.BatterySeconds = Director->GetBatterySeconds();
 	In.Score = Director->GetScore();
+	In.CourseLine = Director->GetCourseLine();
+	In.FaultLine = Director->GetFaultLine();
 	for (const FCareerGoal& Goal : Session->Goals)
 	{
 		FCareerHUDGoal& Out = In.Goals.AddDefaulted_GetRef();
@@ -483,7 +487,8 @@ FCareerHUDView CareerHUD::BuildView(const FCareerHUDInput& In, float ResultsAge)
 	View.Clock = FormatClock(In.BatteryLeft);
 	View.BatteryFraction = In.BatterySeconds > 0.0f ? FMath::Clamp(In.BatteryLeft / In.BatterySeconds, 0.0f, 1.0f) : 0.0f;
 	View.bHurry = bRunning && (In.Phase == ECareerSessionPhase::Overtime || In.BatteryLeft <= 10.0f);
-	View.Score = FString::Printf(TEXT("%.1f pts"), In.Score);
+	View.Score = In.CourseLine.IsEmpty() ? FString::Printf(TEXT("%.1f pts"), In.Score)
+		: FString::Printf(TEXT("%s  ·  %.1f pts"), *In.CourseLine, In.Score);
 
 	// The card: the battery is dead, and the rider is down (nothing new shows in the air).
 	View.bCard = In.Phase == ECareerSessionPhase::Finished && !In.bAirborne;
@@ -493,7 +498,12 @@ FCareerHUDView CareerHUD::BuildView(const FCareerHUDInput& In, float ResultsAge)
 	}
 	View.CardCharacterName = In.CharacterLine.IsEmpty() ? FString() : In.CharacterName.ToUpper();
 	View.CardCharacterLine = In.CharacterLine;
-	View.CardCaption = FString::Printf(TEXT("BATTERY DEAD  ·  %s"), *In.StopTitle.ToUpper());
+	View.CardCaption = FString::Printf(TEXT("%s  ·  %s"), In.FaultLine.IsEmpty() ? TEXT("BATTERY DEAD") : TEXT("RUN OVER"), *In.StopTitle.ToUpper());
+	if (!In.FaultLine.IsEmpty() && In.CharacterLine.IsEmpty())
+	{
+		// No crew line waiting: the fault is the card's line.
+		View.CardCharacterLine = In.FaultLine;
+	}
 	View.CardScore = FString::Printf(TEXT("CLIP  %.1f"), In.Score);
 	View.bNewBest = In.bNewBest;
 	View.CardBest = In.bNewBest ? FString(TEXT("NEW BEST"))

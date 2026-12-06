@@ -147,6 +147,22 @@ namespace CareerCatalogPrivate
 	constexpr float BrockJamScore = 75.0f;
 	constexpr float BrockJamRematchScore = 90.0f;
 
+	/** Tradewind Channel's downwinder (CR7): six gates along the broad reach the default tack runs on. */
+	constexpr int32 TradewindGateCount = 6;
+	constexpr float TradewindGateWidthM = 50.0f;
+	constexpr float TradewindFirstGateM = 60.0f;
+	constexpr float TradewindGateSpacingM = 80.0f;
+	/**
+	 * The reach in the course frame (downwind, across): the heading of the scripted downwind ride in
+	 * KiteSurf.Career.CourseScriptedDownwinderPassesSixGates, the relaxed stance's broad reach (about
+	 * 8 deg below beam on the physics of 2026-12-07). CR9 lays the stop's real course on its reference ride.
+	 */
+	FVector2D TradewindReach() { return FVector2D(0.14f, 1.0f); }
+	FVector2D TradewindGateCentre(int32 Index)
+	{
+		return TradewindReach().GetSafeNormal() * (TradewindFirstGateM + Index * TradewindGateSpacingM);
+	}
+
 	FCareerStopDef Stop(FName Id, const FText& Title, const TCHAR* Map, bool bMapExists, float WindKnots, EKiteModel Kite, float KiteSizeM2,
 		EBoardSize Board, const FText& Crew, const FText& Lead)
 	{
@@ -290,6 +306,82 @@ namespace CareerCatalogPrivate
 		return Sessions;
 	}
 
+	FCareerCourseMark Gate(const FVector2D& A, const FVector2D& B)
+	{
+		FCareerCourseMark M;
+		M.Kind = ECareerMarkKind::Gate;
+		M.A = A;
+		M.B = B;
+		return M;
+	}
+
+	/** A gate across the wind at DownwindM, Width wide, centred on CrossM, passed going downwind. */
+	FCareerCourseMark DownwindGate(float DownwindM, float CrossM, float Width)
+	{
+		return Gate(FVector2D(DownwindM, CrossM + 0.5f * Width), FVector2D(DownwindM, CrossM - 0.5f * Width));
+	}
+
+	/** The same line passed going upwind. */
+	FCareerCourseMark UpwindGate(float DownwindM, float CrossM, float Width)
+	{
+		return Gate(FVector2D(DownwindM, CrossM - 0.5f * Width), FVector2D(DownwindM, CrossM + 0.5f * Width));
+	}
+
+	/**
+	 * Shack Bay's Round Bob (docs/story.md section 2): out through the beach line going upwind, round
+	 * Bob keeping him on the left, home through the same line; the beach flags 60 m downwind of the
+	 * start, and the sand, end the run. Distances are estimates until L_BeachBay exists (graphics F) and
+	 * CR9 tunes the stop on a reference ride.
+	 */
+	FCareerCourseDef RoundBobCourse()
+	{
+		FCareerCourseDef C;
+		C.Id = TEXT("ShackBay.RoundBob");
+		C.Title = LOCTEXT("Course.RoundBob", "Round Bob");
+		C.Marks.Add(UpwindGate(-15.0f, 0.0f, 120.0f));
+		FCareerCourseMark Bob;
+		Bob.Kind = ECareerMarkKind::Rounding;
+		Bob.A = FVector2D(-160.0f, 0.0f);
+		Bob.Side = ECareerRoundingSide::Left;
+		Bob.bNamedBuoy = true;
+		C.Marks.Add(Bob);
+		C.Marks.Add(DownwindGate(-15.0f, 0.0f, 120.0f));
+		C.bDriftLine = true;
+		C.DriftLineDownwindM = 60.0f;
+		C.DriftLineHalfWidthM = 140.0f;
+		C.bAgroundEndsRun = true;
+		return C;
+	}
+
+	/**
+	 * Tradewind Channel's downwinder: six gates on a broad reach on the start's tack (the director
+	 * starts every session on the default tack, which runs to +Y), the ferry steaming down the gates'
+	 * middle. Laid on the track of KiteSurf.Career.CourseScriptedDownwinderPassesSixGates' ride; the
+	 * ferry's 6 m/s is an estimate (CR9 sets it against the reference ride).
+	 */
+	FCareerCourseDef FerryCourse()
+	{
+		FCareerCourseDef C;
+		C.Id = TEXT("TradewindChannel.Ferry");
+		C.Title = LOCTEXT("Course.Ferry", "The ferry race");
+		for (int32 I = 0; I < TradewindGateCount; ++I)
+		{
+			const FVector2D Centre = TradewindGateCentre(I);
+			// Square to the reach: the gate's line runs downwind-and-back across the rider's heading.
+			const FVector2D Along = TradewindReach().GetSafeNormal();
+			const FVector2D Across(Along.Y, -Along.X);
+			C.Marks.Add(Gate(Centre - Across * 0.5f * TradewindGateWidthM, Centre + Across * 0.5f * TradewindGateWidthM));
+		}
+		C.FerryRoute.Add(FVector2D(0.0f, -40.0f));
+		for (int32 I = 0; I < TradewindGateCount; ++I)
+		{
+			C.FerryRoute.Add(TradewindGateCentre(I) + FVector2D(0.0f, -10.0f));
+		}
+		C.FerrySpeedMS = 6.0f;
+		C.bAgroundEndsRun = true;
+		return C;
+	}
+
 	FCareerData Build()
 	{
 		using namespace CareerCatalog;
@@ -304,6 +396,8 @@ namespace CareerCatalogPrivate
 				LOCTEXT("ShackBay.Crew", "The Shack Rats"), LOCTEXT("ShackBay.Lead", "Mags and Tiny"));
 			S.Challenge = Challenge(TEXT("RoundBob"), LOCTEXT("RoundBob", "Round Bob"),
 				LOCTEXT("RoundBob.Desc", "Ride upwind, round the buoy and come back before Buzz's battery dies."), ECh::CourseTime, 150.0f, true);
+			S.Courses.Add(RoundBobCourse());
+			S.Challenge.Course = S.Courses.Last().Id;
 			D.Stops.Add(S);
 		}
 		{
@@ -321,6 +415,8 @@ namespace CareerCatalogPrivate
 			// The ferry's time is an estimate; the course is CR7's.
 			S.Challenge = Challenge(TEXT("BeatTheFerry"), LOCTEXT("BeatTheFerry", "Beat the ferry"),
 				LOCTEXT("BeatTheFerry.Desc", "Race downwind through the buoy gates against the ferry's time."), ECh::CourseTime, 130.0f, true);
+			S.Courses.Add(FerryCourse());
+			S.Challenge.Course = S.Courses.Last().Id;
 			D.Stops.Add(S);
 		}
 		{
@@ -476,10 +572,44 @@ TArray<FString> CareerCatalog::Validate(const FCareerData& Data)
 		{
 			Problems.Add(FString::Printf(TEXT("Stop %s: the challenge has no id"), *StopName));
 		}
+		// Courses (CR7): ids unique, marks to pass, gates with two ends, a ferry with a speed.
+		TSet<FName> CourseIds;
+		for (const FCareerCourseDef& Course : Stop.Courses)
+		{
+			Unique(CourseIds, Course.Id, TEXT("course"));
+			const FString CourseName = Course.Id.ToString();
+			if (Course.Marks.Num() == 0 && !Course.bDriftLine && Course.Obstacles.Num() == 0)
+			{
+				Problems.Add(FString::Printf(TEXT("Course %s has nothing on it"), *CourseName));
+			}
+			for (const FCareerCourseMark& Mark : Course.Marks)
+			{
+				if (Mark.Kind == ECareerMarkKind::Gate && FVector2D::Distance(Mark.A, Mark.B) < 5.0f)
+				{
+					Problems.Add(FString::Printf(TEXT("Course %s: a gate is narrower than 5 m"), *CourseName));
+				}
+				if (Mark.Kind == ECareerMarkKind::Rounding && (Mark.RoundDegrees <= 180.0f || Mark.RoundRadiusM <= 0.0f))
+				{
+					Problems.Add(FString::Printf(TEXT("Course %s: a rounding needs more than 180 deg and a radius"), *CourseName));
+				}
+			}
+			if (Course.FerryRoute.Num() == 1 || (Course.FerryRoute.Num() >= 2 && Course.FerrySpeedMS <= 0.0f))
+			{
+				Problems.Add(FString::Printf(TEXT("Course %s: a ferry needs a route of two points and a speed"), *CourseName));
+			}
+		}
+		if (!Stop.Challenge.Course.IsNone() && !Stop.FindCourse(Stop.Challenge.Course))
+		{
+			Problems.Add(FString::Printf(TEXT("Stop %s: the challenge names course %s, which the stop does not have"), *StopName, *Stop.Challenge.Course.ToString()));
+		}
 		for (const FCareerSessionDef& Session : Stop.Sessions)
 		{
 			Unique(SessionIds, Session.Id, TEXT("session"));
 			const FString SessionName = Session.Id.ToString();
+			if (!Session.Course.IsNone() && !Stop.FindCourse(Session.Course))
+			{
+				Problems.Add(FString::Printf(TEXT("Session %s names course %s, which its stop does not have"), *SessionName, *Session.Course.ToString()));
+			}
 			if (Session.Goals.Num() < 3 || Session.Goals.Num() > 5)
 			{
 				Problems.Add(FString::Printf(TEXT("Session %s has %d goals; three to five are allowed"), *SessionName, Session.Goals.Num()));

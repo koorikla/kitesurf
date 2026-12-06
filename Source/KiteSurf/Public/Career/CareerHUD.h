@@ -62,6 +62,10 @@ struct KITESURF_API FCareerHUDInput
 	float BatterySeconds = 0.0f;
 	/** The run's best-three total. */
 	float Score = 0.0f;
+	/** The course's progress ("GATE 2/6"), empty without a course (CR7). */
+	FString CourseLine;
+	/** The fault that ended the run early ("Dragged onto the sand. Run over."), empty when the battery did (CR7). */
+	FString FaultLine;
 	TArray<FCareerHUDGoal> Goals;
 	/** The counting jumps, best first: "Back roll  6.2 m  14.1". */
 	TArray<FString> CountingJumps;

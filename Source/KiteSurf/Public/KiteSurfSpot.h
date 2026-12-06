@@ -131,6 +131,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Spot")
 	FString GetLastEvent() const { return LastEvent; }
 
+	/** Times the rider has run aground here; goes up by one each time (the career's shore rule watches it, CR7). */
+	int32 GetAgroundCount() const { return AgroundCount; }
+
 	/** No sand closer to the start than this, so a ride always opens on clear water (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spot")
 	float ClearStartRadiusCm;
@@ -220,4 +223,5 @@ private:
 	bool bSandbarsOn = true;
 	bool bSharksOn = true;
 	FString LastEvent;
+	int32 AgroundCount = 0;
 };

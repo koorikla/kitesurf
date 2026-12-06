@@ -9,6 +9,10 @@
 #include "KiteWaterSurface.h"
 #include "KiteSurfUnits.h"
 #include "WaterFxBudget.h"
+#include "WindComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
+#include "Materials/MaterialInterface.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -335,3 +339,117 @@ bool FKiteSurfWaterFxCaps::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+// The gust patches M_Ocean draws are the wind's own gusts: dark where the wind is up, clear where it is
+// at its mean or in a lull, nothing at the square's edge, and carried downwind as time passes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfWaterFxGustField, "KiteSurf.WaterFx.GustFieldFollowsWind", WaterFxTest::Flags)
+
+bool FKiteSurfWaterFxGustField::RunTest(const FString& Parameters)
+{
+	WaterFxTest::FFixture F;
+	UWindComponent* Wind = F.Pawn ? F.Pawn->GetWind() : nullptr;
+	if (!F.IsValid() || !Wind)
+	{
+		AddError(TEXT("No pawn with wind"));
+		return false;
+	}
+	Wind->BaseWind = FVector(KiteUnits::KnotsToCmS(25.0f), 0.0f, 0.0f);
+	Wind->GustStrength = 0.3f;
+
+	const int32 Size = 48;
+	const float CellCm = 1000.0f;
+	const float Time = 40.0f;
+	TArray<uint8> Values;
+	const FBox2D Square = UWindStreakComponent::FillGustField(Wind, FVector2D(12345.0f, -6789.0f), Time, Size, CellCm, Values);
+	TestEqual(TEXT("One value a cell"), Values.Num(), Size * Size);
+	TestEqual(TEXT("The square is Size cells across"), static_cast<float>(Square.GetSize().X), Size * CellCm);
+	TestTrue(TEXT("The square is snapped to whole cells"), FMath::IsNearlyZero(FMath::Fmod(static_cast<float>(Square.Min.X), CellCm)) && FMath::IsNearlyZero(FMath::Fmod(static_cast<float>(Square.Min.Y), CellCm)));
+	TestTrue(TEXT("The rider is in the middle of it"), Square.GetCenter().Equals(FVector2D(12345.0f, -6789.0f), CellCm));
+
+	int32 Dark = 0;
+	int32 Clear = 0;
+	int32 Wrong = 0;
+	int32 Edge = 0;
+	for (int32 Row = 0; Row < Size; ++Row)
+	{
+		for (int32 Column = 0; Column < Size; ++Column)
+		{
+			const uint8 Value = Values[Row * Size + Column];
+			const bool bEdge = Row == 0 || Column == 0 || Row == Size - 1 || Column == Size - 1;
+			Edge += (bEdge && Value != 0) ? 1 : 0;
+			const bool bInner = FMath::Min(FMath::Min(Row, Size - 1 - Row), FMath::Min(Column, Size - 1 - Column)) >= Size / 6;
+			if (!bInner)
+			{
+				continue;
+			}
+			const FVector Place(Square.Min.X + (Column + 0.5f) * CellCm, Square.Min.Y + (Row + 0.5f) * CellCm, Wind->ReferenceHeightCm);
+			const float Factor = Wind->GetGustFactorAtTime(Place, Time);
+			Dark += Value > 60 ? 1 : 0;
+			Clear += Value == 0 ? 1 : 0;
+			// A lull is never dark; a strong gust always is.
+			Wrong += ((Factor <= 1.0f && Value != 0) || (Factor > 1.0f + 0.7f * Wind->GustStrength && Value < 100)) ? 1 : 0;
+		}
+	}
+	TestEqual(TEXT("Nothing at the edge of the square"), Edge, 0);
+	TestEqual(TEXT("Dark only in the gusts, and dark in the strong ones"), Wrong, 0);
+	TestTrue(FString::Printf(TEXT("Some of the sea is in a gust (%d cells)"), Dark), Dark > 20);
+	TestTrue(FString::Printf(TEXT("Most of it is not: patches, not a tint (%d clear)"), Clear), Clear > Dark);
+
+	// Later, the same patches have moved: the field is not frozen.
+	TArray<uint8> Later;
+	UWindStreakComponent::FillGustField(Wind, FVector2D(12345.0f, -6789.0f), Time + 4.0f, Size, CellCm, Later);
+	int32 Changed = 0;
+	for (int32 Index = 0; Index < Values.Num(); ++Index)
+	{
+		Changed += FMath::Abs(static_cast<int32>(Values[Index]) - static_cast<int32>(Later[Index])) > 20 ? 1 : 0;
+	}
+	TestTrue(FString::Printf(TEXT("The patches travel (%d cells changed in 4 s)"), Changed), Changed > 20);
+
+	// No wind component: a clear sea.
+	TArray<uint8> Calm;
+	UWindStreakComponent::FillGustField(nullptr, FVector2D::ZeroVector, 0.0f, 8, CellCm, Calm);
+	TestFalse(TEXT("No wind, no patches"), Calm.ContainsByPredicate([](uint8 Value) { return Value != 0; }));
+	return true;
+}
+
+// Guards scripts/editor/make_world_materials.py's ocean: every spot's sea is an instance of M_Ocean (our
+// copy of the plugin's water master with the stylised layers), and carries the layers' parameters.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfWaterFxOceanMaterial, "KiteSurf.WaterFx.OceanMaterialLayers", WaterFxTest::Flags)
+
+bool FKiteSurfWaterFxOceanMaterial::RunTest(const FString& Parameters)
+{
+	UMaterialInterface* Master = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Ocean.M_Ocean"));
+	TestNotNull(TEXT("M_Ocean loads"), Master);
+	for (const TCHAR* Spot : { TEXT("Open"), TEXT("Flat"), TEXT("Storm") })
+	{
+		for (const TCHAR* Prefix : { TEXT("MI_Ocean"), TEXT("MI_OceanLOD"), TEXT("MI_OceanFar") })
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Materials/%s_%s.%s_%s"), Prefix, Spot, Prefix, Spot);
+			UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, *Path);
+			if (!TestNotNull(*Path, Material))
+			{
+				continue;
+			}
+			TestTrue(FString::Printf(TEXT("%s is an M_Ocean"), *Path), Master && Material->GetBaseMaterial() == Master->GetBaseMaterial());
+			float Sparkle = -1.0f;
+			float Gust = -1.0f;
+			float Shore = -1.0f;
+			TestTrue(TEXT("Has SparkleStrength"), Material->GetScalarParameterValue(TEXT("SparkleStrength"), Sparkle) && Sparkle > 0.0f);
+			TestTrue(TEXT("Has GustDarkness"), Material->GetScalarParameterValue(TEXT("GustDarkness"), Gust) && Gust > 0.0f && Gust <= 0.6f);
+			TestTrue(TEXT("Has ShoreFoam"), Material->GetScalarParameterValue(TEXT("ShoreFoam"), Shore) && Shore > 0.0f);
+			UTexture* Field = nullptr;
+			TestTrue(TEXT("Has GustField"), Material->GetTextureParameterValue(TEXT("GustField"), Field));
+		}
+	}
+	// The shelves of pale sand the shallows are seen over: looks only, small.
+	for (const TCHAR* Path : { TEXT("/Game/Meshes/SM_IslandShallows.SM_IslandShallows"), TEXT("/Game/Meshes/SM_SandbarShallows.SM_SandbarShallows") })
+	{
+		const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Path);
+		if (TestNotNull(Path, Mesh))
+		{
+			TestTrue(FString::Printf(TEXT("%s is under the water"), Path), Mesh->GetBounds().Origin.Z + Mesh->GetBounds().BoxExtent.Z < -20.0f);
+			TestTrue(FString::Printf(TEXT("%s is cheap"), Path), Mesh->GetNumTriangles(0) <= 1000);
+		}
+	}
+	return true;
+}

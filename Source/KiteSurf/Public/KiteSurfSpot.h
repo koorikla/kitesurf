@@ -183,6 +183,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> SandbarMesh;
 
+	/** The pale sand shelf under the water round an island and a sandbar: looks only, nothing collides with it. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> IslandShallowsMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> SandbarShallowsMesh;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> ShallowsMeshes;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> SharkMesh;
 

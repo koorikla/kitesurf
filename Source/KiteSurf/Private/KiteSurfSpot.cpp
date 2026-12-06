@@ -67,6 +67,10 @@ AKiteSurfSpot::AKiteSurfSpot()
 	IslandMesh = IslandFinder.Succeeded() ? IslandFinder.Object : nullptr;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SandbarFinder(TEXT("/Game/Meshes/SM_Sandbar"));
 	SandbarMesh = SandbarFinder.Succeeded() ? SandbarFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> IslandShallowsFinder(TEXT("/Game/Meshes/SM_IslandShallows"));
+	IslandShallowsMesh = IslandShallowsFinder.Succeeded() ? IslandShallowsFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SandbarShallowsFinder(TEXT("/Game/Meshes/SM_SandbarShallows"));
+	SandbarShallowsMesh = SandbarShallowsFinder.Succeeded() ? SandbarShallowsFinder.Object : nullptr;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SharkFinder(TEXT("/Game/Meshes/SM_Shark"));
 	SharkMesh = SharkFinder.Succeeded() ? SharkFinder.Object : nullptr;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SeagullFinder(TEXT("/Game/Meshes/SM_Seagull"));
@@ -229,6 +233,17 @@ void AKiteSurfSpot::RebuildVisuals()
 		const FSpotObstacle& Obstacle = Obstacles[Index];
 		UStaticMeshComponent* Mesh = ObstacleMeshes[Index];
 		Mesh->SetStaticMesh(Obstacle.Type == ESpotObstacleType::Island ? IslandMesh : SandbarMesh);
+		Mesh->SetWorldLocationAndRotation(FVector(Obstacle.Centre.X, Obstacle.Centre.Y, SpotOrigin.Z), FRotator(0.0f, Obstacle.YawDeg, 0.0f));
+	}
+
+	// The shelf of pale sand under the water round each of them, which the sea shows as its shallows.
+	Sync(ShallowsMeshes, Obstacles.Num());
+	for (int32 Index = 0; Index < Obstacles.Num(); ++Index)
+	{
+		const FSpotObstacle& Obstacle = Obstacles[Index];
+		UStaticMeshComponent* Mesh = ShallowsMeshes[Index];
+		Mesh->SetStaticMesh(Obstacle.Type == ESpotObstacleType::Island ? IslandShallowsMesh : SandbarShallowsMesh);
+		Mesh->SetCastShadow(false);
 		Mesh->SetWorldLocationAndRotation(FVector(Obstacle.Centre.X, Obstacle.Centre.Y, SpotOrigin.Z), FRotator(0.0f, Obstacle.YawDeg, 0.0f));
 	}
 

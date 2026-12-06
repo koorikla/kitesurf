@@ -39,7 +39,58 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Menu")
 	TObjectPtr<class UKiteSurfSchoolWidget> ActiveSchoolWidget;
 
-	/** Opens the kite school's lesson menu in place of the main menu. */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Menu")
+	TObjectPtr<class UKiteSurfCareerMapWidget> ActiveCareerMapWidget;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Menu")
+	TObjectPtr<class UKiteSurfShackWidget> ActiveShackWidget;
+
+	/** CAREER: the career map in place of the menu (docs/story.md section 7, CR4); its BACK comes back here. */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnCareerClicked();
+
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnCareerMapClosed();
+
+	/** A session was started from the map: the stop's map is loading. */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnCareerSessionStarted(FName StopId, FName SessionId);
+
+	/**
+	 * Opens the career map when a session was left with MAP (UCareerSubsystem::ConsumeMapRequest):
+	 * the results card's and the pause menu's MAP come back to the map, not to this menu. Called as
+	 * the menu comes up. True when the map was opened.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	bool OpenRequestedScreen();
+
+	/** KITE SHACK: the hub over the lesson menu (TIPS) and the gear screen (GEAR), in place of the menu. */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnShackClicked();
+
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnShackClosed();
+
+	/** The shack's TIPS and GEAR: the lesson menu or the gear screen over the shack; closing them comes back to it. */
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnShackTips();
+
+	UFUNCTION(BlueprintCallable, Category = "Menu")
+	void OnShackGear();
+
+	/**
+	 * Whether CAREER leads the menu: a career session has been played or a goal banked. Until then
+	 * FREE RIDE is the primary button and the one selected when the menu opens; after, CAREER is,
+	 * and FREE RIDE is still one press on the same screen.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Menu")
+	bool IsCareerLeading() const;
+
+	/** The line under CAREER: "Career: start the season", then the stop CONTINUE goes to and the stamps. */
+	UFUNCTION(BlueprintPure, Category = "Menu")
+	FText GetCareerLineText() const;
+
+	/** Opens the kite school's lesson menu in place of the main menu (or of the shack, from its TIPS). */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnSchoolClicked();
 
@@ -52,14 +103,14 @@ public:
 	void OnSchoolLessonStarted(FName LessonId);
 
 	/**
-	 * PLAY: straight into a free ride with the player's loadout (the default 9 m kite in 20 kn until
+	 * FREE RIDE (the item is still named PLAY): straight into a free ride with the player's loadout (the default 9 m kite in 20 kn until
 	 * other gear is chosen), first run included. No lesson starts: a pending one is dropped. The kite
 	 * school is opt-in, from SCHOOL or the first-run offer (OnSchoolOfferClicked, docs/tutorials.md 3.1).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnPlayClicked();
 
-	/** GEAR: the gear screen in place of the menu; its RIDE starts the ride, BACK comes back here. */
+	/** The gear screen in place of the menu (or of the shack, from its GEAR); its RIDE starts the ride, BACK comes back. */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OnGearClicked();
 
@@ -103,8 +154,9 @@ public:
 	void OnQuitClicked();
 
 	/**
-	 * The navigator's items by name, in order (PLAY, GEAR, SCHOOL, SETTINGS, CONTROLS, QUIT, then
-	 * KITE SCHOOL while the first-run offer shows), for tests.
+	 * The navigator's items by name, in order, for tests: PLAY (the button reads FREE RIDE; the name
+	 * is the free ride's id and stays), CAREER, KITE SHACK, SETTINGS, CONTROLS, QUIT, then KITE SCHOOL
+	 * while the first-run offer shows.
 	 */
 	const TArray<FString>& GetMenuItemNames() { GetNavigator(); return MenuItemNames; }
 
@@ -152,6 +204,8 @@ private:
 	double FlashStartTime = 0.0;
 
 	void BuildNavigation();
+	/** Shows the shack again when the screen that closed was opened from it, else this menu. */
+	void ReturnFromSubScreen();
 	FKiteMenuNavigator Navigator;
 
 	UPROPERTY(Transient)
@@ -159,9 +213,9 @@ private:
 	FSlateBrush BackgroundBrush;
 
 	TSharedPtr<SButton> SlatePlayButton;
-	TSharedPtr<SButton> SlateGearButton;
+	TSharedPtr<SButton> SlateCareerButton;
+	TSharedPtr<SButton> SlateShackButton;
 	TSharedPtr<SButton> SlateSchoolOfferButton;
-	TSharedPtr<SButton> SlateSchoolButton;
 	FName StartedRideMap;
 	TSharedPtr<SButton> SlateSettingsButton;
 	TSharedPtr<SButton> SlateControlsButton;

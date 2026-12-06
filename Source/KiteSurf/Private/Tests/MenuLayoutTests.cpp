@@ -300,7 +300,7 @@ bool FKiteSurfMenuTouchItemsTest::RunTest(const FString& Parameters)
 			const TArray<FString>& Names = MainMenu->GetMenuItemNames();
 			TestTrue(TEXT("Desktop main menu: the bindings are behind CONTROLS"), Names.IsValidIndex(4) && Names[4] == TEXT("CONTROLS"));
 			TestEqual(TEXT("PLAY comes first"), Names.IsValidIndex(0) ? Names[0] : FString(), FString(TEXT("PLAY")));
-			TestEqual(TEXT("then GEAR beside it"), Names.IsValidIndex(1) ? Names[1] : FString(), FString(TEXT("GEAR")));
+			TestEqual(TEXT("then CAREER beside it"), Names.IsValidIndex(1) ? Names[1] : FString(), FString(TEXT("CAREER")));
 		}
 		UKiteSurfPauseMenuWidget* PauseMenu = CreateWidget<UKiteSurfPauseMenuWidget>(World, UKiteSurfPauseMenuWidget::StaticClass());
 		if (PauseMenu)
@@ -318,7 +318,7 @@ bool FKiteSurfMenuTouchItemsTest::RunTest(const FString& Parameters)
 			const TArray<FString>& Names = MainMenu->GetMenuItemNames();
 			TestTrue(TEXT("Touch main menu: HOW TO PLAY instead of the key bindings"), Names.IsValidIndex(4) && Names[4] == TEXT("HOW TO PLAY"));
 			TestFalse(TEXT("and no CONTROLS"), Names.Contains(TEXT("CONTROLS")));
-			TestEqual(TEXT("PLAY, GEAR, SCHOOL, SETTINGS, HOW TO PLAY and QUIT where allowed"), Names.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 6 : 5);
+			TestEqual(TEXT("FREE RIDE, CAREER, KITE SHACK, SETTINGS, HOW TO PLAY and QUIT where allowed"), Names.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 6 : 5);
 		}
 		UKiteSurfPauseMenuWidget* PauseMenu = CreateWidget<UKiteSurfPauseMenuWidget>(World, UKiteSurfPauseMenuWidget::StaticClass());
 		if (PauseMenu)

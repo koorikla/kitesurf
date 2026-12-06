@@ -237,7 +237,9 @@ void UCareerSubsystem::LeaveForMap(UWorld* World)
 	}
 	ClearPendingSession();
 	ACareerSessionDirector::EndAllInWorld(World);
-	UE_LOG(LogKiteCareer, Display, TEXT("Career: MAP (the main menu until CR4's map)"));
+	// The map is a screen of the main menu's level: the menu opens it when it comes up.
+	bMapRequested = true;
+	UE_LOG(LogKiteCareer, Display, TEXT("Career: MAP"));
 	if (bTravelEnabled && World->IsGameWorld())
 	{
 		UGameplayStatics::SetGamePaused(World, false);

@@ -29,6 +29,7 @@
 #include "UI/KiteSurfPauseMenuWidget.h"
 #include "UI/KiteSurfSaveGame.h"
 #include "UI/KiteSurfSchoolWidget.h"
+#include "UI/KiteSurfShackWidget.h"
 #include "WindComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -547,22 +548,34 @@ bool FKiteSurfSchoolMenuFromMainMenu::RunTest(const FString& Parameters)
 		return false;
 	}
 	FKiteMenuNavigator& Nav = MainMenu->GetNavigator();
-	TestEqual(TEXT("PLAY, GEAR, SCHOOL, SETTINGS, CONTROLS, QUIT (no QUIT on iOS)"), Nav.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 6 : 5);
+	TestEqual(TEXT("FREE RIDE, CAREER, KITE SHACK, SETTINGS, CONTROLS, QUIT (no QUIT on iOS)"), Nav.Num(), KiteSurfMenuLayout::ShouldShowQuit() ? 6 : 5);
 	Nav.HandleKey(EKeys::Down);
 	Nav.HandleKey(EKeys::Down);
 	Nav.HandleKey(EKeys::Enter);
+	UKiteSurfShackWidget* Shack = MainMenu->ActiveShackWidget;
+	if (!TestNotNull(TEXT("KITE SHACK, the third item, opens the shack"), Shack))
+	{
+		return false;
+	}
+	TestEqual(TEXT("in place of the main menu"), MainMenu->GetVisibility(), ESlateVisibility::Collapsed);
+	Shack->GetNavigator().HandleKey(EKeys::Enter);
 	UKiteSurfSchoolWidget* School = MainMenu->ActiveSchoolWidget;
-	if (!TestNotNull(TEXT("SCHOOL, the third item, opens the lesson menu"), School))
+	if (!TestNotNull(TEXT("TIPS, the shack's first item, opens the lesson menu"), School))
 	{
 		return false;
 	}
 	TestFalse(TEXT("the full-screen version"), School->bDuringRide);
-	TestEqual(TEXT("in place of the main menu"), MainMenu->GetVisibility(), ESlateVisibility::Collapsed);
+	TestEqual(TEXT("in place of the shack"), Shack->GetVisibility(), ESlateVisibility::Collapsed);
 	School->GetNavigator().Select(School->GetBackItem());
 	School->GetNavigator().HandleKey(EKeys::Enter);
 	TestNull(TEXT("BACK closes it"), MainMenu->ActiveSchoolWidget.Get());
+	TestEqual(TEXT("and shows the shack"), Shack->GetVisibility(), ESlateVisibility::Visible);
+	TestEqual(TEXT("not yet the main menu"), MainMenu->GetVisibility(), ESlateVisibility::Collapsed);
+	Shack->GetNavigator().Select(Shack->GetMenuItemNames().IndexOfByKey(TEXT("BACK")));
+	Shack->GetNavigator().HandleKey(EKeys::Enter);
+	TestNull(TEXT("The shack's BACK closes it"), MainMenu->ActiveShackWidget.Get());
 	TestEqual(TEXT("and shows the main menu"), MainMenu->GetVisibility(), ESlateVisibility::Visible);
-	TestEqual(TEXT("on PLAY"), MainMenu->GetNavigator().GetSelected(), 0);
+	TestEqual(TEXT("on FREE RIDE"), MainMenu->GetNavigator().GetSelected(), 0);
 
 	MainMenu->OnSchoolClicked();
 	ULessonSubsystem* Lessons = MakeMenuLessons();

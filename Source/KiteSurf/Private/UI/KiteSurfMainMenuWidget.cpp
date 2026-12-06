@@ -2,6 +2,11 @@
 #include "UI/KiteSurfSettingsWidget.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfSchoolWidget.h"
+#include "UI/KiteSurfCareerMapWidget.h"
+#include "UI/KiteSurfShackWidget.h"
+#include "Career/CareerCatalog.h"
+#include "Career/CareerMap.h"
+#include "Career/CareerSubsystem.h"
 #include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
 #include "UI/KiteSurfMenuStyle.h"
@@ -77,6 +82,8 @@ void UKiteSurfMainMenuWidget::NativeConstruct()
 	}
 
 	FocusFirst();
+	// A session left with MAP comes back to the career map.
+	OpenRequestedScreen();
 }
 
 void UKiteSurfMainMenuWidget::NativeDestruct()
@@ -168,14 +175,14 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 		// Title: big, bold and warm, with the subtitle on a little pill under it.
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, Layout.bTouch ? 6.0f : 26.0f, 20.0f, Layout.bTouch ? 2.0f : 8.0f)
+		.Padding(20.0f, Layout.bTouch ? 2.0f : 26.0f, 20.0f, Layout.bTouch ? 2.0f : 8.0f)
 		.HAlign(HAlign_Center)
 		[
 			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("KITESURF")), Layout.bTouch ? 34 : 44)
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 8.0f : 24.0f)
+		.Padding(20.0f, 0.0f, 20.0f, Layout.bTouch ? 4.0f : 24.0f)
 		.HAlign(HAlign_Center)
 		[
 			KiteSurfMenuStyle::MakeChip(FText::FromString(TEXT("koorikla big air")), Layout.bTouch ? 12 : 11, KiteHUDPalette::Ink, KiteHUDPalette::Fade(KiteHUDPalette::Accent, 0.30f))
@@ -190,36 +197,44 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 			Button
 		];
 	};
-	// PLAY is the one primary button and goes straight to the water; GEAR beside it changes what is
-	// ridden, and the line under them says what that is. The rest are glass, QUIT the quietest.
+	// FREE RIDE goes straight to the water and CAREER beside it opens the map: the primary one of
+	// the two is FREE RIDE until a career session has been played, CAREER after (docs/story.md
+	// section 7). The lines under them say what each rides and where the season stands. The rest
+	// are glass, QUIT the quietest.
+	const bool bCareerLeads = IsCareerLeading();
 	AddButton(SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot()
 		.FillWidth(1.0f)
 		.Padding(0.0f, 0.0f, 8.0f, 0.0f)
 		[
-			MakeMenuButton(SlatePlayButton, EKiteButtonKind::Primary, EKiteMenuIcon::Play, FText::FromString(TEXT("PLAY")), [this]() { OnPlayClicked(); })
+			MakeMenuButton(SlatePlayButton, bCareerLeads ? EKiteButtonKind::Secondary : EKiteButtonKind::Primary, EKiteMenuIcon::Play, FText::FromString(TEXT("FREE RIDE")), [this]() { OnPlayClicked(); })
 		]
 		+ SHorizontalBox::Slot()
 		.AutoWidth()
 		[
-			MakeMenuButton(SlateGearButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Kite, FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); })
+			MakeMenuButton(SlateCareerButton, bCareerLeads ? EKiteButtonKind::Primary : EKiteButtonKind::Secondary, EKiteMenuIcon::Trophy, FText::FromString(TEXT("CAREER")), [this]() { OnCareerClicked(); })
 		]);
-	Column->AddSlot()
-	.AutoHeight()
-	.HAlign(HAlign_Center)
-	.Padding(30.0f, 0.0f, 30.0f, ButtonGap)
-	[
-		SNew(STextBlock)
-		.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 13 : 12))
-		.ColorAndOpacity(KiteHUDPalette::InkDim)
-		.Text_Lambda([this]()
-		{
-			const UWorld* World = GetWorld();
-			const UKiteSurfGameInstance* GI = World ? Cast<UKiteSurfGameInstance>(World->GetGameInstance()) : nullptr;
-			return FText::FromString(GI ? GI->GetLoadoutSummary() : FString());
-		})
-	];
-	AddButton(MakeMenuButton(SlateSchoolButton, EKiteButtonKind::Secondary, EKiteMenuIcon::School, FText::FromString(TEXT("SCHOOL")), [this]() { OnSchoolClicked(); }));
+	auto AddLine = [&Column, &Layout](TAttribute<FText> Text, float Below)
+	{
+		Column->AddSlot()
+		.AutoHeight()
+		.HAlign(HAlign_Center)
+		.Padding(30.0f, 0.0f, 30.0f, Below)
+		[
+			SNew(STextBlock)
+			.Font(FCoreStyle::GetDefaultFontStyle("Regular", Layout.bTouch ? 13 : 12))
+			.ColorAndOpacity(KiteHUDPalette::InkDim)
+			.Text(MoveTemp(Text))
+		];
+	};
+	AddLine(TAttribute<FText>::CreateLambda([this]()
+	{
+		const UWorld* World = GetWorld();
+		const UKiteSurfGameInstance* GI = World ? Cast<UKiteSurfGameInstance>(World->GetGameInstance()) : nullptr;
+		return FText::FromString(GI ? GI->GetLoadoutSummary() : FString());
+	}), 0.0f);
+	AddLine(TAttribute<FText>::CreateLambda([this]() { return GetCareerLineText(); }), Layout.bTouch ? 2.0f : ButtonGap);
+	AddButton(MakeMenuButton(SlateShackButton, EKiteButtonKind::Secondary, EKiteMenuIcon::School, FText::FromString(TEXT("KITE SHACK")), [this]() { OnShackClicked(); }));
 	AddButton(MakeMenuButton(SlateSettingsButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Settings, FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }));
 	AddButton(MakeMenuButton(SlateControlsButton, EKiteButtonKind::Secondary, EKiteMenuIcon::Help, UKiteSurfControlsWidget::GetTitle(Layout.bTouch), [this]() { OnControlsClicked(); }));
 	// No QUIT on iOS: Apple's guidelines leave closing an app to the system.
@@ -234,7 +249,7 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 	Column->AddSlot()
 	.AutoHeight()
 	[
-		SNew(SSpacer).Size(FVector2D(1.0f, Layout.bTouch ? 6.0f : 22.0f))
+		SNew(SSpacer).Size(FVector2D(1.0f, Layout.bTouch ? 2.0f : 22.0f))
 	];
 
 	// Down the left, clear of the kite and rider in the art. A list that scrolls if the window
@@ -251,7 +266,7 @@ TSharedRef<SWidget> UKiteSurfMainMenuWidget::RebuildWidget()
 			.Padding(FMargin(Layout.bTouch ? 0.0f : 46.0f, 0.0f, 0.0f, 0.0f))
 			[
 				SNew(SBox)
-				.WidthOverride(Layout.bTouch ? 420.0f : 360.0f)
+				.WidthOverride(Layout.bTouch ? 440.0f : 420.0f)
 				.MaxDesiredHeight_Lambda([]() { return FOptionalSize(static_cast<float>(KiteSurfMenuLayout::GetCurrent().ContentSize.Y)); })
 				[
 					KiteSurfMenuStyle::BuildPanel(Scroll)
@@ -343,6 +358,11 @@ void UKiteSurfMainMenuWidget::OnPlayClicked()
 	{
 		Lessons->ClearPendingLesson();
 	}
+	// Nor a career session: one left pending would start on the free ride's rider.
+	if (UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr)
+	{
+		Career->ClearPendingSession();
+	}
 	StartRide();
 }
 
@@ -423,8 +443,135 @@ void UKiteSurfMainMenuWidget::StartRide()
 void UKiteSurfMainMenuWidget::OnGearCancelled()
 {
 	ActiveGearWidget = nullptr;
+	ReturnFromSubScreen();
+}
+
+void UKiteSurfMainMenuWidget::ReturnFromSubScreen()
+{
+	// A screen opened from the shack goes back to the shack; any other, to this menu.
+	if (ActiveShackWidget)
+	{
+		ActiveShackWidget->SetVisibility(ESlateVisibility::Visible);
+		ActiveShackWidget->FocusFirst();
+		return;
+	}
 	SetVisibility(ESlateVisibility::Visible);
 	FocusFirst();
+}
+
+bool UKiteSurfMainMenuWidget::IsCareerLeading() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+	return Career && CareerMap::HasStarted(Career->GetSave());
+}
+
+FText UKiteSurfMainMenuWidget::GetCareerLineText() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+	return CareerMap::MainMenuLine(Career ? Career->GetSave() : FCareerSave(), CareerCatalog::Get());
+}
+
+void UKiteSurfMainMenuWidget::OnCareerClicked()
+{
+	UWorld* World = GetWorld();
+	if (!World || ActiveCareerMapWidget)
+	{
+		return;
+	}
+	ActiveCareerMapWidget = CreateWidget<UKiteSurfCareerMapWidget>(World, UKiteSurfCareerMapWidget::StaticClass());
+	if (ActiveCareerMapWidget)
+	{
+		ActiveCareerMapWidget->OnClosedDelegate.AddDynamic(this, &UKiteSurfMainMenuWidget::OnCareerMapClosed);
+		ActiveCareerMapWidget->OnSessionStartedDelegate.AddDynamic(this, &UKiteSurfMainMenuWidget::OnCareerSessionStarted);
+		if (World->GetGameViewport() != nullptr)
+		{
+			ActiveCareerMapWidget->AddToViewport(20);
+		}
+		ActiveCareerMapWidget->FocusFirst();
+		// One screen at a time: the menu comes back when the map closes.
+		SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UKiteSurfMainMenuWidget::OnCareerMapClosed()
+{
+	ActiveCareerMapWidget = nullptr;
+	SetVisibility(ESlateVisibility::Visible);
+	FocusFirst();
+}
+
+void UKiteSurfMainMenuWidget::OnCareerSessionStarted(FName StopId, FName SessionId)
+{
+	// UCareerSubsystem::StartSession has opened the stop's map; the session starts when the rider spawns there.
+	ActiveCareerMapWidget = nullptr;
+	if (UKiteSurfMenuVideoSubsystem* Videos = GetVideos())
+	{
+		Videos->PrepareLoadingScreen();
+	}
+}
+
+bool UKiteSurfMainMenuWidget::OpenRequestedScreen()
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	UCareerSubsystem* Career = GameInstance ? GameInstance->GetSubsystem<UCareerSubsystem>() : nullptr;
+	if (!Career || !Career->ConsumeMapRequest())
+	{
+		return false;
+	}
+	OnCareerClicked();
+	return ActiveCareerMapWidget != nullptr;
+}
+
+void UKiteSurfMainMenuWidget::OnShackClicked()
+{
+	UWorld* World = GetWorld();
+	if (!World || ActiveShackWidget)
+	{
+		return;
+	}
+	ActiveShackWidget = CreateWidget<UKiteSurfShackWidget>(World, UKiteSurfShackWidget::StaticClass());
+	if (ActiveShackWidget)
+	{
+		ActiveShackWidget->OnClosedDelegate.AddDynamic(this, &UKiteSurfMainMenuWidget::OnShackClosed);
+		ActiveShackWidget->OnTipsDelegate.AddDynamic(this, &UKiteSurfMainMenuWidget::OnShackTips);
+		ActiveShackWidget->OnGearDelegate.AddDynamic(this, &UKiteSurfMainMenuWidget::OnShackGear);
+		if (World->GetGameViewport() != nullptr)
+		{
+			ActiveShackWidget->AddToViewport(20);
+		}
+		ActiveShackWidget->FocusFirst();
+		SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UKiteSurfMainMenuWidget::OnShackClosed()
+{
+	ActiveShackWidget = nullptr;
+	SetVisibility(ESlateVisibility::Visible);
+	FocusFirst();
+}
+
+void UKiteSurfMainMenuWidget::OnShackTips()
+{
+	OnSchoolClicked();
+	if (ActiveShackWidget && ActiveSchoolWidget)
+	{
+		ActiveShackWidget->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UKiteSurfMainMenuWidget::OnShackGear()
+{
+	OnGearClicked();
+	if (ActiveShackWidget && ActiveGearWidget)
+	{
+		ActiveShackWidget->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UKiteSurfMainMenuWidget::OnSchoolClicked()
@@ -452,8 +599,7 @@ void UKiteSurfMainMenuWidget::OnSchoolClicked()
 void UKiteSurfMainMenuWidget::OnSchoolClosed()
 {
 	ActiveSchoolWidget = nullptr;
-	SetVisibility(ESlateVisibility::Visible);
-	FocusFirst();
+	ReturnFromSubScreen();
 }
 
 void UKiteSurfMainMenuWidget::OnSchoolLessonStarted(FName LessonId)
@@ -461,6 +607,11 @@ void UKiteSurfMainMenuWidget::OnSchoolLessonStarted(FName LessonId)
 	// ULessonSubsystem::StartLesson has opened the lesson's map (L_FlatWater); the lesson starts
 	// when the rider spawns there.
 	ActiveSchoolWidget = nullptr;
+	if (ActiveShackWidget)
+	{
+		ActiveShackWidget->RemoveFromParent();
+		ActiveShackWidget = nullptr;
+	}
 	if (UKiteSurfMenuVideoSubsystem* Videos = GetVideos())
 	{
 		Videos->PrepareLoadingScreen();
@@ -568,9 +719,10 @@ void UKiteSurfMainMenuWidget::BuildNavigation()
 		Navigator.AddButton(Button, MoveTemp(Activate));
 		MenuItemNames.Add(Name);
 	};
+	// The free ride keeps the name PLAY and the first place: one press from the menu, on any save.
 	Add(SlatePlayButton, TEXT("PLAY"), [this]() { OnPlayClicked(); });
-	Add(SlateGearButton, TEXT("GEAR"), [this]() { OnGearClicked(); });
-	Add(SlateSchoolButton, TEXT("SCHOOL"), [this]() { OnSchoolClicked(); });
+	Add(SlateCareerButton, TEXT("CAREER"), [this]() { OnCareerClicked(); });
+	Add(SlateShackButton, TEXT("KITE SHACK"), [this]() { OnShackClicked(); });
 	Add(SlateSettingsButton, TEXT("SETTINGS"), [this]() { OnSettingsClicked(); });
 	Add(SlateControlsButton, UKiteSurfControlsWidget::GetTitle(KiteSurfMenuLayout::IsTouchUI()).ToString(), [this]() { OnControlsClicked(); });
 	if (KiteSurfMenuLayout::ShouldShowQuit())
@@ -582,6 +734,8 @@ void UKiteSurfMainMenuWidget::BuildNavigation()
 	{
 		Add(SlateSchoolOfferButton, TEXT("KITE SCHOOL"), [this]() { OnSchoolOfferClicked(); });
 	}
+	// The keys start on the primary button: FREE RIDE, or CAREER once the season is under way.
+	Navigator.DefaultIndex = IsCareerLeading() ? 1 : 0;
 }
 
 FReply UKiteSurfMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)

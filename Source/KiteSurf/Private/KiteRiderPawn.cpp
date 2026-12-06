@@ -1,4 +1,5 @@
 #include "KiteRiderPawn.h"
+#include "Audio/MusicPlaylistComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -305,13 +306,18 @@ AKiteRiderPawn::AKiteRiderPawn()
 	FlutterLoopComponent = MakeLoop(TEXT("FlutterLoopComponent"), TEXT("/Game/Audio/SW_FlutterLoop"));
 	RotationLoopComponent = MakeLoop(TEXT("RotationLoopComponent"), TEXT("/Game/Audio/SW_RotationWhoosh"));
 
-	// Music: plays through a pause, and is not part of the world's sound.
-	MusicBaseComponent = MakeLoop(TEXT("MusicBaseComponent"), TEXT("/Game/Audio/MU_RideBase"));
-	MusicAirComponent = MakeLoop(TEXT("MusicAirComponent"), TEXT("/Game/Audio/MU_RideAir"));
-	for (UAudioComponent* Music : { MusicBaseComponent.Get(), MusicAirComponent.Get() })
+	// Music: a shuffled playlist of recorded tracks that plays through a pause and is not part of
+	// the world's sound. In the air its filter opens and it swells (UpdateAudioModulation).
+	Music = CreateDefaultSubobject<UMusicPlaylistComponent>(TEXT("Music"));
+	for (const FString& TrackPath : KiteSurfMusic::RideTrackPaths())
 	{
-		Music->bIsUISound = true;
+		ConstructorHelpers::FObjectFinder<USoundBase> Finder(*TrackPath);
+		if (Finder.Succeeded())
+		{
+			Music->Tracks.Add(Finder.Object);
+		}
 	}
+	Music->SetAirAmount(0.0f);
 
 	auto FindSound = [](const TCHAR* SoundPath) -> USoundBase*
 	{
@@ -412,13 +418,16 @@ void AKiteRiderPawn::BeginPlay()
 		Kite->OnKiteRelaunched.AddDynamic(this, &AKiteRiderPawn::HandleKiteRelaunched);
 	}
 
-	// The two music loops start on the same frame so that they stay in step.
-	for (UAudioComponent* Loop : { WindLoopComponent.Get(), WaterLoopComponent.Get(), LineLoopComponent.Get(), SprayLoopComponent.Get(), KiteLoopComponent.Get(), FlutterLoopComponent.Get(), RotationLoopComponent.Get(), MusicBaseComponent.Get(), MusicAirComponent.Get() })
+	for (UAudioComponent* Loop : { WindLoopComponent.Get(), WaterLoopComponent.Get(), LineLoopComponent.Get(), SprayLoopComponent.Get(), KiteLoopComponent.Get(), FlutterLoopComponent.Get(), RotationLoopComponent.Get() })
 	{
 		if (Loop && Loop->GetSound())
 		{
 			Loop->Play();
 		}
+	}
+	if (Music)
+	{
+		Music->Play();
 	}
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
@@ -3235,7 +3244,7 @@ void AKiteRiderPawn::UpdateAudioModulation(float DeltaTime)
 	// A rotation starts and stops quickly, so it is eased faster than the wind and the kite.
 	AudioMix.RotationVolume = FMath::FInterpTo(AudioMix.RotationVolume, Target.RotationVolume, DeltaTime, 2.0f * Ease);
 	AudioMix.RotationPitch = FMath::FInterpTo(AudioMix.RotationPitch, Target.RotationPitch, DeltaTime, 2.0f * Ease);
-	// The air layer comes in quickly on take-off and lingers for a couple of seconds after landing.
+	// The music opens up quickly on take-off and settles back over a couple of seconds after landing.
 	AudioMix.AirMusic = FMath::FInterpConstantTo(AudioMix.AirMusic, Target.AirMusic, DeltaTime, Target.AirMusic > AudioMix.AirMusic ? 2.5f : 0.45f);
 
 	// The mix is what the ride calls for; the ambient volume setting scales what is played.
@@ -3255,14 +3264,12 @@ void AKiteRiderPawn::UpdateAudioModulation(float DeltaTime)
 	Apply(FlutterLoopComponent, AudioMix.FlutterVolume, 1.0f);
 	Apply(RotationLoopComponent, AudioMix.RotationVolume, AudioMix.RotationPitch);
 
-	// Music sits under the sound of the ride. Its pitch never moves, or the layers would drift apart.
-	if (MusicBaseComponent)
+	// Music sits under the sound of the ride: a little back and filtered on the water, open and
+	// lifted in the air. Its pitch never moves.
+	if (Music)
 	{
-		MusicBaseComponent->SetVolumeMultiplier(0.8f * MusicVolume);
-	}
-	if (MusicAirComponent)
-	{
-		MusicAirComponent->SetVolumeMultiplier(0.7f * MusicVolume * AudioMix.AirMusic);
+		Music->SetVolume(MusicVolume);
+		Music->SetAirAmount(AudioMix.AirMusic);
 	}
 }
 

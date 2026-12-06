@@ -1,7 +1,6 @@
 #include "UI/KiteSurfMainMenuGameMode.h"
+#include "Audio/MusicPlaylistComponent.h"
 #include "Sound/SoundBase.h"
-#include "Kismet/GameplayStatics.h"
-#include "Components/AudioComponent.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfMainMenuWidget.h"
 #include "Blueprint/UserWidget.h"
@@ -11,6 +10,10 @@ AKiteSurfMainMenuGameMode::AKiteSurfMainMenuGameMode()
 {
 	DefaultPawnClass = nullptr;
 	HUDClass = nullptr;
+
+	// Music for the menus: one track, so it loops rather than shuffles.
+	MenuMusic = CreateDefaultSubobject<UMusicPlaylistComponent>(TEXT("MenuMusic"));
+	MenuMusic->BaseLevel = 0.9f;
 }
 
 void AKiteSurfMainMenuGameMode::BeginPlay()
@@ -24,11 +27,13 @@ void AKiteSurfMainMenuGameMode::BeginPlay()
 	}
 
 	// Music for the menus, at the saved music volume.
-	if (USoundBase* Track = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/MU_Menu")))
+	if (USoundBase* Track = LoadObject<USoundBase>(nullptr, *KiteSurfMusic::MenuTrackPath()))
 	{
 		const UKiteSurfGameInstance* GI = Cast<UKiteSurfGameInstance>(World->GetGameInstance());
-		MenuMusic = UGameplayStatics::SpawnSound2D(this, Track, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+		MenuMusic->Tracks = { Track };
+		MenuMusic->SetAirAmount(1.0f);
 		SetMusicVolume(GI ? GI->MusicVolume : 0.6f);
+		MenuMusic->Play();
 	}
 
 	TSubclassOf<UUserWidget> ClassToSpawn = MainMenuWidgetClass ? MainMenuWidgetClass : TSubclassOf<UUserWidget>(UKiteSurfMainMenuWidget::StaticClass());
@@ -59,6 +64,6 @@ void AKiteSurfMainMenuGameMode::SetMusicVolume(float Volume)
 {
 	if (MenuMusic)
 	{
-		MenuMusic->SetVolumeMultiplier(0.9f * FMath::Clamp(Volume, 0.0f, 1.0f));
+		MenuMusic->SetVolume(Volume);
 	}
 }

@@ -240,6 +240,33 @@ FName CareerRules::ContinueStop(const FCareerSave& Save, const FCareerData& Data
 	return Furthest;
 }
 
+FName CareerRules::NextSession(const FCareerSave& Save, FName StopId, FName SessionId, const FCareerData& Data)
+{
+	const FCareerStopDef* Stop = Data.FindStop(StopId);
+	if (!Stop)
+	{
+		return NAME_None;
+	}
+	const int32 Num = Stop->Sessions.Num();
+	const int32 Current = Stop->Sessions.IndexOfByPredicate([SessionId](const FCareerSessionDef& S) { return S.Id == SessionId; });
+	for (int32 Step = 1; Step < Num; ++Step)
+	{
+		const FCareerSessionDef& Candidate = Stop->Sessions[(FMath::Max(Current, 0) + Step) % Num];
+		if (Candidate.Id == SessionId)
+		{
+			continue;
+		}
+		for (const FCareerGoal& Goal : Candidate.Goals)
+		{
+			if (!IsGoalBanked(Save, Goal.Id, Data))
+			{
+				return Candidate.Id;
+			}
+		}
+	}
+	return NAME_None;
+}
+
 float CareerRules::Completion(const FCareerSave& Save, const FCareerData& Data)
 {
 	int32 Total = 0;

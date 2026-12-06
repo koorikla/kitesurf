@@ -8,6 +8,12 @@
 #include "UI/KiteSurfSettingsWidget.h"
 #include "UI/KiteSurfGearWidget.h"
 #include "UI/KiteSurfSchoolWidget.h"
+#include "Career/CareerCatalog.h"
+#include "Career/CareerHUD.h"
+#include "Career/CareerRules.h"
+#include "Career/CareerSessionDirector.h"
+#include "Career/CareerSubsystem.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "School/LessonDirector.h"
 #include "School/SchoolOnboarding.h"
 #include "EngineUtils.h"
@@ -83,6 +89,32 @@ TArray<UKiteSurfPauseMenuWidget::FPauseEntry> UKiteSurfPauseMenuWidget::GetEntri
 		Entry.Kind = Kind;
 	};
 	Add(SlateResumeButton, TEXT("RESUME"), FText::FromString(TEXT("RESUME")), [this]() { OnResumeClicked(); }, EKiteMenuIcon::Play, EKiteButtonKind::Primary);
+	if (bCareerItems)
+	{
+		// A career session: RESUME, RETRY, GEAR, MAP, SETTINGS (docs/story.md section 7), and NEXT SESSION
+		// once the battery is dead, for a player with no finger for the results card's pills.
+		Add(SlateRetrySessionButton, TEXT("RETRY"), FText::FromString(TEXT("RETRY")), [this]() { OnRetrySessionClicked(); }, EKiteMenuIcon::Restart);
+		const ACareerSessionDirector* Session = GetCareerSession();
+		const UCareerSubsystem* Career = Session ? Session->GetCareerSubsystem() : nullptr;
+		if (Session && Career && Session->GetPhase() == ECareerSessionPhase::Finished
+			&& !CareerRules::NextSession(Career->GetSave(), Session->GetStopId(), Session->GetSessionId(), CareerCatalog::Get()).IsNone())
+		{
+			Add(SlateNextSessionButton, TEXT("NEXT SESSION"), FText::FromString(TEXT("NEXT SESSION")), [this]() { OnNextSessionClicked(); }, EKiteMenuIcon::Right);
+		}
+		Add(SlateGearButton, TEXT("GEAR"), FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); }, EKiteMenuIcon::Kite);
+		Add(SlateMapButton, TEXT("MAP"), FText::FromString(TEXT("MAP")), [this]() { OnMapClicked(); }, EKiteMenuIcon::Home);
+		Add(SlateSettingsButton, TEXT("SETTINGS"), FText::FromString(TEXT("SETTINGS")), [this]() { OnSettingsClicked(); }, EKiteMenuIcon::Settings);
+		if (WantsControlsItem())
+		{
+			const FText Title = UKiteSurfControlsWidget::GetTitle(KiteSurfMenuLayout::IsTouchUI());
+			Add(SlateControlsButton, Title.ToString(), Title, [this]() { OnControlsClicked(); }, EKiteMenuIcon::Help);
+		}
+		if (KiteSurfMenuLayout::ShouldShowQuit())
+		{
+			Add(SlateQuitButton, TEXT("QUIT"), FText::FromString(TEXT("QUIT")), [this]() { OnQuitClicked(); }, EKiteMenuIcon::Quit, EKiteButtonKind::Quiet);
+		}
+		return Entries;
+	}
 	Add(SlateRestartButton, TEXT("RESTART"), FText::FromString(TEXT("RESTART")), [this]() { OnRestartClicked(); }, EKiteMenuIcon::Restart);
 	Add(SlateGearButton, TEXT("GEAR"), FText::FromString(TEXT("GEAR")), [this]() { OnGearClicked(); }, EKiteMenuIcon::Kite);
 	Add(SlateSessionButton, TEXT("BEST-THREE SESSION"), FText::FromString(TEXT("BEST-THREE SESSION (90 s)")), [this]() { OnSessionClicked(); }, EKiteMenuIcon::Timer);
@@ -121,6 +153,7 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 		return Super::RebuildWidget();
 	}
 	bLessonItems = GetRunningLesson() != nullptr;
+	bCareerItems = GetCareerSession() != nullptr;
 
 	// Sized for the screen (KiteSurfMenuLayout). The items fill as many columns as the height
 	// needs: one on a desktop, two on a phone in landscape, where a single column of thumb-sized
@@ -129,7 +162,10 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 	const TArray<FPauseEntry> Entries = GetEntries();
 	const float Gap = Layout.bTouch ? 5.0f : 6.0f;
 	const float ItemHeight = FMath::Max(Layout.MinTarget, 44.0f) + 2.0f * Gap;
-	const float TitleHeight = (Layout.bTouch ? 64.0f : 90.0f) + 24.0f; // and the panel's padding
+	// A career session's goals stand between the title and the items.
+	float GoalsHeight = 0.0f;
+	const TSharedRef<SWidget> Goals = BuildCareerGoals(Layout.bTouch, GoalsHeight);
+	const float TitleHeight = (Layout.bTouch ? 64.0f : 90.0f) + 24.0f + GoalsHeight; // and the panel's padding
 	// Never more columns than fit across: the list scrolls down instead of running off the side.
 	const float ColumnGap = 14.0f;
 	const float PanelSidePadding = 25.0f;
@@ -189,6 +225,12 @@ TSharedRef<SWidget> UKiteSurfPauseMenuWidget::RebuildWidget()
 		.HAlign(HAlign_Center)
 		[
 			KiteSurfMenuStyle::MakeTitle(FText::FromString(TEXT("PAUSED")), Layout.bTouch ? 30 : 34)
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.HAlign(HAlign_Center)
+		[
+			Goals
 		]
 		+ SVerticalBox::Slot()
 		.FillHeight(1.0f)
@@ -492,6 +534,137 @@ void UKiteSurfPauseMenuWidget::OnFreeRideClicked()
 	OnResumeClicked();
 }
 
+ACareerSessionDirector* UKiteSurfPauseMenuWidget::GetCareerSession() const
+{
+	return ACareerSessionDirector::FindInWorld(GetWorld());
+}
+
+TArray<FString> UKiteSurfPauseMenuWidget::GetCareerGoalLines() const
+{
+	TArray<FString> Lines;
+	const FCareerHUDView View = CareerHUD::BuildView(CareerHUD::Gather(GetCareerSession()));
+	for (const FCareerGoalLine& Goal : View.PauseGoals)
+	{
+		Lines.Add(FString::Printf(TEXT("%s  %s%s%s"), *Goal.Tier, *Goal.Title, Goal.Status.IsEmpty() ? TEXT("") : TEXT("  "), *Goal.Status));
+	}
+	return Lines;
+}
+
+TSharedRef<SWidget> UKiteSurfPauseMenuWidget::BuildCareerGoals(bool bTouch, float& OutHeight) const
+{
+	OutHeight = 0.0f;
+	const FCareerHUDView View = CareerHUD::BuildView(CareerHUD::Gather(GetCareerSession()));
+	if (View.PauseGoals.Num() == 0)
+	{
+		return SNullWidget::NullWidget;
+	}
+	const int32 Font = bTouch ? 13 : 12;
+	const float RowHeight = Font + 10.0f;
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	List->AddSlot()
+	.AutoHeight()
+	.HAlign(HAlign_Center)
+	.Padding(0.0f, 0.0f, 0.0f, 4.0f)
+	[
+		SNew(STextBlock)
+		.Text(FText::FromString(View.PauseTitle))
+		.Font(FCoreStyle::GetDefaultFontStyle("Bold", Font))
+		.ColorAndOpacity(KiteHUDPalette::InkDim)
+	];
+	for (const FCareerGoalLine& Goal : View.PauseGoals)
+	{
+		// The tier, the goal, and at the right banked (gold) or the best so far (dim).
+		List->AddSlot()
+		.AutoHeight()
+		.Padding(0.0f, 1.0f)
+		[
+			SNew(SBox)
+			.HeightOverride(RowHeight)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				[
+					SNew(SBox)
+					.WidthOverride(Font * 6.2f)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(Goal.Tier))
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", Font - 2))
+						.ColorAndOpacity(Goal.bBanked ? KiteHUDPalette::Gold : KiteHUDPalette::InkDim)
+					]
+				]
+				+ SHorizontalBox::Slot()
+				.FillWidth(1.0f)
+				.VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Goal.Title))
+					.Font(FCoreStyle::GetDefaultFontStyle(Goal.bBanked ? "Regular" : "Bold", Font))
+					.ColorAndOpacity(Goal.bBanked ? KiteHUDPalette::InkDim : KiteHUDPalette::Ink)
+					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(12.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Goal.Status))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", Font - 1))
+					.ColorAndOpacity(Goal.bBanked ? KiteHUDPalette::Gold : KiteHUDPalette::InkDim)
+				]
+			]
+		];
+	}
+	OutHeight = (Font + 10.0f) + View.PauseGoals.Num() * (RowHeight + 2.0f) + (bTouch ? 6.0f : 12.0f);
+	return SNew(SBox)
+		.WidthOverride(bTouch ? 410.0f : 380.0f)
+		.Padding(FMargin(0.0f, 0.0f, 0.0f, bTouch ? 6.0f : 12.0f))
+		[
+			List
+		];
+}
+
+void UKiteSurfPauseMenuWidget::OnRetrySessionClicked()
+{
+	if (ACareerSessionDirector* Session = GetCareerSession())
+	{
+		Session->Retry();
+	}
+	OnResumeClicked();
+}
+
+void UKiteSurfPauseMenuWidget::OnNextSessionClicked()
+{
+	ACareerSessionDirector* Session = GetCareerSession();
+	UCareerSubsystem* Career = Session ? Session->GetCareerSubsystem() : nullptr;
+	if (Career)
+	{
+		const FName StopId = Session->GetStopId();
+		const FName Next = CareerRules::NextSession(Career->GetSave(), StopId, Session->GetSessionId(), CareerCatalog::Get());
+		if (!Next.IsNone())
+		{
+			Career->StartSession(StopId, Next, true);
+		}
+	}
+	OnResumeClicked();
+}
+
+void UKiteSurfPauseMenuWidget::OnMapClicked()
+{
+	ACareerSessionDirector* Session = GetCareerSession();
+	UCareerSubsystem* Career = Session ? Session->GetCareerSubsystem() : nullptr;
+	UWorld* World = GetWorld();
+	// Unpaused first: the session ends and the level changes.
+	OnResumeClicked();
+	if (Career)
+	{
+		Career->LeaveForMap(World);
+	}
+}
+
 USchoolOnboardingSubsystem* UKiteSurfPauseMenuWidget::GetOnboarding() const
 {
 	const UWorld* World = GetWorld();
@@ -565,6 +738,7 @@ void UKiteSurfPauseMenuWidget::BuildNavigation()
 		KiteSurfMenuStyle::PlayMenuSound(this, Action == FKiteMenuNavigator::EAction::Activated ? EKiteMenuSound::Select : EKiteMenuSound::Move);
 	};
 	bLessonItems = GetRunningLesson() != nullptr;
+	bCareerItems = GetCareerSession() != nullptr;
 	MenuItemNames.Reset();
 	for (const FPauseEntry& Entry : GetEntries())
 	{

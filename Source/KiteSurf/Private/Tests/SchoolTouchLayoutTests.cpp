@@ -1,9 +1,11 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
+#include "Career/CareerHUD.h"
 #include "School/LessonCatalog.h"
 #include "School/LessonHUD.h"
 #include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfInputHints.h"
+#include "UI/KiteSurfJumpGuide.h"
 #include "UI/KiteSurfTouchInput.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -458,6 +460,120 @@ bool FKiteSurfSchoolResultCardButtonsClearTouch::RunTest(const FString& Paramete
 				for (int32 J = I + 1; J < G.Buttons.Num(); ++J)
 				{
 					TestFalse(FString::Printf(TEXT("%s: buttons %d and %d are apart"), *Where, I, J), B.Intersect(G.Buttons[J]) && B.Overlap(G.Buttons[J]).GetArea() > 0.5);
+				}
+			}
+		}
+	}
+	return true;
+}
+
+// The career session's HUD (docs/story.md CR3) on an iPhone (2622 x 1206, the island either side), an iPad
+// Pro 13 (2752 x 2064) and the desktop stand-ins: the battery row and the results card keep clear of every
+// touch control, the gauges and the jump guide's pill, and the card's pills are at least 44 pt tall.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfHUDCareerClearsTouch, "KiteSurf.HUD.CareerRowAndCardClearTouchControls", SchoolTouchLayoutTest::Flags)
+
+bool FKiteSurfHUDCareerClearsTouch::RunTest(const FString& Parameters)
+{
+	using namespace SchoolTouchLayoutTest;
+	FCareerHUDInput In;
+	In.Phase = ECareerSessionPhase::Running;
+	In.StopTitle = TEXT("Mirror Lagoon");
+	In.SessionTitle = TEXT("Something with a grab");
+	In.BatterySeconds = 150.0f;
+	In.BatteryLeft = 134.0f;
+	In.Score = 112.3f;
+	const TCHAR* Titles[] = { TEXT("Jump 3 m"), TEXT("Any grab"), TEXT("Hold a grab 1.5 s"), TEXT("Three different grabs in one battery"), TEXT("Beat Brock's clip") };
+	const ECareerTier Tiers[] = { ECareerTier::WarmUp, ECareerTier::WarmUp, ECareerTier::Solid, ECareerTier::Solid, ECareerTier::Sick };
+	for (int32 I = 0; I < 5; ++I)
+	{
+		FCareerHUDGoal& G = In.Goals.AddDefaulted_GetRef();
+		G.Id = FName(*FString::Printf(TEXT("G%d"), I));
+		G.Title = Titles[I];
+		G.Tier = Tiers[I];
+		G.bBanked = G.bBankedThisRun = I < 4;
+	}
+	const FCareerHUDView Running = CareerHUD::BuildView(In);
+	// The fullest card: three jumps, four goals banked in the run, a tier, Brock's bar and all three pills.
+	In.Phase = ECareerSessionPhase::Finished;
+	In.CountingJumps = { TEXT("Backside 1 to blind  12.4 m  48.1"), TEXT("Back roll Indy  9.8 m  36.0"), TEXT("Front roll  8.1 m  28.2") };
+	In.bNewBest = true;
+	In.FollowersBefore = 11980;
+	In.FollowersNow = 13500;
+	In.TierBefore = TEXT("Gustline flow rider");
+	In.TierNow = TEXT("Gustline team");
+	In.bHasRival = true;
+	In.RivalValue = 75.0f;
+	In.RivalUnit = TEXT("pts");
+	In.bHasNext = true;
+	const FCareerHUDView Finished = CareerHUD::BuildView(In);
+
+	for (const FLayoutCase& Case : LayoutCases)
+	{
+		for (const EKiteTouchKiteMode Mode : { EKiteTouchKiteMode::Tilt, EKiteTouchKiteMode::Drag })
+		{
+			const FScreens S = Lay(Case, Mode);
+			const FKiteHUDLayout& L = S.HUD;
+			const FString Where = FString::Printf(TEXT("%s, %s"), Case.Name, Mode == EKiteTouchKiteMode::Tilt ? TEXT("tilt") : TEXT("drag"));
+			auto ToView = [&](const FVector2D& CanvasPoint) { return KiteTouch::HUDCanvasToView(CanvasPoint, S.Canvas, Case.View, Case.Insets, Case.PixelsPerUnit); };
+			auto CheckClear = [&](const FString& What, const FBox2D& CanvasBox)
+			{
+				const FBox2D Box(ToView(CanvasBox.Min), ToView(CanvasBox.Max));
+				for (int32 B = 0; B < UE_ARRAY_COUNT(AllButtons); ++B)
+				{
+					if (!S.Touch.IsButtonShown(AllButtons[B]))
+					{
+						continue;
+					}
+					TestTrue(FString::Printf(TEXT("%s: the %s is clear of the %s button"), *Where, *What, ButtonNames[B]),
+						DistanceToBox(S.Touch.GetLayout().Centre(AllButtons[B]), Box) >= S.Touch.GetLayout().Radius(AllButtons[B]));
+				}
+				TestTrue(FString::Printf(TEXT("%s: the %s is clear of the BOARD stick"), *Where, *What), DistanceToBox(S.Touch.GetLayout().BoardStickHome, Box) >= S.Touch.GetLayout().StickIdleRadius);
+				if (Mode == EKiteTouchKiteMode::Drag)
+				{
+					TestTrue(FString::Printf(TEXT("%s: the %s is clear of the KITE stick"), *Where, *What), DistanceToBox(S.Touch.GetLayout().KiteStickHome, Box) >= S.Touch.GetLayout().StickIdleRadius);
+				}
+				TestFalse(FString::Printf(TEXT("%s: the %s overlaps no reserved box"), *Where, *What), L.OverlapsReserved(CanvasBox));
+				for (const FBox2D& Gauge : L.GetGaugeBoxes())
+				{
+					TestFalse(FString::Printf(TEXT("%s: the %s is clear of the HUD's gauges"), *Where, *What), Gauge.Intersect(CanvasBox) && Gauge.Overlap(CanvasBox).GetArea() > 1.0);
+				}
+				TestTrue(FString::Printf(TEXT("%s: the %s is on the screen (%.0f,%.0f to %.0f,%.0f of %.0f x %.0f)"), *Where, *What, CanvasBox.Min.X, CanvasBox.Min.Y, CanvasBox.Max.X, CanvasBox.Max.Y, L.Screen.X, L.Screen.Y),
+					CanvasBox.Min.X >= 0.0 && CanvasBox.Min.Y >= 0.0 && CanvasBox.Max.X <= L.Screen.X && CanvasBox.Max.Y <= L.Screen.Y);
+			};
+			// Where the jump guide's pill goes (PR #156), the lowest thing in the bottom-centre stack.
+			const FBox2D Guide = KiteJumpGuide::Place(L, KiteJumpGuide::ContentSize(L, KiteHUDDraw::TextSize(TEXT("SEND"), L.Px(KiteHUDType::Title), EKiteHUDFont::Bold)));
+
+			const FCareerRowGeometry Row = CareerHUD::ComputeRow(Running, L);
+			if (TestTrue(FString::Printf(TEXT("%s: the battery row is laid out"), *Where), Row.IsValid()))
+			{
+				CheckClear(TEXT("battery row"), Row.Box);
+				TestTrue(FString::Printf(TEXT("%s: the row is in the top third (%.0f of %.0f)"), *Where, Row.Box.Max.Y, L.Screen.Y), Row.Box.Max.Y <= L.Screen.Y / 3.0);
+				TestFalse(FString::Printf(TEXT("%s: the row is clear of the jump guide"), *Where), Guide.Intersect(Row.Box));
+				TestEqual(FString::Printf(TEXT("%s: five pips"), *Where), Row.PipCentres.Num(), 5);
+			}
+
+			const float PixelsPerPoint = Case.bPlatformSafeZone ? Case.PixelsPerUnit : 1.5f;
+			const float MinH = LessonHUD::CardButtonMinHeight(L.Scale, PixelsPerPoint);
+			const FCareerCardGeometry Card = CareerHUD::ComputeCard(Finished, L, MinH);
+			if (!TestTrue(FString::Printf(TEXT("%s: the results card is laid out with its three pills"), *Where), Card.IsValid() && Card.Buttons.Num() == 3))
+			{
+				continue;
+			}
+			CheckClear(TEXT("results card"), Card.Card);
+			TestTrue(FString::Printf(TEXT("%s: the card is inside the safe area (top %.0f, safe %.0f)"), *Where, Card.Card.Min.Y, L.Safe.Min.Y), Card.Card.Min.Y >= L.Safe.Min.Y - 0.5);
+			TestTrue(FString::Printf(TEXT("%s: the card ends above the jump guide's pill (%.0f, pill from %.0f)"), *Where, Card.Card.Max.Y, Guide.Min.Y), Card.Card.Max.Y <= Guide.Min.Y);
+			TestTrue(FString::Printf(TEXT("%s: Brock's bar is on the card"), *Where), Card.RivalBar.bIsValid && Card.Card.IsInside(Card.RivalBar.Min) && Card.Card.IsInside(Card.RivalBar.Max));
+			for (int32 I = 0; I < Card.Buttons.Num(); ++I)
+			{
+				const FBox2D& B = Card.Buttons[I];
+				TestTrue(FString::Printf(TEXT("%s: pill %d is at least 44 pt tall (%.1f pt)"), *Where, I, B.GetSize().Y / PixelsPerPoint), B.GetSize().Y / PixelsPerPoint >= 44.0 - 0.01);
+				TestTrue(FString::Printf(TEXT("%s: pill %d is at least 44 pt wide (%.1f pt)"), *Where, I, B.GetSize().X / PixelsPerPoint), B.GetSize().X / PixelsPerPoint >= 44.0 - 0.01);
+				TestTrue(FString::Printf(TEXT("%s: pill %d is on the card"), *Where, I), Card.Card.IsInside(B.Min) && Card.Card.IsInside(B.Max));
+				TestTrue(FString::Printf(TEXT("%s: pill %d is under Brock's bar"), *Where, I), B.Min.Y >= Card.RivalBar.Max.Y);
+				TestFalse(FString::Printf(TEXT("%s: pill %d overlaps no touch control"), *Where, I), L.OverlapsReserved(B));
+				for (int32 J = I + 1; J < Card.Buttons.Num(); ++J)
+				{
+					TestFalse(FString::Printf(TEXT("%s: pills %d and %d are apart"), *Where, I, J), B.Intersect(Card.Buttons[J]) && B.Overlap(Card.Buttons[J]).GetArea() > 0.5);
 				}
 			}
 		}

@@ -219,6 +219,32 @@ const FCareerSessionDef* UCareerSubsystem::FindSessionByText(const FCareerStopDe
 	return Stop.Sessions.IsValidIndex(Number - 1) ? &Stop.Sessions[Number - 1] : nullptr;
 }
 
+void UCareerSubsystem::OpenMap()
+{
+	LeaveForMap(nullptr);
+}
+
+void UCareerSubsystem::LeaveForMap(UWorld* World)
+{
+	if (!World)
+	{
+		const UGameInstance* GameInstance = GetGameInstance();
+		World = GameInstance ? GameInstance->GetWorld() : nullptr;
+	}
+	if (!World)
+	{
+		return;
+	}
+	ClearPendingSession();
+	ACareerSessionDirector::EndAllInWorld(World);
+	UE_LOG(LogKiteCareer, Display, TEXT("Career: MAP (the main menu until CR4's map)"));
+	if (bTravelEnabled && World->IsGameWorld())
+	{
+		UGameplayStatics::SetGamePaused(World, false);
+		UGameplayStatics::OpenLevel(World, FName(TEXT("L_MainMenu")));
+	}
+}
+
 bool UCareerSubsystem::StartSession(FName StopId, FName SessionId, bool bIgnoreLocks)
 {
 	const FCareerData& Data = CareerCatalog::Get();
@@ -320,11 +346,11 @@ namespace CareerConsole
 			UCareerSubsystem* Career = FindPlayedCareer(World);
 			if (!Career || !Args.IsValidIndex(0))
 			{
-				UE_LOG(LogKiteCareer, Warning, TEXT("%s"), Career ? TEXT("Usage: kitesurf.Career <stop> <session> [force] | retry | exit | status") : TEXT("kitesurf.Career: no game running"));
+				UE_LOG(LogKiteCareer, Warning, TEXT("%s"), Career ? TEXT("Usage: kitesurf.Career <stop> <session> [force] | retry | exit | status | battery <s> | map") : TEXT("kitesurf.Career: no game running"));
 				return;
 			}
 			const FString Verb = Args[0].ToLower();
-			if (Verb == TEXT("retry") || Verb == TEXT("exit") || Verb == TEXT("status"))
+			if (Verb == TEXT("retry") || Verb == TEXT("exit") || Verb == TEXT("status") || Verb == TEXT("battery") || Verb == TEXT("map"))
 			{
 				ACareerSessionDirector* Director = ACareerSessionDirector::FindInWorld(Career->GetGameInstance() ? Career->GetGameInstance()->GetWorld() : nullptr);
 				if (!Director)
@@ -339,6 +365,15 @@ namespace CareerConsole
 				else if (Verb == TEXT("retry"))
 				{
 					Director->Retry();
+				}
+				else if (Verb == TEXT("battery"))
+				{
+					// A short battery, to look at the results card.
+					Director->RestartWithBattery(Args.IsValidIndex(1) ? FCString::Atof(*Args[1]) : 20.0f);
+				}
+				else if (Verb == TEXT("map"))
+				{
+					Career->OpenMap();
 				}
 				else
 				{

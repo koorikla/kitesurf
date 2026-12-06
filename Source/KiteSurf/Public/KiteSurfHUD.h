@@ -5,6 +5,7 @@
 #include "BoardMovementComponent.h"
 #include "Tricks/TrickTypes.h"
 #include "School/LessonHUD.h"
+#include "Career/CareerHUD.h"
 #include "UI/KiteSurfHUDStyle.h"
 #include "UI/KiteSurfJumpGuide.h"
 #include "KiteSurfHUD.generated.h"
@@ -515,15 +516,63 @@ protected:
 	FLessonHUDLayer LessonLayer;
 	mutable TWeakObjectPtr<ALessonDirector> CachedLessonDirector;
 
-	// --- Career session (docs/story.md CR2): one status line until CR3's session HUD. ---
+	// --- Career session (docs/story.md section 7, CR3): the battery row, the bank lines and the results card. ---
+public:
+	/**
+	 * Reads the career session in this world into the view (CareerHUD::Gather and BuildView), ages the
+	 * results card and queues the notices: a goal banked ("SOLID: Back roll"), a counted goal's progress
+	 * ("Three different grabs  2 / 3"), the session's start. A notice waits while the rider is in the air and
+	 * each holds the notice lane for two seconds. DrawHUD calls it every frame; tests call it with no Canvas.
+	 */
+	void UpdateCareerLayer(float DeltaTime);
+
+	const FCareerHUDView& GetCareerView() const { return CareerView; }
+	/** Career notices waiting for the notice lane. */
+	const TArray<FString>& GetCareerNoticeQueue() const { return CareerNoticeQueue; }
+
+	/** What a pill of the results card does: RETRY, NEXT (the stop's next session with goals to bank) or MAP. True when it did something. */
+	bool HandleCareerAction(ECareerCardAction Action);
+
+	/** Places the results card for a layout without drawing (tests); GetCardButtonViewBox then has its pills. The viewport is taken to be the Canvas. */
+	void LayOutCareerCard(const FKiteHUDLayout& InLayout, float MinButtonHeight);
+	const FCareerCardGeometry& GetCareerCardGeometry() const { return CareerCardGeometry; }
+
+	// --- The card on screen, the lesson's or the career's (one mode at a time): what SKiteLessonCardInput makes tappable. ---
+
+	/** Button Index of the card that is up, as fractions of the viewport; invalid when there is none. */
+	FBox2D GetCardButtonViewBox(int32 Index) const;
+	/** The card that is up takes taps now. */
+	bool IsCardInputLive() const;
+	/** Presses button Index of the card that is up. True when it did something. */
+	bool PressCardButton(int32 Index);
+
+protected:
 	/** The career session director with a session on in this world, or null. */
 	class ACareerSessionDirector* FindCareerDirector() const;
-	/** The director's status line as a row at the top centre, and its newest notice on the notice line. */
-	void DrawCareerSession(float ScreenW);
+	/** Draws the battery row; returns its bottom (Top when there is none). */
+	float DrawCareerRow(float Top);
+	/** Draws the results card and keeps its pills' places for SKiteLessonCardInput. */
+	void DrawCareerCard();
+	bool IsCareerCardInputLive() const;
 	mutable TWeakObjectPtr<class ACareerSessionDirector> CachedCareerDirector;
-	/** The career notice last shown: the director it came from and its serial. */
-	TWeakObjectPtr<class ACareerSessionDirector> SeenCareerNoticeDirector;
-	int32 SeenCareerNoticeSerial = 0;
+	FCareerHUDView CareerView;
+	FCareerHUDInput CareerInput;
+	FCareerCardGeometry CareerCardGeometry;
+	uint64 CareerCardFrame = 0;
+	/** The run the HUD's career state belongs to: the director and its run serial. */
+	TWeakObjectPtr<class ACareerSessionDirector> SeenCareerDirector;
+	int32 SeenCareerRunSerial = -1;
+	/** The goals whose bank line has been said in this run. */
+	TSet<FName> SeenCareerBanked;
+	/** Each goal's number when last looked at, for the progress lines. */
+	TMap<FName, float> SeenCareerValues;
+	TArray<FString> CareerNoticeQueue;
+	/** Seconds the notice lane is still held by the last career notice. */
+	float CareerNoticeHold = 0.0f;
+	/** Seconds the results card has been up. */
+	float CareerResultsAge = 0.0f;
+	/** Seconds since a goal last banked (the pips swell). */
+	float CareerPipAge = 100.0f;
 	/** The rider's input component the lesson actions are bound on. */
 	TWeakObjectPtr<UInputComponent> LessonInputComponent;
 	/** Binds the lesson actions to the rider's existing jump and reset actions, beside the rider's own handlers. */

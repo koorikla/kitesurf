@@ -894,7 +894,13 @@ float FKiteTiltBar::GetSteer(const FVector& ScreenUp) const
 	}
 	FMotionBarMapping Scaled = Mapping;
 	Scaled.SteerFullDeg = FMath::Max(Mapping.SteerFullDeg / FMath::Max(Sensitivity, 0.1f), Mapping.SteerDeadzoneDeg + 1.0f);
-	return Scaled.GetSteer(KiteTilt::RollDeg(ScreenUp));
+	return SteerCurve(Scaled.GetSteer(KiteTilt::RollDeg(ScreenUp)));
+}
+
+float FKiteTiltBar::SteerCurve(float LinearSteer)
+{
+	const float A = FMath::Clamp(FMath::Abs(LinearSteer), 0.0f, 1.0f);
+	return FMath::Sign(LinearSteer) * A * (SteerCurveLinearShare + (1.0f - SteerCurveLinearShare) * A);
 }
 
 float FKiteTiltBar::GetSheet(const FVector& ScreenUp) const

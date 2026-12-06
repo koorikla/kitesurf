@@ -416,8 +416,9 @@ bool FKiteSurfSteeringResponseFrameRateIndependent::RunTest(const FString& Param
 // you don't want to turn it a full 45 degrees"). A roll goes through FKiteTiltBar, into the steer action
 // as the touch controls inject it (KiteTouch::UnshapeStickSteer), through the rider's ShapeStickSteer,
 // and after the dead time it is the bar at the kite, unchanged: shaped once, not attenuated. The full
-// bar is a 16 deg roll with 2 deg either side of the hold doing nothing (was 28 and 3: a 15 deg roll was
-// 0.48 of the bar, and the assist flew that as a gentle heading). Tilt Sensitivity still scales it.
+// bar is a 22 deg roll with 3 deg either side of the hold doing nothing, and between them the tilt's
+// own curve (FKiteTiltBar::SteerCurve) keeps a nudge gentle (playtest: "too easy to loop accidentally";
+// was 16 and 2, linear: a 9 deg roll was half the bar). Tilt Sensitivity still scales the full-lock roll.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTiltRollReachesTheKite, "KiteSurf.Tilt.RollReachesTheKite", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FKiteSurfTiltRollReachesTheKite::RunTest(const FString& Parameters)
@@ -446,25 +447,30 @@ bool FKiteSurfTiltRollReachesTheKite::RunTest(const FString& Parameters)
 		TestNearlyEqual(*FString::Printf(TEXT("%s: and so is the bar at the kite (GetAppliedSteer)"), *At), F.Kite->GetAppliedSteer(), Expected, 1e-3f);
 	};
 
-	auto Expected = [](float RollDeg, float FullDeg) { return FMath::Sign(RollDeg) * FMath::Clamp((FMath::Abs(RollDeg) - 2.0f) / (FullDeg - 2.0f), 0.0f, 1.0f); };
-	for (const float Roll : { 5.0f, 9.0f, 12.0f, 15.0f, 16.0f, 25.0f, -15.0f })
+	auto Expected = [](float RollDeg, float FullDeg)
 	{
-		RollToKite(1.0f, Roll, Expected(Roll, 16.0f));
+		const float Linear = FMath::Sign(RollDeg) * FMath::Clamp((FMath::Abs(RollDeg) - 3.0f) / (FullDeg - 3.0f), 0.0f, 1.0f);
+		return FKiteTiltBar::SteerCurve(Linear);
+	};
+	for (const float Roll : { 7.0f, 9.0f, 12.0f, 15.0f, 22.0f, 30.0f, -15.0f })
+	{
+		RollToKite(1.0f, Roll, Expected(Roll, 22.0f));
 	}
 	// Half as sensitive: the full bar needs twice the roll; twice as sensitive, half (the deadzone is not scaled).
-	RollToKite(0.5f, 15.0f, Expected(15.0f, 32.0f));
-	RollToKite(2.0f, 6.0f, Expected(6.0f, 8.0f));
-	RollToKite(2.0f, 9.0f, 1.0f);
+	RollToKite(0.5f, 20.0f, Expected(20.0f, 44.0f));
+	RollToKite(2.0f, 8.0f, Expected(8.0f, 11.0f));
+	RollToKite(2.0f, 12.0f, 1.0f);
 
-	// What a 15 deg roll was before: FMotionBarMapping at the old 28 deg full lock, 3 deg deadzone.
+	// What a 9 deg roll was before: linear, 16 deg full lock, 2 deg deadzone.
 	FMotionBarMapping Old;
-	Old.SteerFullDeg = 28.0f;
-	Old.SteerDeadzoneDeg = 3.0f;
-	const float OldAt15 = Old.GetSteer(15.0f);
-	AddInfo(FString::Printf(TEXT("15 deg of roll: %.2f of the bar before, %.2f now"), OldAt15, Expected(15.0f, 16.0f)));
-	TestTrue(TEXT("A 15 deg roll is nearly the whole bar now, about twice what it was"), Expected(15.0f, 16.0f) >= 0.9f && OldAt15 < 0.5f);
-	TestEqual(TEXT("The defaults are those"), FKiteTiltBar::BaseSteerFullDeg, 16.0f);
-	TestEqual(TEXT("(deadzone)"), FKiteTiltBar::BaseSteerDeadzoneDeg, 2.0f);
+	Old.SteerFullDeg = 16.0f;
+	Old.SteerDeadzoneDeg = 2.0f;
+	const float OldAt9 = Old.GetSteer(9.0f);
+	AddInfo(FString::Printf(TEXT("9 deg of roll: %.2f of the bar before, %.2f now"), OldAt9, Expected(9.0f, 22.0f)));
+	TestTrue(TEXT("A 9 deg nudge is under a quarter of the bar now, under half what it was"), Expected(9.0f, 22.0f) < 0.25f && OldAt9 >= 0.5f);
+	TestNearlyEqual(TEXT("Full lock is still the whole bar"), Expected(22.0f, 22.0f), 1.0f, 1e-4f);
+	TestEqual(TEXT("The defaults are those"), FKiteTiltBar::BaseSteerFullDeg, 22.0f);
+	TestEqual(TEXT("(deadzone)"), FKiteTiltBar::BaseSteerDeadzoneDeg, 3.0f);
 	return true;
 }
 

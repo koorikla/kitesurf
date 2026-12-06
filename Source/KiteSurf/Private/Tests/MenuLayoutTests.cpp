@@ -1,3 +1,6 @@
+#include "Misc/Build.h" // WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS // the whole file: tests are not built into Shipping
+
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "UI/KiteSurfMenuLayout.h"
@@ -372,3 +375,5 @@ bool FKiteSurfControlsScreenTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+#endif // WITH_DEV_AUTOMATION_TESTS (whole file)

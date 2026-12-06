@@ -857,6 +857,51 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
 	float AirLoopMinSteeringFlowMS;
 
+	/**
+	 * A loop in the air comes round before the water: thrown with less than a whole turn's time left
+	 * in the fall, it turns as fast as it takes to bring the nose round this long before touchdown
+	 * (s; the fall is timed once, as the loop is thrown, the way the landing approach times it:
+	 * AirHangGravityFactor), so the bar is centred and the kite caught as the board touches. It is what lets the size for a light wind
+	 * loop: the 10 m^2 in 18 kn is 2.4 s in the air, and its loop from the apex took longer than the
+	 * 1.3 s left. 0 is off. Tuned between two failures: at 0.1 s the 18 kn loop from the apex does not
+	 * come round, at 0.25 s the 20 kn loop jump is hurried too and pulls 2.33 BW, not 2.52. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float AirLoopRoundBeforeWaterSeconds;
+
+	/**
+	 * The most that hurry turns the loop, as a multiple of its turn rate at AirLoopMinSteeringFlowMS:
+	 * a big kite still loops slower than a small one, and a loop thrown too late for this does not
+	 * come round. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "1.0"))
+	float AirLoopMaxHurry;
+
+	/**
+	 * A loop is pulled out above the water: while the nose points down the loop turns at least as
+	 * fast as brings it level this far above the water (cm), from the kite's speed and height. A
+	 * small kite's loop fits under it and is not touched; the 17 m^2 in 12 kn turns on a 7 m radius
+	 * from 15 m up and went into the water. 0 is off. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float LoopPullOutClearanceCm;
+
+	/** The most the pull-out turns the loop, as a multiple of the turn rate the bar gives it. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "1.0"))
+	float LoopPullOutMaxHurry;
+
+	/** The pull-out only helps a loop thrown from this elevation (deg) or higher: looping a low kite still puts it in the water. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float LoopPullOutMinElevationDeg;
+
+	/**
+	 * A loop in the air flies in at least this wind (m/s), whole through the loop and fading with the
+	 * catch after it (AirLoopCatchWindM): the yank a player feels in 18 kn on the 10 m^2 or 12 kn on the
+	 * 17 m^2. From 20 kn (10.3 m/s) up it changes nothing. Arcade assist; 0 is off. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float AirLoopMinWindMS;
+
 	/** True while the landing approach is flying the kite forward (LandingApproachSeconds). */
 	UFUNCTION(BlueprintPure, Category = "Kite")
 	bool IsLandingApproach() const { return bLandingApproach; }
@@ -1189,6 +1234,10 @@ protected:
 	float SecondsSinceRiderAirborne = 1000.0f;
 	bool bLooping;
 	float LoopSide;
+	/** The turn rate (rad/s) a loop thrown in the air needs to come round before the water; 0 when it has the time (AirLoopRoundBeforeWaterSeconds). */
+	float AirLoopRoundRateRadS;
+	/** The kite's elevation (deg) as the loop was thrown (LoopPullOutMinElevationDeg). */
+	float LoopStartElevationDeg = 90.0f;
 	/** Seconds since the last loop in this flight ended (0 while looping; large when none was thrown): the catch fades with it (AirLoopCatchWindM). */
 	float SecondsSinceAirLoop = 1000.0f;
 	/** The kite's clock at the last ComputeSteering, for its rate round the clock (ZenithReturnLeadSeconds). */

@@ -119,6 +119,12 @@ UKiteComponent::UKiteComponent()
 	AirLoopMaxFeltDriftShare = 0.35f;
 	AirLoopCatchWindM = 21.0f;
 	AirLoopMinSteeringFlowMS = 18.0f;
+	AirLoopRoundBeforeWaterSeconds = 0.18f;
+	AirLoopMaxHurry = 1.5f;
+	LoopPullOutClearanceCm = 300.0f;
+	LoopPullOutMaxHurry = 2.0f;
+	LoopPullOutMinElevationDeg = 30.0f;
+	AirLoopMinWindMS = 10.0f;
 	bLowParkAssist = false;
 	LowParkElevationDeg = 45.0f;
 	LowParkHighFallSinkMS = 8.0f;
@@ -159,6 +165,7 @@ UKiteComponent::UKiteComponent()
 	bLoopHeld = false;
 	bLooping = false;
 	LoopSide = 0.0f;
+	AirLoopRoundRateRadS = 0.0f;
 	LoopClockDeg = 35.0f;
 	WaterLoopFullBarThreshold = 0.85f;
 	AirLoopFullBarThreshold = 0.85f;
@@ -892,6 +899,18 @@ float UKiteComponent::ComputeSteering(float DeltaTime, float Bar, const FVector&
 	{
 		bLooping = true;
 		LoopSide = SteerSide;
+		LoopStartElevationDeg = GetElevationDeg();
+		// A loop thrown in the air with less than a turn's time left in the fall is flown fast enough to
+		// come round before the water (AirLoopRoundBeforeWaterSeconds). It is decided here, once: a
+		// loop that hurried more as the rider sank would spin in place, pull less and sink them faster.
+		AirLoopRoundRateRadS = 0.0f;
+		if (bRiderAirborne && AirLoopRoundBeforeWaterSeconds > 0.0f && RiderHeightAboveWaterCm >= 0.0f)
+		{
+			const float FallCmS2 = FMath::Max(AirHangGravityFactor, 0.05f) * GravityMS2 * CmPerM;
+			const float UpCmS = static_cast<float>(RiderVelocity.Z);
+			const float SecondsToWater = (UpCmS + FMath::Sqrt(FMath::Square(UpCmS) + 2.0f * FallCmS2 * RiderHeightAboveWaterCm)) / FallCmS2;
+			AirLoopRoundRateRadS = 2.0f * UE_PI / FMath::Max(SecondsToWater - AirLoopRoundBeforeWaterSeconds, 0.05f);
+		}
 	}
 	if (bLooping)
 	{
@@ -1255,7 +1274,29 @@ float UKiteComponent::StepFlight(float StepSeconds, float SteerInput, const FVec
 		// air, nose up or down: the rider is drifting with the wind and there is little left over the
 		// canopy, and a loop that takes longer than the jump has left ends in the water.
 		const float SteeringFlow = FMath::Max(FMath::Max(ChordFlow, bTurnsNoseDown ? FMath::Max(MinSteeringFlowMS, 0.0f) : 0.0f), bRiderAirborne && bLooping ? AirLoopMinSteeringFlowMS : 0.0f);
-		const float SteerRate = SteerInput * PowerTurnScale * SteeringFlow * CmPerM / FMath::Max(MinTurnRadiusCm, 1.0f);
+		float SteerRate = SteerInput * PowerTurnScale * SteeringFlow * CmPerM / FMath::Max(MinTurnRadiusCm, 1.0f);
+		if (bLooping && !FMath::IsNearlyZero(SteerInput))
+		{
+			const float BarRate = FMath::Abs(SteerRate);
+			float LoopRate = BarRate;
+			// The pull-out (LoopPullOutClearanceCm): with the nose down the kite drops its speed over
+			// the turn rate, times 1 + the cosine of how far the nose is from straight down's far side
+			// (a whole diameter from level, a radius from straight down), before it is level again.
+			if (LoopPullOutClearanceCm > 0.0f && Nose.Z < 0.0f && LoopStartElevationDeg >= LoopPullOutMinElevationDeg)
+			{
+				const float SpeedCmS = static_cast<float>((KiteVelocity - RiderVelocity).Size());
+				const float Level = FMath::Sqrt(FMath::Max(1.0f - FMath::Square(static_cast<float>(Nose.Z)), 0.0f)) * (bTurnsNoseDown ? 1.0f : -1.0f);
+				const float RoomCm = FMath::Max(static_cast<float>(KiteWorldPosition.Z) - CrashHeightCm - LoopPullOutClearanceCm, 1.0f);
+				LoopRate = FMath::Max(LoopRate, FMath::Min(SpeedCmS * (1.0f + Level) / RoomCm, FMath::Max(LoopPullOutMaxHurry, 1.0f) * BarRate));
+			}
+			// Round before the water (AirLoopRoundBeforeWaterSeconds): the rate the loop was thrown at.
+			if (bRiderAirborne && AirLoopRoundRateRadS > 0.0f)
+			{
+				const float FloorRate = PowerTurnScale * FMath::Max(AirLoopMinSteeringFlowMS, 0.0f) * CmPerM / FMath::Max(MinTurnRadiusCm, 1.0f);
+				LoopRate = FMath::Max(LoopRate, FMath::Min(AirLoopRoundRateRadS, FMath::Max(AirLoopMaxHurry, 1.0f) * FloorRate));
+			}
+			SteerRate = FMath::Sign(SteerInput) * LoopRate;
+		}
 		const float WeathercockRate = WeathercockGain * SpanFlow;
 		const float MinSpeedForGravityTurn = 3.0f;
 		const float GravityTurn = GravityTurnRadMPerS2 * FMath::Sqrt(ReferenceAreaM2 / FMath::Max(AreaM2, 1.0f));
@@ -1508,6 +1549,17 @@ void UKiteComponent::StepKite(float StepSeconds)
 			FeltCmS = FMath::Min(FeltCmS, AirLoopMaxFeltDriftShare * FMath::Max(FVector::DotProduct(Wind, Downwind), 0.0f));
 		}
 		Wind += LoopWind * (DriftCmS - FeltCmS) * Downwind;
+	}
+	if (LoopWind > 0.0f && AirLoopMinWindMS > 0.0f)
+	{
+		// A loop in the air yanks in a light wind too (AirLoopMinWindMS): the wind it flies in is
+		// never lighter than this, faded out with the catch. Above it nothing changes.
+		const float WindCmS = static_cast<float>(Wind.Size());
+		const float FloorCmS = AirLoopMinWindMS * CmPerM;
+		if (WindCmS > 1.0f && WindCmS < FloorCmS)
+		{
+			Wind *= FMath::Lerp(1.0f, FloorCmS / WindCmS, LoopWind);
+		}
 	}
 	SecondsSinceRiderAirborne = bRiderAirborne ? 0.0f : SecondsSinceRiderAirborne + FMath::Max(StepSeconds, 0.0f);
 	AppliedSteer = ComputeSteering(StepSeconds, BarAtKite, RiderVelocity, Wind);

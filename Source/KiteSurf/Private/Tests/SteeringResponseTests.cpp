@@ -503,7 +503,8 @@ bool FKiteSurfKiteLightWindTurnRate::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The full bar is at the kite within the dead time"), R.FullAppliedSeconds > 0.0f && R.FullAppliedSeconds <= F.Kite->GetSteeringDeadTimeSeconds() + 0.05f);
 	TestTrue(TEXT("It turns its way within 0.4 s"), R.TurnsItsWaySeconds > 0.0f && R.TurnsItsWaySeconds <= 0.4f);
 	TestTrue(TEXT("At full bar in 12 kn it turns at 45 deg/s or more"), R.PeakRate >= 45.0f);
-	TestTrue(TEXT("and at no more than the turn law allows for its airspeed or MinSteeringFlowMS, whichever is more (about 1.2 x that / turn radius)"), R.PeakRate <= FMath::RadiansToDegrees(1.2f * FMath::Max(F.Kite->GetAirspeedCmS(), 100.0f * F.Kite->MinSteeringFlowMS) / F.Kite->MinTurnRadiusCm) + 15.0f);
+	// The loop is held, so the pull-out may turn it up to LoopPullOutMaxHurry times the bar's rate as the nose goes down.
+	TestTrue(TEXT("and at no more than the turn law allows for its airspeed or MinSteeringFlowMS, whichever is more (about 1.2 x that / turn radius, times the loop's pull-out)"), R.PeakRate <= FMath::Max(F.Kite->LoopPullOutMaxHurry, 1.0f) * FMath::RadiansToDegrees(1.2f * FMath::Max(F.Kite->GetAirspeedCmS(), 100.0f * F.Kite->MinSteeringFlowMS) / F.Kite->MinTurnRadiusCm) + 15.0f);
 	return true;
 }
 

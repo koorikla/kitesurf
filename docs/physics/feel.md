@@ -110,7 +110,7 @@ Across the wind range on main (`b2a8834`):
 
 | Rig | Latency, s | To 12, s | Water loop | Water start, s | Hands-off planing | Take-offs without a pop a minute | Peak jump apex / airtime |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 12 kn, 17 m^2 Boost | 0.35 | 3.4 | kite crashes | 4.7 | 0.32 | 0 / 0 | 2.1 m / 1.5 s |
+| 12 kn, 17 m^2 Boost | 0.35 | 3.4 | kite crashes (3.57 s since the light-wind loops) | 4.7 | 0.32 | 0 / 0 | 2.1 m / 1.5 s |
 | 18 kn, 10 m^2 | 0.28 | 3.4 | 2.05 s | 4.9 | 0.22 | 2.0 / 2.0 | 2.5 m / 1.6 s |
 | 20 kn, 9 m^2 | 0.28 | 3.5 | 1.80 s | 4.6 | 0.22 | 2.5 / 4.0 | 2.5 m / 1.6 s |
 | 25 kn, 7 m^2 | 0.32 | 2.1 | 1.72 s | 3.7 | 0.20 | 4.0 / 6.5 | 3.6 m / 3.0 s (lifted before the pop) |
@@ -228,7 +228,7 @@ What it moved elsewhere, not aimed at:
   board planing (with the old band the 20 kn start planed in 2.3 s and then fell off the plane, and
   the 18 kn start never held it). A player has to bring the kite down to ride: the hold does not do
   it for them, except after a landing.
-- The 12 kn water loop on the 17 m^2 still puts the kite in the water.
+- The 12 kn water loop on the 17 m^2 still puts the kite in the water (done: "Progress: light-wind loops").
 
 The scripted rides that were calibrated on the old steering, on the 10.7 m timed jump or on the
 kite lifting a standing rider flew the old physics through `Tests/Legacy*.h` until workstream E
@@ -499,7 +499,7 @@ What it does not reach, and why:
 - **25 and 35 kn on the size for the wind**: a loop from the climb against the send still crashes
   (12.0 and 17.6 g), and the 35 kn loop jump from the apex lands harder than it did (9.1 g, 5.9
   before), not a crash.
-- **18 kn does not complete a loop with the send** from the apex or the climb (the jump is 2.4 s).
+- **18 kn does not complete a loop with the send** from the apex or the climb (the jump is 2.4 s). Done: "Progress: light-wind loops".
 - **Two loop tests re-pinned.** `KiteSurf.Physics.AirborneLoopYanks` holds the 30 kn loop from the
   apex at 2.1 body weights (1.6). In `KiteSurf.Kite.AirReverseMakesSLoop` the S-loop in a jump whose
   second half turns towards the side of travel lets the bar go at 150 deg of it and not 190: the
@@ -743,6 +743,48 @@ Read with care:
   the pop. Handing over on the way up would add height and load to the hands and was not tried.
 - Not seen in a `-game` run. Step-rate independence was not re-measured for this row (the pawn steps
   the rig at its own fixed step whatever the frame time).
+
+## Progress: light-wind loops (2026-12-06)
+
+A player on the size for the wind has to be able to loop. `KiteSurf.Feel.LightWindLoops` flies
+the peak jump on the 10 m^2 in 18 kn with the loop thrown from the apex and 0.3 s into the climb,
+the 12 kn water loop on the 17 m^2 Boost, and that kite's loop jump (logged only). Before is main
+at `05e693e`, the same test with the new assists switched off; all under `-nullrhi`.
+
+What changed in the kite (`UKiteComponent`), all arcade assist:
+
+- **A loop in the air comes round before the water** (`AirLoopRoundBeforeWaterSeconds` 0.18 s,
+  capped at `AirLoopMaxHurry` 1.5 x the loop's floor rate). As the loop is thrown, the time left in the fall is
+  worked out once, and the loop turns at least fast enough to finish that long before touchdown.
+  It is tuned between two failures: at 0.1 s the 18 kn loop from the apex does not come round, and
+  at 0.25 s the 20 kn loop jump is hurried too and pulls 2.33 BW, not 2.52. At a hurry of 2.5 the
+  17 m^2 loop from the climb comes round, but it lands at 6.9 g and the 18 kn loop from the apex at 8.0 g.
+- **A loop is pulled out above the water** (`LoopPullOutClearanceCm` 3 m, at most
+  `LoopPullOutMaxHurry` 2 x the bar's rate). With the nose down, the kite turns fast enough to
+  come level 3 m above the water at its speed and height. A big kite's wide loop is tightened
+  only as much as that needs; a small kite's loop fits and is not touched. A loop thrown below
+  `LoopPullOutMinElevationDeg` (30) is not pulled out: looping a low kite still puts it in the water
+  (`Kite.CrashesAndRelaunches`). `Kite.LightWindTurnRate` allows for the pull-out's rate.
+- **A loop in the air flies in at least 10 m/s of wind** (`AirLoopMinWindMS`), fading out with the
+  catch. At 18 kn the wind the kite feels in the loop is already above that, so it changes
+  nothing there and above; it lifts the 17 m^2's loop pull in 12 kn.
+
+| Measure | Before | After | Floor in the test |
+| --- | --- | --- | --- |
+| 18 kn, 10 m^2, loop from the apex: completes / pull BW / landing g / rides away | no (1.63 s of a 2.4 s jump) / 1.45 / 6.3 / 9.7 kn | yes, in 1.58 s / 1.65 / 5.6 / 8.0 kn | yes / 1.3 / 6.0 / planing |
+| 18 kn, 10 m^2, loop from the climb | yes, 1.83 s / 1.85 / 3.7 / 7.1 kn, not planing | the same | yes / 1.5 / 5.0 / not held |
+| 12 kn, 17 m^2 Boost, water loop: completes / 360 in / peak pull | the kite in the water / none / 1.71 BW | yes / 3.57 s / 2.74 BW, kite and rider up | yes, 2.2 to 5.0 s |
+| 12 kn, 17 m^2 Boost, loop jump from the apex / the climb: completes / pull BW / landing g | no / 0.90 / 4.6; no / 0.91 / 5.6 | no / 1.06 / 5.3; no / 1.46 / 5.3 | logged |
+| 20 kn / 30 kn loop jump from the apex (`Feel.AirLoopCompletes`), pull BW | 2.52 / 5.64 | 2.52 / 5.64 | 2.0 / 4.5 |
+
+What it does not reach:
+
+- **The 17 m^2 loop jump in 12 kn does not come round.** The jump is 2.2 s, the loop gets 1.5 s
+  (from the apex) to 1.9 s (from the climb), and the loop's floor rate on a 17 m^2 turn radius is
+  too slow for that. More hurry gets it round only by landing harder (above). It needs more airtime
+  from the pop in light wind, not a faster loop.
+- **The 18 kn loop from the climb lands at 7.1 kn**, just short of planing 3 s later.
+- **The 0.18 s margin is narrow**: 0.1 s and 0.25 s each break one of the rows above.
 
 ## Tightening the floors
 

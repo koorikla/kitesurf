@@ -28,7 +28,7 @@
 namespace CareerSessionTest
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
-	const float FrameSeconds = 1.0f / 60.0f;
+	const float SessionFrameSeconds = 1.0f / 60.0f;
 
 	struct FSessionFixture
 	{
@@ -95,10 +95,10 @@ namespace CareerSessionTest
 
 		void Frame()
 		{
-			Pawn->Tick(FrameSeconds);
+			Pawn->Tick(SessionFrameSeconds);
 			if (::IsValid(Director))
 			{
-				Director->UpdateSession(FrameSeconds);
+				Director->UpdateSession(SessionFrameSeconds);
 			}
 		}
 	};
@@ -205,11 +205,11 @@ namespace CareerSessionTest
 
 	/** Rides until Done says so or Seconds run out; false on timeout. */
 	template <typename FDone>
-	bool RideUntil(FSessionFixture& Fx, FGrabJumper& Rider, float Seconds, FDone&& Done)
+	bool RideSessionUntil(FSessionFixture& Fx, FGrabJumper& Rider, float Seconds, FDone&& Done)
 	{
-		for (float T = 0.0f; T < Seconds; T += FrameSeconds)
+		for (float T = 0.0f; T < Seconds; T += SessionFrameSeconds)
 		{
-			Rider.Step(Fx.Pawn, FrameSeconds);
+			Rider.Step(Fx.Pawn, SessionFrameSeconds);
 			Fx.Frame();
 			if (Done())
 			{
@@ -220,7 +220,7 @@ namespace CareerSessionTest
 	}
 
 	/** The jumps the trick tracker has recorded, one per line, for a failing test's message. */
-	FString JumpLog(const AKiteRiderPawn* Pawn)
+	FString SessionJumpLog(const AKiteRiderPawn* Pawn)
 	{
 		FString Out;
 		if (const UTrickTrackerComponent* Tricks = Pawn ? Pawn->GetTrickTracker() : nullptr)
@@ -276,15 +276,15 @@ bool FKiteSurfCareerSessionBanksWarmUps::RunTest(const FString& Parameters)
 	const int32 FollowersBefore = Fx.Career->GetFollowers();
 
 	FGrabJumper Rider;
-	const bool bBanked = RideUntil(Fx, Rider, 100.0f, [&]()
+	const bool bBanked = RideSessionUntil(Fx, Rider, 100.0f, [&]()
 	{
 		return Fx.Career->IsGoalBanked(TEXT("ML1.Jump3")) && Fx.Career->IsGoalBanked(TEXT("ML1.AnyGrab"));
 	});
-	if (!TestTrue(FString::Printf(TEXT("The scripted ride banks Jump 3 m and Any grab inside the battery. Jumps: %s"), *JumpLog(Fx.Pawn)), bBanked))
+	if (!TestTrue(FString::Printf(TEXT("The scripted ride banks Jump 3 m and Any grab inside the battery. Jumps: %s"), *SessionJumpLog(Fx.Pawn)), bBanked))
 	{
 		return false;
 	}
-	AddInfo(FString::Printf(TEXT("Banked after %d send(s), %.1f s into the battery. Jumps: %s"), Rider.Sends, Director->GetBestThree().GetElapsed(), *JumpLog(Fx.Pawn)));
+	AddInfo(FString::Printf(TEXT("Banked after %d send(s), %.1f s into the battery. Jumps: %s"), Rider.Sends, Director->GetBestThree().GetElapsed(), *SessionJumpLog(Fx.Pawn)));
 
 	TestTrue(TEXT("Both were banked by this run"), Director->GetBankedThisRun().Contains(FName(TEXT("ML1.Jump3"))) && Director->GetBankedThisRun().Contains(FName(TEXT("ML1.AnyGrab"))));
 	TestTrue(TEXT("The subsystem broadcast both"), Broadcast.Contains(FName(TEXT("ML1.Jump3"))) && Broadcast.Contains(FName(TEXT("ML1.AnyGrab"))));
@@ -317,8 +317,8 @@ bool FKiteSurfCareerSessionEndsOnBattery::RunTest(const FString& Parameters)
 			return false;
 		}
 		FGrabJumper Rider;
-		const bool bJumped = RideUntil(Probe, Rider, 60.0f, [&]() { return Probe.Director->GetBestThree().GetJumps().Num() >= 1; });
-		if (!TestTrue(FString::Printf(TEXT("The probe ride lands a counting jump. Jumps: %s"), *JumpLog(Probe.Pawn)), bJumped))
+		const bool bJumped = RideSessionUntil(Probe, Rider, 60.0f, [&]() { return Probe.Director->GetBestThree().GetJumps().Num() >= 1; });
+		if (!TestTrue(FString::Printf(TEXT("The probe ride lands a counting jump. Jumps: %s"), *SessionJumpLog(Probe.Pawn)), bJumped))
 		{
 			return false;
 		}
@@ -340,7 +340,7 @@ bool FKiteSurfCareerSessionEndsOnBattery::RunTest(const FString& Parameters)
 	FGrabJumper Rider;
 	bool bSawOvertime = false;
 	bool bOvertimeInAir = false;
-	const bool bFinished = RideUntil(Fx, Rider, Battery + 20.0f, [&]()
+	const bool bFinished = RideSessionUntil(Fx, Rider, Battery + 20.0f, [&]()
 	{
 		if (Fx.Director->GetPhase() == ECareerSessionPhase::Overtime)
 		{
@@ -374,7 +374,7 @@ bool FKiteSurfCareerSessionEndsOnBattery::RunTest(const FString& Parameters)
 	// Free ride after the battery: the ride goes on with the stop's set-up; nothing more is scored or recorded.
 	const int32 BankedAtEnd = Fx.Career->GetGoalsBanked(CareerCatalog::MirrorLagoon);
 	const int32 RecordsAtEnd = Fx.Pawn->GetTrickTracker()->GetJumpRecordCount();
-	RideUntil(Fx, Rider, 25.0f, [&]() { return Fx.Pawn->GetTrickTracker()->GetJumpRecordCount() > RecordsAtEnd; });
+	RideSessionUntil(Fx, Rider, 25.0f, [&]() { return Fx.Pawn->GetTrickTracker()->GetJumpRecordCount() > RecordsAtEnd; });
 	TestTrue(TEXT("The rider jumps again after the battery"), Fx.Pawn->GetTrickTracker()->GetJumpRecordCount() > RecordsAtEnd);
 	TestEqual(TEXT("The session is still finished"), Director->GetPhase(), ECareerSessionPhase::Finished);
 	TestEqual(TEXT("A jump after the battery does not score"), Director->GetScore(), Total);
@@ -382,7 +382,7 @@ bool FKiteSurfCareerSessionEndsOnBattery::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Still one attempt"), FindRun(Fx.Career, CareerCatalog::MirrorLagoon, TEXT("ML1"))->Attempts, 1);
 	for (int32 I = 0; I < 13 * 60; ++I)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, SessionFrameSeconds);
 		Fx.Frame();
 	}
 	TestNearlyEqual(TEXT("The stop's wind stays for the free ride (kn)"), KiteUnits::CmSToKnots(Fx.Pawn->GetWind()->BaseWind.Size()), 20.0f, 0.01f);
@@ -401,8 +401,8 @@ bool FKiteSurfCareerAbandonedRunKeepsGoals::RunTest(const FString& Parameters)
 		return false;
 	}
 	FGrabJumper Rider;
-	const bool bBanked = RideUntil(Fx, Rider, 100.0f, [&]() { return Fx.Career->IsGoalBanked(TEXT("ML1.Jump3")); });
-	if (!TestTrue(FString::Printf(TEXT("The ride banks Jump 3 m. Jumps: %s"), *JumpLog(Fx.Pawn)), bBanked))
+	const bool bBanked = RideSessionUntil(Fx, Rider, 100.0f, [&]() { return Fx.Career->IsGoalBanked(TEXT("ML1.Jump3")); });
+	if (!TestTrue(FString::Printf(TEXT("The ride banks Jump 3 m. Jumps: %s"), *SessionJumpLog(Fx.Pawn)), bBanked))
 	{
 		return false;
 	}
@@ -428,7 +428,7 @@ bool FKiteSurfCareerAbandonedRunKeepsGoals::RunTest(const FString& Parameters)
 	// Abandon: leave for the free ride in the middle of the run.
 	for (int32 I = 0; I < 120; ++I)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, SessionFrameSeconds);
 		Fx.Frame();
 	}
 	ACareerSessionDirector* Director = Fx.Director;
@@ -462,7 +462,7 @@ bool FKiteSurfCareerClockPauses::RunTest(const FString& Parameters)
 	FGrabJumper Rider;
 	for (int32 I = 0; I < 120; ++I)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, SessionFrameSeconds);
 		Fx.Frame();
 	}
 	const float LeftBefore = Fx.Director->GetBatterySecondsLeft();
@@ -482,7 +482,7 @@ bool FKiteSurfCareerClockPauses::RunTest(const FString& Parameters)
 	// Five seconds of frames go by on the wall clock; the ride does not step.
 	for (int32 I = 0; I < 300; ++I)
 	{
-		Fx.Director->UpdateSession(FrameSeconds);
+		Fx.Director->UpdateSession(SessionFrameSeconds);
 	}
 	TestEqual(TEXT("The battery stands still while paused (s)"), Fx.Director->GetBatterySecondsLeft(), LeftBefore);
 	TestEqual(TEXT("The run is still on"), Fx.Director->GetPhase(), ECareerSessionPhase::Running);
@@ -492,12 +492,12 @@ bool FKiteSurfCareerClockPauses::RunTest(const FString& Parameters)
 	// Even unpaused, frames in which the ride does not step move nothing: the clock is the board's.
 	for (int32 I = 0; I < 60; ++I)
 	{
-		Fx.Director->UpdateSession(FrameSeconds);
+		Fx.Director->UpdateSession(SessionFrameSeconds);
 	}
 	TestEqual(TEXT("The battery follows the board's clock, not the frame time (s)"), Fx.Director->GetBatterySecondsLeft(), LeftBefore);
 	for (int32 I = 0; I < 60; ++I)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, SessionFrameSeconds);
 		Fx.Frame();
 	}
 	TestNearlyEqual(TEXT("A second of riding after the pause takes a second (s)"), Fx.Director->GetBatterySecondsLeft(), LeftBefore - 1.0f, 0.02f);
@@ -519,7 +519,7 @@ bool FKiteSurfCareerOneModeAtATime::RunTest(const FString& Parameters)
 	FGrabJumper Rider;
 	for (int32 I = 0; I < 60; ++I)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, SessionFrameSeconds);
 		Fx.Frame();
 	}
 

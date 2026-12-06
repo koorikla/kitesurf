@@ -9,6 +9,7 @@
 #include "WaterSplashComponent.h"
 #include "WaveFoamComponent.h"
 #include "WindStreakComponent.h"
+#include "OceanSurfaceComponent.h"
 #include "KiteWaterSurface.h"
 #include "KiteSurfUnits.h"
 #include "WaterFxBudget.h"
@@ -16,6 +17,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -442,6 +444,18 @@ bool FKiteSurfWaterFxOceanMaterial::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Has ShoreFoam"), Material->GetScalarParameterValue(TEXT("ShoreFoam"), Shore) && Shore > 0.0f);
 			UTexture* Field = nullptr;
 			TestTrue(TEXT("Has GustField"), Material->GetTextureParameterValue(TEXT("GustField"), Field));
+			// Part 3: the foam kept off the board and kite, and the far whitecaps (heaviest in the storm).
+			FLinearColor Exclude;
+			TestTrue(TEXT("Has FoamExclude"), Material->GetVectorParameterValue(TEXT("FoamExclude"), Exclude));
+			TestTrue(TEXT("Has FoamExclude2"), Material->GetVectorParameterValue(TEXT("FoamExclude2"), Exclude));
+			float FarFoam = -1.0f;
+			float WindFoam = -1.0f;
+			TestTrue(TEXT("Has FarFoam"), Material->GetScalarParameterValue(TEXT("FarFoam"), FarFoam) && FarFoam >= 0.0f && FarFoam <= 1.0f);
+			TestTrue(TEXT("Has WindFoam"), Material->GetScalarParameterValue(TEXT("WindFoam"), WindFoam));
+			if (FCString::Strcmp(Spot, TEXT("Storm")) == 0)
+			{
+				TestTrue(TEXT("The storm has far whitecaps"), FarFoam >= 0.8f);
+			}
 		}
 	}
 	// The shelves of pale sand the shallows are seen over: looks only, small.
@@ -453,6 +467,41 @@ bool FKiteSurfWaterFxOceanMaterial::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s is under the water"), Path), Mesh->GetBounds().Origin.Z + Mesh->GetBounds().BoxExtent.Z < -20.0f);
 			TestTrue(FString::Printf(TEXT("%s is cheap"), Path), Mesh->GetNumTriangles(0) <= 1000);
 		}
+	}
+	return true;
+}
+
+// The sea's per-frame parameters and the underwater look (UOceanSurfaceComponent).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfWaterFxOceanSurface, "KiteSurf.WaterFx.OceanSurfaceParameters", WaterFxTest::Flags)
+
+bool FKiteSurfWaterFxOceanSurface::RunTest(const FString& Parameters)
+{
+	// The shoreline foam is kept off the board while it is on the water, and off nothing in the air.
+	const FLinearColor OnWater = UOceanSurfaceComponent::MakeFoamExclusion(FVector(100.0f, -200.0f, 20.0f), 0.0f, 260.0f, 250.0f);
+	TestEqual(TEXT("Exclusion is centred on the board"), FVector2D(OnWater.R, OnWater.G), FVector2D(100.0f, -200.0f));
+	TestEqual(TEXT("Exclusion radius on the water"), OnWater.B, 260.0f);
+	const FLinearColor InAir = UOceanSurfaceComponent::MakeFoamExclusion(FVector(0.0f, 0.0f, 900.0f), 0.0f, 260.0f, 250.0f);
+	TestEqual(TEXT("No exclusion in the air"), InAir.B, 0.0f);
+
+	// Underwater: nothing above the surface, a fade under it, full past the fade; no step at the waterline.
+	TestEqual(TEXT("Above the surface"), UOceanSurfaceComponent::GetUnderwaterWeight(50.0f, 0.0f, 35.0f), 0.0f);
+	TestEqual(TEXT("At the surface"), UOceanSurfaceComponent::GetUnderwaterWeight(0.0f, 0.0f, 35.0f), 0.0f);
+	const float Half = UOceanSurfaceComponent::GetUnderwaterWeight(-17.5f, 0.0f, 35.0f);
+	TestTrue(TEXT("Half way through the fade"), FMath::IsNearlyEqual(Half, 0.5f, 0.01f));
+	TestEqual(TEXT("Deep under"), UOceanSurfaceComponent::GetUnderwaterWeight(-200.0f, 0.0f, 35.0f), 1.0f);
+
+	// Far whitecaps grow with the wind: none in light air, full in a gale.
+	const UOceanSurfaceComponent* Ocean = GetDefault<UOceanSurfaceComponent>();
+	TestEqual(TEXT("No far foam at 10 kn"), Ocean->GetWindFoamForWind(10.0f), 0.0f);
+	TestTrue(TEXT("Some at 30 kn"), Ocean->GetWindFoamForWind(30.0f) > 0.3f && Ocean->GetWindFoamForWind(30.0f) < 1.0f);
+	TestEqual(TEXT("Full at 45 kn"), Ocean->GetWindFoamForWind(45.0f), 1.0f);
+	TestTrue(TEXT("Grows with the wind"), Ocean->GetWindFoamForWind(25.0f) < Ocean->GetWindFoamForWind(35.0f));
+
+	// The underwater post process material exists and is a post process.
+	const UMaterialInterface* Underwater = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Underwater.M_Underwater"));
+	if (TestNotNull(TEXT("M_Underwater loads"), Underwater))
+	{
+		TestTrue(TEXT("M_Underwater is a post process"), Underwater->GetMaterial()->MaterialDomain == MD_PostProcess);
 	}
 	return true;
 }

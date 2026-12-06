@@ -13,6 +13,7 @@
 #include "WindStreakComponent.h"
 #include "WaterSplashComponent.h"
 #include "WaveFoamComponent.h"
+#include "OceanSurfaceComponent.h"
 #include "KiteComponent.h"
 #include "Tricks/TrickTrackerComponent.h"
 #include "Tricks/RiderAttitudeComponent.h"
@@ -281,6 +282,8 @@ AKiteRiderPawn::AKiteRiderPawn()
 	// The take-off burst and the landing splash; whitecaps on the swell
 	Splash = CreateDefaultSubobject<UWaterSplashComponent>(TEXT("Splash"));
 	WaveFoam = CreateDefaultSubobject<UWaveFoamComponent>(TEXT("WaveFoam"));
+	// The sea's per-frame parameters (foam kept off the board, far whitecaps) and the underwater look
+	OceanSurface = CreateDefaultSubobject<UOceanSurfaceComponent>(TEXT("OceanSurface"));
 
 	// Sound: three loops that are always playing and are faded and pitched by what the rider
 	// would hear (UpdateAudioModulation), and one-shots for the pop, landing, crash and reset.

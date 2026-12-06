@@ -1,5 +1,6 @@
 """Create the water effect materials: M_WaterFoam (the wake, the splash rings and the whitecaps),
-M_WaterSpray (rail spray and splash drops) and M_WindStreak (UWindStreakComponent).
+M_WaterSpray (rail spray and splash drops) and M_WindStreak (UWindStreakComponent), and the
+underwater post process M_Underwater (UOceanSurfaceComponent).
 
 All three are unlit and take their opacity from per-instance custom data 0, so each foam patch,
 spray puff and streak fades on its own. The look is cartoon water: soft shapes, no hard edges, no
@@ -106,7 +107,9 @@ def instance_opacity(material):
 
 
 def finish(material, name):
-    mel.recompile_material(material)
+    errors = mel.recompile_material(material)
+    if errors:
+        raise RuntimeError(f'{name} does not compile: {list(errors)}')
     assets.save_loaded_asset(material, only_if_is_dirty=False)
     print(f'Created {MATERIAL_DIR}/{name}')
 
@@ -243,7 +246,62 @@ def make_streak():
     finish(m, 'M_WindStreak')
 
 
+def make_underwater():
+    """M_Underwater: the view from under the surface (UOceanSurfaceComponent blends it in by how deep the
+    camera is). The scene is tinted turquoise and fades into a turquoise fog with distance, paler
+    looking up towards the light and deeper looking down, so the sea from below is luminous and soft
+    rather than dark. A post process material after tonemapping: one full-screen pass, no translucency,
+    and supported by the mobile renderer."""
+    path = f'{MATERIAL_DIR}/M_Underwater'
+    if assets.does_asset_exist(path) and not assets.delete_asset(path):
+        raise RuntimeError(f'Could not delete {path} to rebuild it')
+    m = asset_tools.create_asset('M_Underwater', MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property('material_domain', unreal.MaterialDomain.MD_POST_PROCESS)
+    m.set_editor_property('blendable_location', unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+    scene = node(m, unreal.MaterialExpressionSceneTexture, -1400, -200, scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    depth = node(m, unreal.MaterialExpressionSceneTexture, -1400, 100, scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH)
+    tint = node(m, unreal.MaterialExpressionVectorParameter, -1400, -400, parameter_name='Tint',
+                default_value=unreal.LinearColor(0.55, 0.95, 0.95, 1.0))
+    shallow = node(m, unreal.MaterialExpressionVectorParameter, -1400, 300, parameter_name='FogColorUp',
+                   default_value=unreal.LinearColor(0.30, 0.85, 0.82, 1.0))
+    deep = node(m, unreal.MaterialExpressionVectorParameter, -1400, 450, parameter_name='FogColorDown',
+                default_value=unreal.LinearColor(0.02, 0.30, 0.36, 1.0))
+    density = node(m, unreal.MaterialExpressionScalarParameter, -1400, 600, parameter_name='FogDensity', default_value=1.0 / 1800.0)
+    scene_rgb = node(m, unreal.MaterialExpressionComponentMask, -1150, -200, r=True, g=True, b=True, a=False)
+    mel.connect_material_expressions(scene, 'Color', scene_rgb, '')
+    tinted = node(m, unreal.MaterialExpressionMultiply, -1000, -250)
+    mel.connect_material_expressions(scene_rgb, '', tinted, 'A')
+    mel.connect_material_expressions(tint, '', tinted, 'B')
+    # 1 - exp(-depth * density): 0 at the lens, most of the way to the fog colour by a couple of tens of metres.
+    optical = node(m, unreal.MaterialExpressionMultiply, -1100, 100)
+    mel.connect_material_expressions(depth, 'Color', optical, 'A')
+    mel.connect_material_expressions(density, '', optical, 'B')
+    optical_r = node(m, unreal.MaterialExpressionComponentMask, -950, 100, r=True, g=False, b=False, a=False)
+    mel.connect_material_expressions(optical, '', optical_r, '')
+    clear = node(m, unreal.MaterialExpressionExponential, -800, 100)
+    neg = op(m, unreal.MaterialExpressionMultiply, optical_r, const(m, -1.0, -950, 200), -800, 150)
+    mel.connect_material_expressions(neg, '', clear, '')
+    fog = unary(m, unreal.MaterialExpressionOneMinus, clear, -650, 100)
+    # Looking up (the camera vector points back at the eye, so its z is negative): the paler colour.
+    camera = node(m, unreal.MaterialExpressionCameraVectorWS, -1400, 750)
+    camera_z = node(m, unreal.MaterialExpressionComponentMask, -1250, 750, r=False, g=False, b=True, a=False)
+    mel.connect_material_expressions(camera, '', camera_z, '')
+    up = unary(m, unreal.MaterialExpressionSaturate, op(m, unreal.MaterialExpressionAdd,
+               op(m, unreal.MaterialExpressionMultiply, camera_z, const(m, -0.8, -1100, 850), -950, 750), const(m, 0.45, -950, 850), -800, 750), -650, 750)
+    fog_color = node(m, unreal.MaterialExpressionLinearInterpolate, -500, 400)
+    mel.connect_material_expressions(deep, '', fog_color, 'A')
+    mel.connect_material_expressions(shallow, '', fog_color, 'B')
+    mel.connect_material_expressions(up, '', fog_color, 'Alpha')
+    result = node(m, unreal.MaterialExpressionLinearInterpolate, -300, 0)
+    mel.connect_material_expressions(tinted, '', result, 'A')
+    mel.connect_material_expressions(fog_color, '', result, 'B')
+    mel.connect_material_expressions(fog, '', result, 'Alpha')
+    mel.connect_material_property(result, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m, 'M_Underwater')
+
+
 make_foam()
 make_spray()
 make_streak()
+make_underwater()
 print('=== Water FX materials created ===')

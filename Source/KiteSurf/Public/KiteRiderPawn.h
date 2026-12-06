@@ -23,6 +23,7 @@ class UBoardWakeComponent;
 class UWindStreakComponent;
 class UWaterSplashComponent;
 class UWaveFoamComponent;
+class UOceanSurfaceComponent;
 class UKiteComponent;
 class UTrickTrackerComponent;
 class URiderAttitudeComponent;
@@ -178,6 +179,7 @@ public:
 	UWindStreakComponent* GetWindStreaks() const { return WindStreaks.Get(); }
 	UWaterSplashComponent* GetSplash() const { return Splash.Get(); }
 	UWaveFoamComponent* GetWaveFoam() const { return WaveFoam.Get(); }
+	UOceanSurfaceComponent* GetOceanSurface() const { return OceanSurface.Get(); }
 	UWindComponent* GetWind() const { return Wind.Get(); }
 	/** Names, grades and scores the rider's jumps; stepped after the board in StepSimulation. */
 	UTrickTrackerComponent* GetTrickTracker() const { return TrickTracker.Get(); }
@@ -1052,6 +1054,10 @@ protected:
 	/** Whitecaps on the crests round the rider. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UWaveFoamComponent> WaveFoam;
+
+	/** The sea's per-frame parameters and the underwater look. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UOceanSurfaceComponent> OceanSurface;
 
 	/** Follows the jumps by polling the board and the kite: jump records, trick names and scores. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

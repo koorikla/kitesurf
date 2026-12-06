@@ -130,6 +130,20 @@ place to save, by asking every other frame. Overdraw was not measured directly: 
 on the water and the puffs are 10 to 50 cm, so it stays far below two screens except with the
 camera inside a splash.
 
+After stream C's third part (shoreline foam kept off the board, far whitecaps, the underwater post
+process), same capture on the phone preset (window tiled to 466 x 503), `main` at `62b5f2b` before and
+the branch after, on 2026-12-06:
+
+| Spot | GPU before | GPU after | Game thread before / after |
+| --- | --- | --- | --- |
+| `L_OpenWater` | 2.40 | 2.39, 2.41 | 2.40 / 2.58 |
+| `L_StormWater` | 2.45 | 2.47 | 2.52 / 2.79 |
+
+The ocean's added terms (two exclusion distances, three noise samples, two derivatives) are inside
+the GPU noise; the underwater pass costs nothing above the surface (its component is disabled at
+weight 0). The game-thread rise is from one run each, with CI jobs sharing the machine; the
+component's own work is two water-height samples and three parameter writes a frame.
+
 `kitesurf.WaterFx 0` hides the effects and stops simulating them; `KITESURF_EXTRA_CMDS="kitesurf.WaterFx 0"
 scripts/capture-world-shots.sh --perf <label>` measures a run without them.
 

@@ -632,11 +632,8 @@ travel for the 3 s (it was hands off). So "rides away" is no longer a hands-off 
 
 Read with care:
 
-- The loop jump's pull at 20 kn reads lower (2.27 from 2.52 BW; 5.18 BW in 30 kn, where main was
-  not re-measured). Nothing in the kite's air code changed; the script's pre-jump hold now rests
-  the kite at the low edge of its band (clock 60) where the old hold left it near 50, and the row
-  is sensitive to that (1.75 BW from a 40 to 50 band). The floors (2.0 / 3.5 BW) hold. A harness
-  hand that holds a clock position proportionally would make the row comparable again.
+- The loop jump's pull read lower after this change (2.27 from 2.52 BW in 20 kn, 5.18 from 5.64 in
+  30 kn) and is back: see "Follow-up" below. Nothing in the kite's air code changed.
 - A held steer has no resting place short of the floor: any bar past the dead zone lowers the kite
   to 10 deg of elevation. Holding the kite at, say, 45 deg takes working the bar. A part bar that
   maps to a clock position (tilt is where the kite sits, centre is 12) would fit a phone better
@@ -645,13 +642,53 @@ Read with care:
   forward and down (`LandingApproachSeconds`), then after touchdown it climbs back to 12 unless
   the rider steers. If the owner wants a centred bar at 12 through the landing too, that is
   `LandingApproachSeconds` 0 and a re-tune of the landings.
-- The kite school is not on the firm return yet. Lessons with auto-park (A1 to A4) keep the hold
-  as their named assist, and in every lesson the director sets the old gentle return (gain 1,
-  20 deg, no lead; `LessonDirectorPrivate::LessonZenithDriftGain`): on the firm one
-  `School.CoarseCarvePassesA7` (kite stick 0.6, board stick 1.0 together: "You sank waiting for
-  pull"), `School.RideB6` and, with a held-steer hand, `School.RideB1`'s lifted-kite case do not
-  pass. Re-tuning those three and removing the override is left.
+- The kite school is on the firm return since the follow-up below. Lessons with auto-park (A1 to
+  A3, A5) keep the hold as their named assist.
 - Nothing here was seen in a `-game` run or on a phone.
+
+### Follow-up: the kite school on the same return, and the loop row's kite (2026-12-06)
+
+**The lesson director no longer sets a return of its own** (it flew every lesson on gain 1, 20 deg,
+no lead): a lesson flies exactly like free ride, plus its named assists. Three things were re-tuned
+for it, none of them in the kite (`KiteSurf.School.*`, 63 tests):
+
+| Lesson | On the firm return | Change |
+| --- | --- | --- |
+| A7, carving transition | Two of a phone's eleven passing turns were 0.53 to 0.63 s off the plane (kite stick 0.6 with a hard carve at the same moment; kite stick 1.0 with a gentle carve 0.3 s later); the turns that must not pass are 1.0 s or more off it | `A7MaxOffPlaneSeconds` 0.5 -> 0.8 s |
+| B6, downloop transition | A downloop steered all the way round bottoms at 18.6 deg and was told "Keep steering until the kite climbs" (the line was drawn at 20 deg); let go half a second in, the kite is at 11 deg and falling | `B6LetGoElevationDeg` 15 (was 20). The scripted hands keep the bar over until the loop has come round, then let go and ride the new side (they kept it over and looped the kite into the water) and hold the board downwind on its tack on the kite's way down: passes at 17.2 s after one turn that did not count (40.9 s after three on main) |
+| B1, pop | Passes unchanged with the test's hands (a bar worked towards a clock position) | none |
+
+Lesson texts: A4's summary now says "Hold a slight steer to keep the kite low: a centred bar flies
+it back to 12", and B4's drift line is "Centre the bar: the kite stays at 12 while you grab". No
+other lesson text told the player to park or hold the kite.
+
+Left in B6: the loop takes 5.6 s on the 14 m^2 loop kite in 14 kn and the lesson judges a turn 2 s
+after the tack changes (`LessonEval::TransitionSettleSeconds`; faults stop matching at 4 s,
+`FaultEventMaxAgeSeconds`). The kite pulls the slow board (3.3 m/s, off the plane after the kite
+was flown up) across as the loop starts, so the first turn is judged with the loop half flown and
+does not count; the pass comes on the board's swing back as the loop ends. It was so on main too.
+B6 needs its turn judged when the loop ends (a settle time per objective), or more wind.
+
+**The loop row is flown from a parked kite again** (`FFeelRide::bParkKiteBeforeJump`, set by
+`KiteSurf.Feel.AirLoopCompletes` only): before the jump the kite is parked in its band by the hold
+with the bar let go, as every jump was until this change, and the hold goes off as the bar goes
+over for the send. The row asserts the send is from clock 55 to 62.
+
+| `Feel.AirLoopCompletes` | Until 2026-12-06 | Slight steer held (PR #166) | Parked again |
+| --- | --- | --- | --- |
+| 20 kn: sent from clock / pull, BW / landing, g / rides away, kn | 58.1 / 2.52 / 3.0 / 8.0 | 61.7 / 2.27 / 2.3 / 15.3 | 58.1 / 2.52 / 3.0 / 8.0 |
+| 30 kn: the same | 59.3 / 5.64 / 4.7 / 18.5 | 58.1 / 5.18 / 5.9 / 18.8 | 59.3 / 5.64 / 4.7 / 18.5 |
+
+What the sweep behind it showed (not what the earlier note guessed): the old hold did not leave the
+kite "near 50", it sent it from clock 58, 4 deg from where the held steer does. The pull depends on
+how the kite and board are moving when the send begins, not only on where the kite is. In 20 kn
+the jump comes out one of two ways: apex 5.9 to 6.1 m with 2.5 BW in the loop and 8 kn ridden
+away, or apex 6.4 to 6.8 m with 2.25 to 2.33 BW and 15 kn. A hand working the bar in proportion to
+keep the kite at 58 gives 2.25, 2.27, 2.30 or 2.53 BW with its gain and damping (4.92 to 5.42 in
+30 kn), and from 44 to 56 it gives 1.75 to 2.47. In 30 kn the held steer rides 3.5 kn faster into
+the jump (26.3 against 22.7 kn) with the kite still moving. So the parked kite is a fixture that
+makes the row comparable with its history, and the 2.27 / 5.18 BW of a held steer are as real for
+a player who rides that way. The other jump rows still fly from the held steer.
 
 ## Tightening the floors
 

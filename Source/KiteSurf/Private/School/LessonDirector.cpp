@@ -25,9 +25,6 @@ namespace LessonDirectorPrivate
 {
 	/** Fixed steps per telemetry sample: 240 Hz / 4 = 60 Hz (docs/tutorials.md 3.3, LessonTelemetry.h). */
 	constexpr int32 StepsPerSample = 4;
-	/** The centred bar's return to 12 inside a lesson (UKiteComponent::ZenithDriftGain and ZenithDriftMaxHeadingDeg): what the lessons were tuned on. */
-	constexpr float LessonZenithDriftGain = 1.0f;
-	constexpr float LessonZenithDriftMaxHeadingDeg = 20.0f;
 	/** Below this the rider is going nowhere and has no tack (m/s). */
 	constexpr float MinTackSpeedMS = 0.5f;
 	/** Kite depth for a "kite at 12" start (deg from the window edge): InitializeRide's own start depth. */
@@ -323,13 +320,8 @@ void ALessonDirector::ApplyAssists(const FLessonAssists& Assists)
 		Kite->bParkHoldAssist = Assists.bAutoPark;
 		// The same beginner's hands keep a held bar from looping the kite into the water.
 		Kite->bNoWaterLoopAssist = Assists.bAutoPark;
-		// In a lesson a centred bar flies the kite back to 12 at the gentle rate the lessons' criteria
-		// and scripted rides were tuned on (KiteSurf.School.*), not the free ride's firmer return of
-		// 2026-12-06: A7, B1 and B6 do not pass on that one yet. To go once they are re-tuned
-		// (docs/physics/feel.md, "a centred bar returns to 12").
-		Kite->ZenithDriftGain = LessonDirectorPrivate::LessonZenithDriftGain;
-		Kite->ZenithDriftMaxHeadingDeg = LessonDirectorPrivate::LessonZenithDriftMaxHeadingDeg;
-		Kite->ZenithReturnLeadSeconds = 0.0f;
+		// The centred bar's return to 12 is the free ride's (UKiteComponent::ZenithDriftGain and its
+		// neighbours are not touched): a lesson flies exactly like free ride.
 	}
 	if (UBoardMovementComponent* Board = P->GetBoardMovement())
 	{

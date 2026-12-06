@@ -1320,11 +1320,24 @@ namespace SchoolRideTest
 		/** Fly the kite up to this elevation before the loop (deg; 0 loops from where it rides). */
 		float UpFirstDeg = 0.0f;
 		float LoopBar = 0.85f;
+		/** Through the loop's way down the board is kept on its tack, this far upwind of the beam (deg; negative is downwind of it)... */
+		float LoopCourseDeg = -60.0f;
+		/** ...until the kite, past the bottom, is back within this of 12 on the clock (deg; 0: as soon as it climbs). Then the board is let round. */
+		float CarveInsideClockDeg = 0.0f;
+		bool bPastBottom = false;
+		int32 LoopsBefore = 0;
 
 		void Step(FLessonRun& Run)
 		{
 			FHands& H = Run.H;
 			PhaseSeconds += RideFrameSeconds;
+			const auto BeginLoop = [&]
+			{
+				Phase = EPhase::Loop;
+				PhaseSeconds = 0.0f;
+				bPastBottom = false;
+				LoopsBefore = H.Kite()->GetLoopRecordCount();
+			};
 			switch (Phase)
 			{
 			case EPhase::Ride:
@@ -1333,8 +1346,15 @@ namespace SchoolRideTest
 				H.HoldCourse(-10.0f);
 				if (PhaseSeconds > RideSeconds)
 				{
-					Phase = UpFirstDeg > 0.0f ? EPhase::Up : EPhase::Loop;
-					PhaseSeconds = 0.0f;
+					if (UpFirstDeg > 0.0f)
+					{
+						Phase = EPhase::Up;
+						PhaseSeconds = 0.0f;
+					}
+					else
+					{
+						BeginLoop();
+					}
 				}
 				break;
 			case EPhase::Up:
@@ -1343,18 +1363,28 @@ namespace SchoolRideTest
 				H.Edge(0.0f);
 				if (H.Elevation() >= UpFirstDeg || PhaseSeconds > 8.0f)
 				{
-					Phase = EPhase::Loop;
-					PhaseSeconds = 0.0f;
+					BeginLoop();
 				}
 				break;
 			case EPhase::Loop:
 			{
 				H.Bar(LoopBar);
-				H.Edge(0.0f);
+				// The board: kept riding downwind on its tack while the kite goes down through the window, and
+				// let round once the kite is past the bottom and climbing, so the turn and the loop end together.
+				bPastBottom = bPastBottom || (H.Kite()->IsLooping() && PhaseSeconds > 1.0f && H.ElevationRate > 0.0f
+					&& (CarveInsideClockDeg <= 0.0f || FMath::Abs(H.Clock()) < CarveInsideClockDeg));
+				if (!bPastBottom && H.Tack() == int32(Side))
+				{
+					H.HoldCourse(LoopCourseDeg);
+				}
+				else
+				{
+					H.Edge(0.0f);
+				}
 				const bool bLetGo = LetGoAfterSeconds > 0.0f && H.Kite()->IsLooping() && PhaseSeconds > LetGoAfterSeconds;
 				H.Steer(bLetGo ? 0.0f : -Side);
-				// Done once the kite is back up on the new side after its loop.
-				if (PhaseSeconds > 3.0f && -Side * H.Clock() > 20.0f && H.Elevation() > 30.0f && H.ElevationRate >= 0.0f && !H.Kite()->IsLooping())
+				// Done once the loop has come round: the bar is let go and the kite ridden on the new side.
+				if (H.Kite()->GetLoopRecordCount() > LoopsBefore)
 				{
 					Side = -Side;
 					Phase = EPhase::Ride;
@@ -1373,8 +1403,12 @@ namespace SchoolRideTest
 }
 
 // Lesson B6, downloop transition (tuned: 14 kn on the loop kite): the kite flown up, over the top and
-// looped down through the window on the new side pulls the rider round onto the other tack and passes;
-// letting go mid-loop fails with "Keep steering until the kite climbs".
+// looped down through the window on the new side, the bar kept over until the loop has come round and
+// then let go, passes; letting go mid-loop fails with "Keep steering until the kite climbs". On the
+// free ride's return to 12 (the lessons' own gentler one went on 2026-12-06) the loop takes 5.6 s and
+// bottoms at 18.6 deg. The lesson judges a turn 2 s after the tack changes, and the kite pulls the
+// slow board across as the loop starts, so the first turn is judged with its loop half flown and
+// does not count; the lesson passes on the board's swing back as the loop ends (docs/physics/feel.md).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfSchoolRideB6, "KiteSurf.School.RideB6", SchoolRideTest::RideFlags)
 
 bool FKiteSurfSchoolRideB6::RunTest(const FString& Parameters)
@@ -1390,6 +1424,10 @@ bool FKiteSurfSchoolRideB6::RunTest(const FString& Parameters)
 		Looper.UpFirstDeg = 65.0f;
 		const ELessonOutcome Outcome = Run.Ride(120.0f, false, [&](FLessonRun& R) { Looper.Step(R); });
 		TestEqual(TEXT("A downloop transition passes B6"), Outcome, ELessonOutcome::Passed);
+		// 17.2 s, after one turn judged before its loop came round. It was 40.9 s after three, with the
+		// kite in the water on the way, while the hands kept the bar over past the loop.
+		TestTrue(FString::Printf(TEXT("within 30 s (%.1f s)"), Run.Fx.Time), Run.Fx.Time <= 30.0f);
+		AddInfo(FString::Printf(TEXT("B6: passed after %.1f s, %d failed turns, %d stars"), Run.Fx.Time, Run.Director()->GetStepFailures(), Run.Director()->GetStars()));
 	}
 	{
 		FLessonRun Run(TEXT("B6"), TEXT("B6bad"));

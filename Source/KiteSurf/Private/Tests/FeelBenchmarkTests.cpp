@@ -615,9 +615,16 @@ bool FKiteSurfFeelAirLoopCompletes::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
+		// The row is flown from a kite parked still in its band, as it was measured until 2026-12-06
+		// (FFeelRide::bParkKiteBeforeJump): sent from clock 58 (20 kn) and 59 (30 kn). The pull is very
+		// sensitive to how the kite is moving when the send begins, not only to where it is: with the
+		// slight steer held instead (sent from 62 and 58) it reads 2.27 and 5.18 BW, and a hand working
+		// the bar to keep the kite at 58 reads 2.25 to 2.53 and 4.92 to 5.42 BW with its gains.
+		Ride.bParkKiteBeforeJump = true;
 		const FJump L = MeasureJump(Ride, EPopTiming::Peak, true);
-		UE_LOG(LogKiteSurf, Display, TEXT("FEEL AirLoopCompletes %.0f kn: loops %d, loop pull %.2f BW, height lost %.1f m, apex %.1f m, %.1f s in the air, landing %.1f g, crashed %d, kite crashed %d, rides away %d at %.1f kn"),
-			Rig.WindKnots, L.Loops, L.LoopPeakPullBW, L.LoopHeightLossCm / 100.0f, L.ApexCm / 100.0f, L.AirtimeSeconds, L.LandingG, L.bCrashed, L.bKiteCrashed, L.bRidingAway, L.RideAwayKnots);
+		UE_LOG(LogKiteSurf, Display, TEXT("FEEL AirLoopCompletes %.0f kn: sent from clock %.1f, loops %d, loop pull %.2f BW, height lost %.1f m, apex %.1f m, %.1f s in the air, landing %.1f g, crashed %d, kite crashed %d, rides away %d at %.1f kn"),
+			Rig.WindKnots, L.SendFromClockDeg, L.Loops, L.LoopPeakPullBW, L.LoopHeightLossCm / 100.0f, L.ApexCm / 100.0f, L.AirtimeSeconds, L.LandingG, L.bCrashed, L.bKiteCrashed, L.bRidingAway, L.RideAwayKnots);
+		TestTrue(FString::Printf(TEXT("%.0f kn: the kite is sent from where the row is measured, clock 55 to 62 (%.1f)"), Rig.WindKnots, L.SendFromClockDeg), L.SendFromClockDeg >= 55.0f && L.SendFromClockDeg <= 62.0f);
 		TestTrue(FString::Printf(TEXT("%.0f kn: the loop jump leaves the water"), Rig.WindKnots), L.bLeftTheWater);
 		TestTrue(FString::Printf(TEXT("%.0f kn: one loop completes in the air (%d)"), Rig.WindKnots, L.Loops), L.Loops >= 1);
 		TestTrue(FString::Printf(TEXT("%.0f kn: it pulls %.1f body weights or more (%.2f)"), Rig.WindKnots, Rig.MinPullBW, L.LoopPeakPullBW), L.LoopPeakPullBW >= Rig.MinPullBW);

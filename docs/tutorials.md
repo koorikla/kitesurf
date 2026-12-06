@@ -138,7 +138,7 @@ uses after tuning on rides.
 | B1 | Pop | A4 | Sub-drills: carve only (spray-arc meter), stomp only (load and release) | 0.5 m or more with the kite moving under 10° during take-off | Kite rose → "You lifted the kite: pop with the board". Skipped → "Too fast: edge earlier" |
 | B2 | Small jump | B1 | Slow send; a "sheet in at 12" timing ring | 1 to 2 m, Clean, five in a row | Sheeted in while the kite climbed → "Bar out while it climbs, in at 12". Edge lost → "Hold the edge until take-off" |
 | B3 | Landing dive | B2 | Slow motion at 1.5 m on the way down | 3 to 5 m, Clean, dive started in the last second | Early → "Dived early: the kite was too low to catch you". Late → "Dived late: no pull, you sank". Front stall → "The kite overflew" |
-| B4 | Jump and grab | B3, grabs (T2.1) | Grab buttons live only in the air | Grab held 0.5 s, kite within 15° of 12, Clean | Kite drifted → "Hold the kite at 12 while you grab" |
+| B4 | Jump and grab | B3, grabs (T2.1) | Grab buttons live only in the air | Grab held 0.5 s, kite within 15° of 12, Clean | Kite drifted → "Centre the bar: the kite stays at 12 while you grab" |
 | B5 | Jump transition | B3, A5 | — | Lands Clean heading the other way | Too much crosswind speed → "Pop harder to kill your speed". Kite past 12 → "No room to dive" |
 | B6 | Downloop transition | B5 | Very light wind; ride downwind first | Loop completed, new direction, no fall | Let go mid-loop → "Keep steering until the kite climbs" |
 
@@ -232,7 +232,8 @@ A7 was still not passable (fixed the day after, below):
   hands were 0.0 s off the plane one turn and 1.2 s the next. The relaxed stance made no difference
   (the best turn of each of 16 rides was 0.0 to 2.8 s off the plane with it off and 0.0 to 2.7 s
   with it on).
-- **A7 is flown in 16 kn** (`A7WindKnots`) **and allows 0.5 s off the plane** in the 4 s round the
+- **A7 is flown in 16 kn** (`A7WindKnots`) **and allows 0.8 s off the plane** (0.5 s until 2026-12-06, when the lessons went onto the free
+  ride's return to 12: docs/physics/feel.md, "Follow-up") in the 4 s round the
   tack change (`A7MaxOffPlaneSeconds`). `KiteSurf.School.CoarseCarvePassesA7` pushes the kite's
   stick 0.6 or all the way and the board's stick 0.6 or all the way, the board's stick from 0.6 s
   before the kite's to 1.0 s after it. Carved hard, anything from together to 0.6 s after passes

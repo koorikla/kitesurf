@@ -1,5 +1,12 @@
 #include "Career/CareerSubsystem.h"
 #include "Career/CareerCatalog.h"
+#include "Career/CareerSessionDirector.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "KiteRiderPawn.h"
 #include "School/LessonSubsystem.h"
 #include "UI/KiteSurfGameInstance.h"
 #include "UI/KiteSurfSaveGame.h"
@@ -181,4 +188,174 @@ void UCareerSubsystem::SaveProgress()
 	{
 		GameInstance->SaveSettingsToDisk();
 	}
+}
+
+// --- Starting a session (CR2) ---
+
+const FCareerStopDef* UCareerSubsystem::FindStopByText(const FString& Text)
+{
+	const FCareerData& Data = CareerCatalog::Get();
+	for (const FCareerStopDef& Stop : Data.Stops)
+	{
+		if (Stop.Id.ToString().Equals(Text, ESearchCase::IgnoreCase))
+		{
+			return &Stop;
+		}
+	}
+	const int32 Number = Text.IsNumeric() ? FCString::Atoi(*Text) : 0;
+	return Data.Stops.IsValidIndex(Number - 1) ? &Data.Stops[Number - 1] : nullptr;
+}
+
+const FCareerSessionDef* UCareerSubsystem::FindSessionByText(const FCareerStopDef& Stop, const FString& Text)
+{
+	for (const FCareerSessionDef& Session : Stop.Sessions)
+	{
+		if (Session.Id.ToString().Equals(Text, ESearchCase::IgnoreCase))
+		{
+			return &Session;
+		}
+	}
+	const int32 Number = Text.IsNumeric() ? FCString::Atoi(*Text) : 0;
+	return Stop.Sessions.IsValidIndex(Number - 1) ? &Stop.Sessions[Number - 1] : nullptr;
+}
+
+bool UCareerSubsystem::StartSession(FName StopId, FName SessionId, bool bIgnoreLocks)
+{
+	const FCareerData& Data = CareerCatalog::Get();
+	const FCareerStopDef* Stop = nullptr;
+	const FCareerSessionDef* Session = Data.FindSession(SessionId, &Stop);
+	if (!Session || !Stop || Stop->Id != StopId || Session->Goals.Num() == 0)
+	{
+		UE_LOG(LogKiteCareer, Log, TEXT("StartSession: no session %s at %s in the catalogue"), *SessionId.ToString(), *StopId.ToString());
+		return false;
+	}
+	if (!bIgnoreLocks && !IsStopOpen(StopId))
+	{
+		UE_LOG(LogKiteCareer, Log, TEXT("StartSession: %s is not open"), *StopId.ToString());
+		return false;
+	}
+	PendingStopId = StopId;
+	PendingSessionId = SessionId;
+	// One mode at a time: a lesson waiting for the same rider would start on top of the session.
+	if (ULessonSubsystem* Lessons = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULessonSubsystem>() : nullptr)
+	{
+		Lessons->ClearPendingLesson();
+	}
+
+	UGameInstance* GameInstance = GetGameInstance();
+	UWorld* World = GameInstance ? GameInstance->GetWorld() : nullptr;
+	if (!World || !World->IsGameWorld())
+	{
+		UE_LOG(LogKiteCareer, Log, TEXT("StartSession: %s is pending (no game world yet)"), *SessionId.ToString());
+		return true;
+	}
+	const APlayerController* PC = World->GetFirstPlayerController();
+	APawn* Rider = PC ? Cast<AKiteRiderPawn>(PC->GetPawn()) : nullptr;
+	const bool bOnStopMap = UGameplayStatics::GetCurrentLevelName(World, true).Equals(Stop->Map.ToString(), ESearchCase::IgnoreCase);
+	const bool bCanTravel = bTravelEnabled && Stop->bMapExists;
+	if (Rider && (bOnStopMap || !bCanTravel))
+	{
+		// Already riding there (or there is nowhere else to go): run it here and now.
+		UE_LOG(LogKiteCareer, Log, TEXT("StartSession: %s starts in the ride in %s"), *SessionId.ToString(), *World->GetMapName());
+		StartPendingSession(Rider);
+		return true;
+	}
+	if (!bCanTravel)
+	{
+		UE_LOG(LogKiteCareer, Log, TEXT("StartSession: %s is pending (%s)"), *SessionId.ToString(), bTravelEnabled ? TEXT("the stop's map does not exist yet") : TEXT("travel off"));
+		return true;
+	}
+	UE_LOG(LogKiteCareer, Log, TEXT("StartSession: %s is pending; opening %s"), *SessionId.ToString(), *Stop->Map.ToString());
+	UGameplayStatics::OpenLevel(World, Stop->Map);
+	return true;
+}
+
+ACareerSessionDirector* UCareerSubsystem::StartPendingSession(APawn* Rider)
+{
+	const FCareerStopDef* Stop = nullptr;
+	const FCareerSessionDef* Session = CareerCatalog::Get().FindSession(PendingSessionId, &Stop);
+	if (!Session || !Stop || !Rider)
+	{
+		return nullptr;
+	}
+	ClearPendingSession();
+	return ACareerSessionDirector::StartInWorld(Rider->GetWorld(), *Stop, *Session, Rider, this);
+}
+
+// Named, not anonymous, so a unity build cannot merge these with another file's.
+namespace CareerConsole
+{
+	/** The career subsystem of the world being played (ride or menu). */
+	UCareerSubsystem* FindPlayedCareer(UWorld* Preferred)
+	{
+		if (Preferred && Preferred->IsGameWorld() && Preferred->GetGameInstance())
+		{
+			if (UCareerSubsystem* Career = Preferred->GetGameInstance()->GetSubsystem<UCareerSubsystem>())
+			{
+				return Career;
+			}
+		}
+		if (GEngine)
+		{
+			for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			{
+				const UWorld* World = Context.World();
+				if (World && World->IsGameWorld() && World->GetGameInstance())
+				{
+					if (UCareerSubsystem* Career = World->GetGameInstance()->GetSubsystem<UCareerSubsystem>())
+					{
+						return Career;
+					}
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CareerCommand(
+		TEXT("kitesurf.Career"),
+		TEXT("Starts a career session (UCareerSubsystem::StartSession): in the ride if it is on the stop's map, else it opens the stop's map. 'force' skips the road's locks. 'retry' restarts the session on the water, 'exit' leaves it for the free ride, 'status' logs its phase, battery and status line. Usage: kitesurf.Career <stop id or number, e.g. MirrorLagoon> <session id or 1..3> [force] | kitesurf.Career retry | exit | status"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UCareerSubsystem* Career = FindPlayedCareer(World);
+			if (!Career || !Args.IsValidIndex(0))
+			{
+				UE_LOG(LogKiteCareer, Warning, TEXT("%s"), Career ? TEXT("Usage: kitesurf.Career <stop> <session> [force] | retry | exit | status") : TEXT("kitesurf.Career: no game running"));
+				return;
+			}
+			const FString Verb = Args[0].ToLower();
+			if (Verb == TEXT("retry") || Verb == TEXT("exit") || Verb == TEXT("status"))
+			{
+				ACareerSessionDirector* Director = ACareerSessionDirector::FindInWorld(Career->GetGameInstance() ? Career->GetGameInstance()->GetWorld() : nullptr);
+				if (!Director)
+				{
+					UE_LOG(LogKiteCareer, Warning, TEXT("kitesurf.Career %s: no session on the water"), *Verb);
+				}
+				else if (Verb == TEXT("status"))
+				{
+					UE_LOG(LogKiteCareer, Display, TEXT("kitesurf.Career status: %s, %.2f s of battery left, '%s'"), *UEnum::GetValueAsString(Director->GetPhase()),
+						Director->GetBatterySecondsLeft(), *Director->GetStatusLine());
+				}
+				else if (Verb == TEXT("retry"))
+				{
+					Director->Retry();
+				}
+				else
+				{
+					Director->ExitToFreeRide();
+				}
+				return;
+			}
+			const FCareerStopDef* Stop = UCareerSubsystem::FindStopByText(Args[0]);
+			const FCareerSessionDef* Session = Stop ? UCareerSubsystem::FindSessionByText(*Stop, Args.IsValidIndex(1) ? Args[1] : FString(TEXT("1"))) : nullptr;
+			if (!Stop || !Session)
+			{
+				UE_LOG(LogKiteCareer, Warning, TEXT("kitesurf.Career: no %s in the catalogue"), Stop ? TEXT("such session at that stop") : TEXT("such stop"));
+				return;
+			}
+			const bool bForce = Args.IsValidIndex(2) && Args[2].Equals(TEXT("force"), ESearchCase::IgnoreCase);
+			const bool bStarted = Career->StartSession(Stop->Id, Session->Id, bForce);
+			UE_LOG(LogKiteCareer, Display, TEXT("kitesurf.Career %s %s%s: %s"), *Stop->Id.ToString(), *Session->Id.ToString(), bForce ? TEXT(" force") : TEXT(""),
+				bStarted ? TEXT("started") : TEXT("not started (the stop is not open; 'force' skips the locks)"));
+		}));
 }

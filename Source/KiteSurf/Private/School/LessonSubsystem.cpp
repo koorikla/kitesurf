@@ -1,4 +1,5 @@
 #include "School/LessonSubsystem.h"
+#include "Career/CareerSubsystem.h"
 #include "School/LessonCatalog.h"
 #include "School/LessonDirector.h"
 #include "School/SchoolOnboarding.h"
@@ -129,6 +130,11 @@ bool ULessonSubsystem::StartLessonChecked(FName LessonId, bool bCheckPrerequisit
 	}
 	PendingLessonId = LessonId;
 	PendingRunOptions = Options;
+	// One mode at a time: a career session waiting for the same rider would start on top of the lesson.
+	if (UCareerSubsystem* Career = GetGameInstance() ? GetGameInstance()->GetSubsystem<UCareerSubsystem>() : nullptr)
+	{
+		Career->ClearPendingSession();
+	}
 
 	UGameInstance* GameInstance = GetGameInstance();
 	UWorld* World = GameInstance ? GameInstance->GetWorld() : nullptr;

@@ -40,6 +40,9 @@ public:
 	 */
 	bool StartSession(float DurationSeconds = DefaultSessionSeconds, UTrickTrackerComponent* Tracker = nullptr);
 
+	/** Stops a running session without results or a local best (another mode starts: a career session). */
+	void CancelSession();
+
 	/**
 	 * One step: offers the tracker's new records to the session, then ticks it by the board's
 	 * simulation time since the last step (FallbackDeltaSeconds when there is no board). Finishes

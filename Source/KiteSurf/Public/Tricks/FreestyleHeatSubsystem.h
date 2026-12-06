@@ -18,7 +18,9 @@ enum class EHeatStartResult : uint8
 	/** A best-three session is running: one mode at a time. */
 	SessionActive   UMETA(DisplayName = "Session active"),
 	/** A kite school lesson is running. */
-	LessonActive    UMETA(DisplayName = "Lesson active")
+	LessonActive    UMETA(DisplayName = "Lesson active"),
+	/** A career session's battery is running. */
+	CareerActive    UMETA(DisplayName = "Career session active")
 };
 
 /**

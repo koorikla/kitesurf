@@ -22,6 +22,7 @@
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
+#include "Career/CareerSessionDirector.h"
 #include "School/LessonDirector.h"
 #include "School/LessonSubsystem.h"
 #include "School/SchoolOnboarding.h"
@@ -612,7 +613,9 @@ void AKiteSurfHUD::DrawHUD()
 	const UWorld* World = GetWorld();
 	const UTrickSessionSubsystem* Sessions = World ? World->GetSubsystem<UTrickSessionSubsystem>() : nullptr;
 	const UFreestyleHeatSubsystem* Heats = World ? World->GetSubsystem<UFreestyleHeatSubsystem>() : nullptr;
-	const bool bRow = (Sessions && Sessions->IsSessionActive()) || (Heats && Heats->IsHeatActive());
+	const ACareerSessionDirector* CareerDirector = FindCareerDirector();
+	const bool bRow = (Sessions && Sessions->IsSessionActive()) || (Heats && Heats->IsHeatActive())
+		|| (CareerDirector && !CareerDirector->GetStatusLine().IsEmpty());
 	float ReadoutTop = Layout.TopY + (bRow ? Layout.Px(58.0f) : Layout.Px(4.0f));
 	float LessonCardTop = ScreenH * 0.26f;
 	if (bLesson)
@@ -639,6 +642,7 @@ void AKiteSurfHUD::DrawHUD()
 
 	// The best-three session: its clock and counting jumps at the top, then its results card.
 	DrawSession(ScreenW, ScreenH);
+	DrawCareerSession(ScreenW);
 
 	// The freestyle heat (T3.6): its row at the top, the counting list at the right, then its results card.
 	UpdateHeatNotice();
@@ -2028,6 +2032,54 @@ void AKiteSurfHUD::DrawHeat(float ScreenW, float ScreenH)
 		DrawText(Line.Text, Line.Ink, ScreenW * 0.5f - Line.W * 0.5f, Y, nullptr, Line.Scale);
 		Y += Line.H + Spacing;
 	}
+}
+
+ACareerSessionDirector* AKiteSurfHUD::FindCareerDirector() const
+{
+	ACareerSessionDirector* Cached = CachedCareerDirector.Get();
+	if (!Cached || !Cached->IsSessionOn())
+	{
+		Cached = ACareerSessionDirector::FindInWorld(GetWorld());
+		CachedCareerDirector = Cached;
+	}
+	return Cached;
+}
+
+void AKiteSurfHUD::DrawCareerSession(float ScreenW)
+{
+	const ACareerSessionDirector* Director = FindCareerDirector();
+	if (!Director)
+	{
+		return;
+	}
+	// Goals banking, the start and the end, on the notice line.
+	if (SeenCareerNoticeDirector.Get() != Director || SeenCareerNoticeSerial != Director->GetNoticeSerial())
+	{
+		SeenCareerNoticeDirector = const_cast<ACareerSessionDirector*>(Director);
+		SeenCareerNoticeSerial = Director->GetNoticeSerial();
+		if (!Director->GetNotice().IsEmpty())
+		{
+			ShowNotice(Director->GetNotice());
+		}
+	}
+	const FString Line = Director->GetStatusLine();
+	if (Line.IsEmpty() || !Canvas)
+	{
+		return;
+	}
+	// One row at the top centre, where the best-three session's clock goes (one mode at a time).
+	const float UiScale = FMath::Max(Layout.Scale, 0.85f);
+	const float Scale = 1.25f * UiScale;
+	float W = 0.0f;
+	float H = 0.0f;
+	GetTextSize(Line, W, H, nullptr, Scale);
+	const float X = ScreenW * 0.5f - W * 0.5f;
+	const float Y = Layout.TopY;
+	const float Pad = 10.0f * UiScale;
+	const FBox2D RowBox(FVector2D(X - Pad * 1.8f, Y - Pad * 0.6f), FVector2D(X + W + Pad * 1.8f, Y + H + Pad * 0.6f));
+	KiteHUDDraw::RoundedRect(Canvas, RowBox, RowBox.GetSize().Y * 0.5f, KiteHUDPalette::GlassStrong, 1.5f);
+	const bool bHurry = Director->GetPhase() == ECareerSessionPhase::Overtime || (Director->IsRunActive() && Director->GetBatterySecondsLeft() <= 10.0f);
+	DrawText(Line, bHurry ? FLinearColor(1.0f, 0.55f, 0.2f) : KiteHUDPalette::Gold, X, Y, nullptr, Scale);
 }
 
 ALessonDirector* AKiteSurfHUD::FindLessonDirector() const

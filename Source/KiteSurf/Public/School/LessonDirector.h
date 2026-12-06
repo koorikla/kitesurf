@@ -296,6 +296,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "School")
 	float GetPhaseSeconds() const { return PhaseSeconds; }
 
+	/**
+	 * A telemetry sample from a rider's components now (the board's and the kite's public getters),
+	 * with CompletedLoops as the caller counts them. The career session director samples with it too.
+	 */
+	static FLessonSample SampleRider(const AKiteRiderPawn* Rider, int32 InCompletedLoops);
+
 	/** The start the game can actually give for a requested one. */
 	static ELessonStart SupportedStart(ELessonStart Requested);
 

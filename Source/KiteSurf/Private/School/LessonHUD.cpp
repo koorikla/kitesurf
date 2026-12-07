@@ -1198,7 +1198,7 @@ namespace LessonHUDPrivate
 
 		// The buttons: one size of label, padded into pills at least MinButtonHeight tall.
 		const float ButtonH = FMath::Max(MinButtonHeight, Layout.Px(LessonHUD::CardButtonDesignHeight));
-		const float LabelSize = FMath::RoundToFloat(FMath::Clamp(ButtonH * 0.36f, Layout.Px(KiteHUDType::Caption), Layout.Px(KiteHUDType::Title)));
+		const float LabelSize = FMath::RoundToFloat(FMath::Clamp(ButtonH * 0.36f, Layout.Type(KiteHUDType::Caption), Layout.Type(KiteHUDType::Title)));
 		const float ButtonPadX = 0.7f * ButtonH;
 		const float ButtonGap = 0.25f * ButtonH;
 		TArray<float> ButtonW;

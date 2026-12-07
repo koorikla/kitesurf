@@ -834,8 +834,10 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 					TestFalse(Where + TEXT(": clear of the gauges"), Gauge.Intersect(Box) && Gauge.Overlap(Box).GetArea() > 1.0);
 				}
 				TestTrue(Where + TEXT(": below the middle of the screen"), Box.Min.Y > 0.5 * Canvas.Y);
-				TestTrue(Where + FString::Printf(TEXT(": small (%.0f x %.0f px)"), Box.GetSize().X, Box.GetSize().Y), Box.GetSize().X <= 0.5 * Canvas.X && Box.GetSize().Y <= 0.14 * Canvas.Y);
-				TestTrue(Where + TEXT(": one or two rows"), G.Rows.Num() >= 1 && G.Rows.Num() <= 2);
+				// A phone lifts its small type (FKiteHUDLayout::TypeLift) and may wrap to a third row rather than shrink.
+				const int32 MaxRows = Layout.TypeLift > 0.0f ? 3 : 2;
+				TestTrue(Where + FString::Printf(TEXT(": small (%.0f x %.0f px)"), Box.GetSize().X, Box.GetSize().Y), Box.GetSize().X <= 0.5 * Canvas.X && Box.GetSize().Y <= (MaxRows == 3 ? 0.17 : 0.14) * Canvas.Y);
+				TestTrue(Where + FString::Printf(TEXT(": one to %d rows"), MaxRows), G.Rows.Num() >= 1 && G.Rows.Num() <= MaxRows);
 				TestEqual(Where + TEXT(": the rows are the whole line"), FString::Join(G.Rows, TEXT(" ")), View.Line);
 				for (const FString& RowText : G.Rows)
 				{
@@ -853,8 +855,12 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 		// Readable: lines are drawn at the HUD's body size; the longest may shrink to fit two rows, but never
 		// below the captions around it (the size every line had before 2026-12-07).
 		TestTrue(Name + FString::Printf(TEXT(": the smallest line is readable (%.1f px at scale %.2f)"), Smallest, Layout.Scale),
-			Smallest >= FMath::RoundToFloat(Layout.Px(KiteHUDType::Caption)) - 1.0f);
-		TestTrue(Name + FString::Printf(TEXT(": most lines are at body size (largest %.1f px)"), Largest), Largest >= FMath::RoundToFloat(Layout.Px(KiteHUDType::Body)) - 0.5f);
+			Smallest >= FMath::RoundToFloat(Layout.Type(KiteHUDType::Caption)) - 1.0f);
+		TestTrue(Name + FString::Printf(TEXT(": most lines are at body size (largest %.1f px)"), Largest), Largest >= FMath::RoundToFloat(Layout.Type(KiteHUDType::Body)) - 0.5f);
+		if (Case.bTouch)
+		{
+			TestTrue(Name + FString::Printf(TEXT(": the smallest line is at least %.1f pt (%.1f)"), KiteHUDType::PhoneMinCaptionPt, Smallest / P), Smallest / P >= KiteHUDType::PhoneMinCaptionPt - 0.35f);
+		}
 		AddInfo(FString::Printf(TEXT("%s: canvas %.0fx%.0f, scale %.2f, smallest line %.1f px, narrowest card %.0f px, leftmost edge %.0f, guide top %.0f, alert bottom %.0f, trick card to %.0f"),
 			*Name, Canvas.X, Canvas.Y, Layout.Scale, Smallest, Narrowest, Leftmost, Guide.Min.Y, Layout.AlertBottomY, TrickCard.Max.Y));
 	}

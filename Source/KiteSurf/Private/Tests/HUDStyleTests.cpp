@@ -257,6 +257,45 @@ bool FKiteSurfHUDLayoutFitsScreens::RunTest(const FString& Parameters)
 	return true;
 }
 
+// PR #184 measured the HUD's captions at about 7.5 pt on an iPhone 17 Pro: too small at arm's length. On a
+// phone the small sizes are lifted (KiteHUDType::PhoneLift); a tablet and a desktop keep their sizes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfHUDPhoneTextIsReadable, "KiteSurf.HUD.PhoneTextIsReadable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfHUDPhoneTextIsReadable::RunTest(const FString& Parameters)
+{
+	// Canvas size, the safe zone already off it, Canvas pixels to the point, touch layout, lifted.
+	struct FCase { FVector2D Canvas; FMargin Inset; float PixelsPerPoint; bool bTouch; bool bLifted; const TCHAR* Name; };
+	const FCase Cases[] = {
+		{ FVector2D(2268, 1143), FMargin(177, 0, 177, 63), 3.0f, true, true, TEXT("iPhone 17 Pro, Canvas inside the safe zone") },
+		{ FVector2D(2622, 1206), FMargin(0), 3.0f, true, true, TEXT("iPhone 17 Pro, no safe zone reported") },
+		// A 1311x603 window on the 4K screen at scale 2 is the phone's 2622x1206 pixels: 1.5 Canvas pixels to the point.
+		{ FVector2D(1311, 603), FMargin(0), 1.5f, true, true, TEXT("phone preview window") },
+		{ FVector2D(2752, 1976), FMargin(0, 48, 0, 40), 2.0f, true, false, TEXT("iPad Pro 13") },
+		{ FVector2D(1920, 1080), FMargin(0), 1.0f, false, false, TEXT("desktop 1080p") },
+	};
+	for (const FCase& Case : Cases)
+	{
+		const FKiteHUDLayout L = FKiteHUDLayout::Compute(Case.Canvas, Case.Inset, Case.bTouch);
+		const float CaptionPt = L.Type(KiteHUDType::Caption) / Case.PixelsPerPoint;
+		const float BodyPt = L.Type(KiteHUDType::Body) / Case.PixelsPerPoint;
+		AddInfo(FString::Printf(TEXT("%s: scale %.2f, lift %.2f, caption %.1f px (%.1f pt), body %.1f px (%.1f pt)"), Case.Name, L.Scale, L.TypeLift, L.Type(KiteHUDType::Caption), CaptionPt, L.Type(KiteHUDType::Body), BodyPt));
+		TestEqual(FString::Printf(TEXT("%s: small type lifted"), Case.Name), L.TypeLift > 0.0f, Case.bLifted);
+		if (Case.bTouch)
+		{
+			TestTrue(FString::Printf(TEXT("%s: captions are at least %.1f pt (%.1f)"), Case.Name, KiteHUDType::PhoneMinCaptionPt, CaptionPt), CaptionPt >= KiteHUDType::PhoneMinCaptionPt);
+			TestTrue(FString::Printf(TEXT("%s: body text is at least %.1f pt (%.1f)"), Case.Name, KiteHUDType::PhoneMinBodyPt, BodyPt), BodyPt >= KiteHUDType::PhoneMinBodyPt);
+		}
+		else
+		{
+			TestNearlyEqual(FString::Printf(TEXT("%s: the desktop keeps its type sizes"), Case.Name), L.Type(KiteHUDType::Caption), L.Px(KiteHUDType::Caption), 1e-4f);
+		}
+		// The order of the scale is kept: caption < body < title < gauge, and the big numbers are not touched.
+		TestTrue(FString::Printf(TEXT("%s: the type scale keeps its order"), Case.Name), L.Type(KiteHUDType::Caption) < L.Type(KiteHUDType::Body) && L.Type(KiteHUDType::Body) < L.Type(KiteHUDType::Title) && L.Type(KiteHUDType::Title) < L.Type(KiteHUDType::Gauge));
+		TestNearlyEqual(FString::Printf(TEXT("%s: Big is not lifted"), Case.Name), L.Type(KiteHUDType::Big), L.Px(KiteHUDType::Big), 1e-4f);
+	}
+	return true;
+}
+
 // The HUD's zones on one grid: the left cluster (speed card and wind dial in one row on the top edge, the
 // same height), the power ring on the right, the centre band between them. On a desktop the wind window and
 // the power ring stand on the bottom edge in the corners; on a touch screen they move up (the window under

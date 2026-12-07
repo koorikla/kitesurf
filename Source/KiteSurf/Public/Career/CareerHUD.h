@@ -183,6 +183,8 @@ struct FCareerCardGeometry
 	TArray<FBox2D> Buttons;
 	/** The rival bar's track; invalid when the card has none. */
 	FBox2D RivalBar = FBox2D(ForceInit);
+	/** The smallest text on the card as drawn (Canvas pixels), after it was shrunk to fit the screen. */
+	float SmallestText = 0.0f;
 
 	bool IsValid() const { return Card.bIsValid; }
 };

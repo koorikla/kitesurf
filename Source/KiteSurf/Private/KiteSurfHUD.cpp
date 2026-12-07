@@ -514,7 +514,7 @@ float AKiteSurfHUD::DrawJumpGuide(float Bottom)
 	const float Alpha = Stage == EJumpGuideStage::Build ? 0.6f : (Stage == EJumpGuideStage::Late ? 0.75f : 1.0f);
 	const FLinearColor Ink2 = Stage == EJumpGuideStage::Build ? InkDim : (Stage == EJumpGuideStage::Send ? Ink : (bPop ? Gold : Warn));
 	const FLinearColor Fill = Stage == EJumpGuideStage::Build ? Accent : (Stage == EJumpGuideStage::Send ? Kite : (bPop ? Gold : Warn));
-	float TextPx = L.Px(bPop ? KiteHUDType::Body : KiteHUDType::Caption);
+	float TextPx = L.Type(bPop ? KiteHUDType::Body : KiteHUDType::Caption);
 	FVector2D TextSize = KiteHUDDraw::TextSize(JumpGuideView.Hint, TextPx, EKiteHUDFont::Bold);
 	FBox2D Box = KiteJumpGuide::Place(L, KiteJumpGuide::ContentSize(L, TextSize));
 	// Narrower than the line (a phone with a thumb on the stick): the line shrinks to the pill.
@@ -551,7 +551,7 @@ void AKiteSurfHUD::DrawRotateCue()
 	// (DrawPowerGauge), the pre-wind meter goes under that row.
 	const FKiteHUDLayout& L = Layout;
 	const float CentreX = L.PowerCentre.X;
-	const float MeterTop = L.PowerCentre.Y + L.PowerRadius + L.Px(KiteSurfHUDPrivate::PowerChipRowOffset) + KiteHUDDraw::TextSize(TEXT("ROTATE"), L.Px(KiteHUDType::Caption), EKiteHUDFont::Bold).Y + L.Px(10.0f);
+	const float MeterTop = L.PowerCentre.Y + L.PowerRadius + L.Px(KiteSurfHUDPrivate::PowerChipRowOffset) + KiteHUDDraw::TextSize(TEXT("ROTATE"), L.Type(KiteHUDType::Caption), EKiteHUDFont::Bold).Y + L.Px(10.0f);
 	if (PreWindMeterFraction > 0.0f)
 	{
 		const float HalfW = L.Px(60.0f);
@@ -680,6 +680,9 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 	const float BandHalf = FMath::Max(FMath::Min(CX - Band.X, Band.Y - CX), 1.0f);
 	const float MaxW = FMath::Max(2.0f * BandHalf - L.Px(48.0f), L.Px(200.0f));
 	float Y = ReadoutTop;
+	// Between the readout's last line and the trick card or ticker under it: a grid gap and a little more, so
+	// the detail line never touches the card's edge (graphics epic stream E).
+	const float ReadoutGap = L.Px(KiteHUDGrid::Gap + 6.0f);
 
 	// How high and how far the jump is going, then what it came to: the height is the number that matters.
 	if (!JumpReadoutText.IsEmpty())
@@ -687,10 +690,10 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 		if (bJumpReadoutLive)
 		{
 			const FLinearColor HeightInk = bJumpReadoutNewBest ? Gold : Ink;
-			const FVector2D H = KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(LiveJumpHeightCm)), FVector2D(CX, Y), L.Px(KiteHUDType::Big), EKiteHUDFont::Bold, HeightInk, EKiteHUDAlign::Centre);
+			const FVector2D H = KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(LiveJumpHeightCm)), FVector2D(CX, Y), L.Type(KiteHUDType::Big), EKiteHUDFont::Bold, HeightInk, EKiteHUDAlign::Centre);
 			Y += H.Y - L.Px(6.0f);
-			const FVector2D D = KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.0f m far  ·  %.1f s"), KiteUnits::CmToM(LiveJumpDistanceCm), LiveJumpAirSeconds), FVector2D(CX, Y), L.Px(KiteHUDType::Body), EKiteHUDFont::Bold, InkDim, EKiteHUDAlign::Centre);
-			Y += D.Y + L.Px(10.0f);
+			const FVector2D D = KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.0f m far  ·  %.1f s"), KiteUnits::CmToM(LiveJumpDistanceCm), LiveJumpAirSeconds), FVector2D(CX, Y), L.Type(KiteHUDType::Body), EKiteHUDFont::Bold, InkDim, EKiteHUDAlign::Centre);
+			Y += D.Y + ReadoutGap;
 		}
 		else
 		{
@@ -701,16 +704,17 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 			const float Pop = KiteHUDEase::PopScale(Age);
 			const FLinearColor HeightInk = !bJumpCalloutClean ? Danger : (bJumpReadoutNewBest ? Gold : Ink);
 			// Whole pixel sizes: the font is rasterised at each size it is drawn at.
-			const float HeroSize = FMath::RoundToFloat(L.Px(KiteHUDType::Hero) * Pop);
-			const float HeroRest = L.Px(KiteHUDType::Hero) * 1.2f;
+			const float HeroSize = FMath::RoundToFloat(L.Type(KiteHUDType::Hero) * Pop);
+			// The room it takes at rest: its measured line, never less than 1.2 of its size.
+			const float HeroRest = FMath::Max(L.Type(KiteHUDType::Hero) * 1.2f, static_cast<float>(KiteHUDDraw::TextSize(TEXT("0"), FMath::RoundToFloat(L.Type(KiteHUDType::Hero)), EKiteHUDFont::Bold).Y));
 			const FVector2D H = KiteHUDDraw::TextSize(TEXT("0"), HeroSize, EKiteHUDFont::Bold);
 			// Grows about its middle, so the lines under it hold still.
 			const float HeroTop = Y + (HeroRest - H.Y) * 0.5f;
 			KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(JumpCalloutApexCm)), FVector2D(CX, HeroTop), HeroSize, EKiteHUDFont::Bold, Fade(HeightInk, Alpha), EKiteHUDAlign::Centre);
 			Y += HeroRest - L.Px(4.0f);
 			const FString Detail = FString::Printf(TEXT("%.0f m far  ·  %.1f s in the air%s"), KiteUnits::CmToM(JumpCalloutDistanceCm), JumpCalloutAirSeconds, bJumpCalloutClean ? TEXT("") : TEXT("  ·  crashed"));
-			const FVector2D D = KiteHUDDraw::Text(Canvas, Detail, FVector2D(CX, Y), L.Px(KiteHUDType::Body), EKiteHUDFont::Bold, Fade(InkDim, Alpha), EKiteHUDAlign::Centre);
-			Y += D.Y + L.Px(10.0f);
+			const FVector2D D = KiteHUDDraw::Text(Canvas, Detail, FVector2D(CX, Y), L.Type(KiteHUDType::Body), EKiteHUDFont::Bold, Fade(InkDim, Alpha), EKiteHUDAlign::Centre);
+			Y += D.Y + ReadoutGap;
 		}
 	}
 
@@ -718,7 +722,7 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 	// degrees turned so far ride beside the name (review batch E), e.g. "Back roll 240°".
 	if (!TickerText.IsEmpty())
 	{
-		const float Size = L.Px(KiteHUDType::Title);
+		const float Size = L.Type(KiteHUDType::Title);
 		const FVector2D NameSize = KiteHUDDraw::TextSize(TickerText, Size, EKiteHUDFont::Bold);
 		const FVector2D DegSize = KiteHUDDraw::TextSize(TickerDegreesText, Size, EKiteHUDFont::Bold);
 		const float Gap = TickerDegreesText.IsEmpty() ? 0.0f : L.Px(14.0f);
@@ -739,8 +743,8 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 		JumpCardText.ParseIntoArray(Lines, TEXT("\n"), false);
 		const float Alpha = FMath::Clamp(JumpCardRemainingTime / 0.5f, 0.0f, 1.0f);
 		const FLinearColor GradeInk = Fade(GradeColor(JumpCardGrade), Alpha);
-		const float TitleSize = L.Px(KiteHUDType::Title);
-		const float BodySize = L.Px(KiteHUDType::Body);
+		const float TitleSize = L.Type(KiteHUDType::Title);
+		const float BodySize = L.Type(KiteHUDType::Body);
 		float W = 0.0f;
 		float H = 0.0f;
 		TArray<FVector2D> Sizes;
@@ -768,7 +772,7 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 
 	// Gold chips for the first landing of a trick (review batch D, problem 7) and a new best height.
 	const float ChipPop = JumpCalloutAge >= 0.0f ? KiteHUDEase::PopScale(JumpCalloutAge) : 1.0f;
-	const float ChipSize = FMath::RoundToFloat(L.Px(KiteHUDType::Body) * ChipPop);
+	const float ChipSize = FMath::RoundToFloat(L.Type(KiteHUDType::Body) * ChipPop);
 	const FLinearColor ChipInk(0.12f, 0.07f, 0.0f);
 	const FString NewTrickText = GetNewTrickNoticeText();
 	if (!NewTrickText.IsEmpty())
@@ -786,7 +790,7 @@ void AKiteSurfHUD::DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime)
 	using namespace KiteHUDPalette;
 	const FKiteHUDLayout& L = Layout;
 	const float CX = L.Screen.X * 0.5f;
-	const float Size = L.Px(KiteHUDType::Body);
+	const float Size = L.Type(KiteHUDType::Body);
 	// The jump guide is the lowest thing in the stack; the pills go above it.
 	float Bottom = DrawJumpGuide(L.AlertBottomY);
 	// A character card (CR5) stands left of the rider's column; while it is up the pills keep out of it
@@ -1161,12 +1165,12 @@ void AKiteSurfHUD::DrawSpeed(AKiteRiderPawn* RiderPawn)
 	KiteHUDDraw::Panel(Canvas, Box, L.Scale);
 	const float PadX = L.Px(18.0f);
 	const FVector2D Caption(Box.Min.X + PadX, Box.Min.Y + L.Px(20.0f));
-	KiteHUDDraw::Text(Canvas, TEXT("SPEED"), Caption, L.Px(KiteHUDType::Caption), EKiteHUDFont::Bold, InkDim);
+	KiteHUDDraw::Text(Canvas, TEXT("SPEED"), Caption, L.Type(KiteHUDType::Caption), EKiteHUDFont::Bold, InkDim);
 	// Whole knots: tenths would flicker, and a glance needs only the number.
 	const FString Number = FString::Printf(TEXT("%.0f"), Gauges.SpeedKnots);
 	const FVector2D NumberPos(Caption.X, Caption.Y + L.Px(16.0f));
-	const FVector2D NumberSize = KiteHUDDraw::Text(Canvas, Number, NumberPos, L.Px(KiteHUDType::Big), EKiteHUDFont::Bold, Ink);
-	const float UnitSize = L.Px(KiteHUDType::Body);
+	const FVector2D NumberSize = KiteHUDDraw::Text(Canvas, Number, NumberPos, L.Type(KiteHUDType::Big), EKiteHUDFont::Bold, Ink);
+	const float UnitSize = L.Type(KiteHUDType::Body);
 	KiteHUDDraw::Text(Canvas, TEXT("kn"), FVector2D(NumberPos.X + NumberSize.X + L.Px(6.0f), NumberPos.Y + NumberSize.Y * 0.78f - UnitSize), UnitSize, EKiteHUDFont::Bold, InkDim);
 
 	// The best landed height, at the right: the number to beat.
@@ -1174,8 +1178,8 @@ void AKiteSurfHUD::DrawSpeed(AKiteRiderPawn* RiderPawn)
 	if (Board && Board->GetBestJumpHeight() >= 100.0f)
 	{
 		const float Right = Box.Max.X - PadX;
-		KiteHUDDraw::Text(Canvas, TEXT("BEST"), FVector2D(Right, Caption.Y), L.Px(KiteHUDType::Caption), EKiteHUDFont::Bold, Fade(Gold, 0.85f), EKiteHUDAlign::Right);
-		KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(Board->GetBestJumpHeight())), FVector2D(Right, Caption.Y + L.Px(20.0f)), L.Px(KiteHUDType::Title), EKiteHUDFont::Bold, Gold, EKiteHUDAlign::Right);
+		KiteHUDDraw::Text(Canvas, TEXT("BEST"), FVector2D(Right, Caption.Y), L.Type(KiteHUDType::Caption), EKiteHUDFont::Bold, Fade(Gold, 0.85f), EKiteHUDAlign::Right);
+		KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(Board->GetBestJumpHeight())), FVector2D(Right, Caption.Y + L.Px(20.0f)), L.Type(KiteHUDType::Title), EKiteHUDFont::Bold, Gold, EKiteHUDAlign::Right);
 	}
 }
 
@@ -1232,7 +1236,7 @@ void AKiteSurfHUD::DrawWindFlag(AKiteRiderPawn* RiderPawn)
 	if (bGust || bLull)
 	{
 		// On the dial's bottom rim, half over the glass.
-		KiteHUDDraw::Chip(Canvas, bGust ? TEXT("GUST") : TEXT("LULL"), C.X, C.Y + R - L.Px(4.0f), L.Px(KiteHUDType::Caption),
+		KiteHUDDraw::Chip(Canvas, bGust ? TEXT("GUST") : TEXT("LULL"), C.X, C.Y + R - L.Px(4.0f), L.Type(KiteHUDType::Caption),
 			bGust ? FLinearColor(0.08f, 0.04f, 0.0f) : InkDim, bGust ? Fade(Warn, 0.92f) : GlassStrong, L.Scale);
 	}
 }
@@ -1288,7 +1292,7 @@ void AKiteSurfHUD::DrawWindWindowArc(AKiteRiderPawn* RiderPawn)
 	// A lesson's cue on the arc: target zones, the ghost kite, the timing ring around the marker.
 	LessonLayer.DrawArcCue(*this, C, R);
 
-	KiteHUDDraw::Text(Canvas, TEXT("WIND WINDOW"), C + FVector2D(0.0f, L.Px(6.0f)), L.Px(13.0f), EKiteHUDFont::Bold, Fade(InkDim, 0.85f), EKiteHUDAlign::Centre);
+	KiteHUDDraw::Text(Canvas, TEXT("WIND WINDOW"), C + FVector2D(0.0f, L.Px(6.0f)), L.Type(KiteHUDGrid::WindowCaptionType), EKiteHUDFont::Bold, Fade(InkDim, 0.85f), EKiteHUDAlign::Centre);
 }
 
 FString AKiteSurfHUD::FormatFPS(float RealFrameSeconds)
@@ -1350,7 +1354,7 @@ void AKiteSurfHUD::DrawPowerGauge(AKiteRiderPawn* RiderPawn)
 	// The rider's weight: past it the kite lifts the rider.
 	const float WeightDeg = KiteSurfHUDPrivate::PowerRingStartDeg + KiteSurfHUDPrivate::PowerRingSweepDeg * Gauges.RiderWeightFraction;
 	KiteHUDDraw::Line(Canvas, KiteHUDDraw::OnDial(C, R - Thickness * 0.5f - L.Px(3.0f), WeightDeg), KiteHUDDraw::OnDial(C, R + Thickness * 0.5f + L.Px(3.0f), WeightDeg), L.Px(2.5f), Ink, false);
-	KiteHUDDraw::Text(Canvas, TEXT("1g"), KiteHUDDraw::OnDial(C, R + Thickness + L.Px(9.0f), WeightDeg) - FVector2D(0.0f, L.Px(8.0f)), L.Px(13.0f), EKiteHUDFont::Bold, InkDim, EKiteHUDAlign::Centre);
+	KiteHUDDraw::Text(Canvas, TEXT("1g"), KiteHUDDraw::OnDial(C, R + Thickness + L.Px(9.0f), WeightDeg) - FVector2D(0.0f, L.Px(8.0f)), L.Type(13.0f), EKiteHUDFont::Bold, InkDim, EKiteHUDAlign::Centre);
 
 	// Unhooked, the grip meter runs inside the ring: the pull against the grip limit (the tick), green,
 	// orange near it, red past it, with the ring flashing red while the hands slip.
@@ -1399,7 +1403,7 @@ void AKiteSurfHUD::DrawPowerGauge(AKiteRiderPawn* RiderPawn)
 	}
 	if (Chips.Num() > 0)
 	{
-		const float Size = L.Px(KiteHUDType::Caption);
+		const float Size = L.Type(KiteHUDType::Caption);
 		const float Gap = L.Px(6.0f);
 		float Total = 0.0f;
 		TArray<float> Widths;

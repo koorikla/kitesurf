@@ -452,8 +452,10 @@ pop stretch, a landing squash sized by g (mesh scale plus knee bend) and a sketc
 wobble. `kitesurf.ReducedMotion` / settings REDUCED MOTION: no shake or punch, half the rest.
 `kitesurf.RideFeel 0` turns it all off for before/after shots. The cinematic `Wide` and `Low`
 shots clamp 120 cm above the wave under the camera. Not done yet: head look (the rig has no head
-bone), arm and hat follow-through, speed lines, kite-tip trail, hit-stop, the read-out/trick-card
-overlap, canopy flutter (waits for B's mask), a `kitesurf.CaptureFrames` sequence.
+bone), arm and hat follow-through, speed lines, kite-tip trail, hit-stop, canopy flutter (waits for B's mask), a `kitesurf.CaptureFrames` sequence.
+The read-out/trick-card spacing was fixed with the phone readability pass (2026-12-07): a grid gap
+and a little more between the read-out's detail line and the card, and the landed height measured
+rather than assumed (`docs/qa/2026-12-07-hud-type/`).
 
 ### F. Environment dressing and a beach spot
 

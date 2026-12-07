@@ -307,6 +307,22 @@ bool FKiteSurfJumpGuidePlacement::RunTest(const FString& Parameters)
 		TestTrue(Name + TEXT(": the guide is small: under a quarter of the screen wide and a tenth high"), Box.GetSize().X < 0.25 * Canvas.X + Layout.Px(120.0f) && Box.GetSize().Y < 0.1 * Canvas.Y);
 		TestTrue(Name + TEXT(": the guide is below the middle of the screen, under the rider"), Box.Min.Y > 0.5 * Canvas.Y);
 		AddInfo(FString::Printf(TEXT("%s: guide %.0f,%.0f to %.0f,%.0f on a %.0fx%.0f canvas (scale %.2f)"), *Name, Box.Min.X, Box.Min.Y, Box.Max.X, Box.Max.Y, Canvas.X, Canvas.Y, Layout.Scale));
+		// Every line at the size AKiteSurfHUD::DrawJumpGuide draws it (caption, POP at body size) fits its pill
+		// without shrinking, so on a phone or tablet it reads at least KiteHUDType::PhoneMinCaptionPt.
+		const TCHAR* Hints[] = { TEXT("RIDE UPWIND  ·  HOLD JUMP"), TEXT("SEND KITE TO 12"), TEXT("HOLD THE EDGE"), TEXT("BUILD SPEED"), TEXT("POP NOW"), TEXT("POP!") };
+		for (const TCHAR* Hint : Hints)
+		{
+			const bool bPop = FString(Hint).StartsWith(TEXT("POP"));
+			const float HintPx = Layout.Type(bPop ? KiteHUDType::Body : KiteHUDType::Caption);
+			const FVector2D HintSize = KiteHUDDraw::TextSize(Hint, HintPx, EKiteHUDFont::Bold);
+			const FBox2D Pill = KiteJumpGuide::Place(Layout, KiteJumpGuide::ContentSize(Layout, HintSize));
+			TestTrue(Name + FString::Printf(TEXT(": \"%s\" fits its pill unshrunk"), Hint), HintSize.X <= Pill.GetSize().X - Layout.Px(32.0f) + 0.5);
+			TestFalse(Name + FString::Printf(TEXT(": \"%s\"'s pill is clear of the touch controls"), Hint), Layout.OverlapsReserved(Pill));
+			if (Case.bTouch)
+			{
+				TestTrue(Name + FString::Printf(TEXT(": \"%s\" is at least %.1f pt (%.1f)"), Hint, KiteHUDType::PhoneMinCaptionPt, HintPx / P), HintPx / P >= KiteHUDType::PhoneMinCaptionPt);
+			}
+		}
 	}
 	return true;
 }

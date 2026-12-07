@@ -66,6 +66,8 @@ enum class ECareerGoalType : uint8
 	PeakSpeed,
 	/** Net ground made upwind since the run started (m), at least Target; read at the newest sample. */
 	UpwindNet,
+	/** Distance ridden planing without a crash (m), at least Target: a fall or a crashed jump starts the count again ("Ride 300 m without a crash"). */
+	RideDistance,
 	/** Count: kite loops completed on the water in the run, at least Target. */
 	WaterLoops,
 	/** Count: kite loops landed in jumps in the run, megaloops counting double, at least Target. */

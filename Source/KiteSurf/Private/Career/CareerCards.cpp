@@ -158,6 +158,10 @@ namespace CareerCardsPrivate
 		const FName TC2(TEXT("TC2"));
 		const FName TC3(TEXT("TC3"));
 		const FName TCRace(TEXT("TradewindChannel.Challenge"));
+		const FName SB1(TEXT("SB1"));
+		const FName SB2(TEXT("SB2"));
+		const FName SB3(TEXT("SB3"));
+		const FName SBRace(TEXT("ShackBay.Challenge"));
 
 		// --- The season starts. ---
 		KS_CARD("Season.Mags", Mags, SeasonStart, Any, "Win the crown, keep the beach. No pressure. Well. Some pressure.");
@@ -187,6 +191,10 @@ namespace CareerCardsPrivate
 		KS_CARD("Arrive.Stormbreak.Mags", Mags, StopArrive, Stormbreak, "I rode the Howler three times. It never once said thank you.");
 
 		// --- A session starts. ---
+		KS_CARD("Session.SB1", Mags, SessionStart, SB1, "Ride, pop, land. Buzz films it. That's a clip. Off you go.");
+		KS_CARD("Session.SB2", Tiny, SessionStart, SB2, "Buzz is learning to fly. Go fast, turn round, go up. He'll follow. Probably.");
+		KS_CARD("Session.SB3", Mags, SessionStart, SB3, "Kite low, edge hard, point upwind. The beach will wait for you.");
+		KS_CARD("Race.ShackBay", Tiny, SessionStart, SBRace, "Upwind to Bob, round him, and back before Buzz's battery dies. Do NOT hit Bob.");
 		KS_CARD("Session.ML1", Coco, SessionStart, ML1, "Height is nice. Style is nicer. Grab something.");
 		KS_CARD("Session.ML2", Coco, SessionStart, ML2, "Today we go upside down. The lagoon looks even better from there.");
 		KS_CARD("Session.ML3", Coco, SessionStart, ML3, "My list. Three tricks, all different. Make them look easy.");
@@ -200,6 +208,7 @@ namespace CareerCardsPrivate
 		KS_CARD("Session.Pip", Pip, SessionStart, Any, "Reminder!! Logo side towards the drone. No pressure!! Some pressure.");
 
 		// --- Goals banked. ---
+		KS_CARD("Goal.WarmUp.Tiny.Shack", Tiny, GoalWarmUp, ShackBay, "Warm-up done! Bob saw. Bob is proud.");
 		KS_CARD("Goal.WarmUp.Coco", Coco, GoalWarmUp, MirrorLagoon, "Warm. Now make it pretty.");
 		KS_CARD("Goal.WarmUp.Odd", CaptainOdd, GoalWarmUp, TradewindChannel, "Warm-up done. The ferry's still loading. It's always loading.");
 		KS_CARD("Goal.WarmUp.Sven", BigSven, GoalWarmUp, PierPoint, "Good. The fish are impressed. Fish are easily impressed.");
@@ -223,6 +232,7 @@ namespace CareerCardsPrivate
 		KS_CARD("Goal.Sick.Brock", Brock, GoalSick, Any, "Sick? I suppose. For a rookie. In that wind. With that van.");
 
 		// --- The road goes on (context: the stop that opened). ---
+		KS_CARD("Road.MirrorLagoon", Mags, RoadOpen, MirrorLagoon, "Mirror Lagoon's open. Coco runs the club. Bring your best grab.");
 		KS_CARD("Road.Tradewind", Coco, RoadOpen, TradewindChannel, "Tradewind Channel next. Tell Odd the club says ahoy.");
 		KS_CARD("Road.PierPoint", CaptainOdd, RoadOpen, PierPoint, "Pier Point's next. Sven will feed you. You can't stop him.");
 		KS_CARD("Road.LoopReef", BigSven, RoadOpen, LoopReef, "Loop Reef next. The twins are loud. Bring a sandwich.");

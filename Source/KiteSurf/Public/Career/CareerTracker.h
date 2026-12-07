@@ -98,6 +98,10 @@ struct KITESURF_API FCareerRunStats
 	float LatestUpwindM = 0.0f;
 	/** Net ground made upwind since the run started (m); negative when downwind of the start. */
 	float GetUpwindNetM() const { return bHasSample ? LatestUpwindM - StartUpwindM : 0.0f; }
+	/** Distance ridden planing since the run started or the last fall or crashed jump (m), and the longest such stretch. */
+	float CleanRideM = 0.0f;
+	float BestCleanRideM = 0.0f;
+	float LastSampleSeconds = 0.0f;
 
 	/** The run's best-three total, set by whoever runs the FBestThreeSession (CR2's director). */
 	float SessionScore = 0.0f;

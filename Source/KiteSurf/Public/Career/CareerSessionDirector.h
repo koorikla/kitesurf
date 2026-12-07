@@ -203,6 +203,12 @@ public:
 	/** The fault that ended the run ("Dragged downwind past the flags. Run over."); empty when the battery ended it. */
 	const FString& GetFaultLine() const { return FaultLine; }
 
+	/** The run is a stop's signature challenge (FCareerSessionDef::bChallenge). */
+	bool IsChallenge() const { return IsSessionOn() && Session.bChallenge; }
+	/** The finished challenge reached the stamp's mark. */
+	bool IsChallengeWon() const { return IsChallenge() && Phase == ECareerSessionPhase::Finished && bChallengeWon; }
+	/** The challenge's result ("STAMP! Beat the ferry in 1:52, inside 2:10."); empty until it ends. */
+	const FString& GetChallengeLine() const { return ChallengeLine; }
 	AKiteRiderPawn* GetRider() const { return Rider.Get(); }
 	const FLessonTelemetry& GetTelemetry() const { return Telemetry; }
 
@@ -238,6 +244,8 @@ private:
 	bool UpdateCourse();
 	/** The drift line or the sand ended the run: it is recorded with what it scored, and the fault line is the notice. */
 	void EndRunOnFault();
+	/** The challenge's course is finished: the time goes to UCareerSubsystem::RecordChallenge and the run ends. */
+	void FinishChallenge();
 	/** A run that is going is given up: recorded as an attempt that scored nothing. */
 	void AbandonRun();
 	void PostNotice(const FString& Text);
@@ -279,6 +287,8 @@ private:
 	TWeakObjectPtr<ACareerCourseActor> CourseActor;
 	TWeakObjectPtr<AKiteSurfSpot> Spot;
 	int32 SeenAgroundCount = 0;
+	FString ChallengeLine;
+	bool bChallengeWon = false;
 	FVector CourseOrigin = FVector::ZeroVector;
 	FVector CourseDownwind = FVector::ForwardVector;
 	FString FaultLine;

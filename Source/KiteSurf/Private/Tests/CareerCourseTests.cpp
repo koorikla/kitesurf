@@ -135,7 +135,7 @@ namespace CareerCourseTest
 	 * sheeted in enough to keep planing: the relaxed reach, about 8 deg below a beam reach at 20 kn.
 	 * Bearing away further stalled the board until the kite's downwind drive (UKiteComponent::
 	 * DownwindDriveShare, KiteSurf.Feel.DownwindKeepsPlaning) kept a low kite powered 30 to 60 deg below
-	 * the beam; this course is not re-laid on a deeper line.
+	 * the beam; CR9 laid the ferry course 30 deg below it, which BelowBeamDeg holds with the carve stick.
 	 */
 	struct FDownwinder
 	{
@@ -143,6 +143,8 @@ namespace CareerCourseTest
 		bool bHasLastClock = false;
 		float KiteClockDeg = 60.0f;
 		float Edge = 0.0f;
+		/** Above 0: the board held this far below a beam reach with the carve stick instead of Edge (the ferry course's deep line, CR9). */
+		float BelowBeamDeg = 0.0f;
 
 		void Step(AKiteRiderPawn* Pawn, float Dt)
 		{
@@ -153,7 +155,17 @@ namespace CareerCourseTest
 			bHasLastClock = true;
 			Pawn->SteerKite(FMath::Clamp((KiteClockDeg - Clock - 0.6f * ClockRate) / 30.0f, -0.6f, 0.6f));
 			Pawn->SheetKite(0.7f);
-			Pawn->EdgeBoard(Edge);
+			if (BelowBeamDeg > 0.0f)
+			{
+				// On the start's tack (+Y), downwind is +X: positive carve turns the board back upwind.
+				const FVector V = Pawn->GetBoardMovement()->Velocity;
+				const float Below = 90.0f - FMath::RadiansToDegrees(FMath::Atan2(V.Y, V.X));
+				Pawn->EdgeBoard(FMath::Clamp((Below - BelowBeamDeg) * 0.04f, -0.6f, 0.6f));
+			}
+			else
+			{
+				Pawn->EdgeBoard(Edge);
+			}
 			Pawn->SetTrickInput(false, false, false);
 		}
 	};
@@ -474,7 +486,9 @@ bool FKiteSurfCareerCourseSixGates::RunTest(const FString& Parameters)
 		Gate1.Equals(CareerCourse::ToWorld(Course->Marks[0].A, Director->GetCourseOrigin(), Director->GetCourseDownwind()), 1.0f));
 	const FVector FerryStart = Actor->GetFerryLocation();
 
+	// The course lies on the deep downwind line (CR9): 30 deg below the beam.
 	FDownwinder Rider;
+	Rider.BelowBeamDeg = 30.0f;
 	FString Track;
 	float Seconds = 0.0f;
 	float NextLog = 0.0f;

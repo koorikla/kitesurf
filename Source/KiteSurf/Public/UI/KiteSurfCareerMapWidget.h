@@ -82,6 +82,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Career")
 	bool StartFocusedSession();
 
+	/** The stop in focus's signature challenge can start (UCareerSubsystem::CanStartChallenge): RACE shows. */
+	bool CanStartFocusedChallenge() const;
+
+	/** RACE: starts the focused stop's challenge (UCareerSubsystem::StartChallenge) and closes the map. False when it cannot. */
+	bool StartFocusedChallenge();
+
+	/** "RACE  ·  Beat the ferry"; empty when the challenge cannot start. */
+	FText GetChallengeLabel() const;
+
 	/** Where CONTINUE goes: CareerRules::ContinueStop and CareerMap::ContinueSession. */
 	UFUNCTION(BlueprintPure, Category = "Career")
 	FName GetContinueStopId() const;
@@ -104,6 +113,7 @@ public:
 	int32 GetRoadItem() const { return RoadItem; }
 	int32 GetSessionsItem() const { return SessionsItem; }
 	int32 GetStartItem() const { return StartItem; }
+	int32 GetChallengeItem() const { return ChallengeItem; }
 	int32 GetBackItem() const { return BackItem; }
 
 	// --- What the screen shows. ---
@@ -182,6 +192,7 @@ private:
 	int32 RoadItem = INDEX_NONE;
 	int32 SessionsItem = INDEX_NONE;
 	int32 StartItem = INDEX_NONE;
+	int32 ChallengeItem = INDEX_NONE;
 	int32 BackItem = INDEX_NONE;
 
 	UPROPERTY(Transient)
@@ -190,6 +201,7 @@ private:
 
 	TSharedPtr<SButton> BackButton;
 	TSharedPtr<SButton> StartButton;
+	TSharedPtr<SButton> ChallengeButton;
 	TArray<TSharedPtr<SButton>> NodeButtons;
 	TArray<TSharedPtr<SButton>> SessionButtons;
 	TSharedPtr<SWidget> RoadWidget;

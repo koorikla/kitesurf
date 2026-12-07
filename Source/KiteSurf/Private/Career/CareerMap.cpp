@@ -1,4 +1,5 @@
 #include "Career/CareerMap.h"
+#include "Career/CareerCatalog.h"
 #include "Career/CareerRules.h"
 #include "KiteGear.h"
 
@@ -140,10 +141,15 @@ FText CareerMap::ChallengeStatus(const FCareerSave& Save, FName StopId, const FC
 	}
 	else if (CareerRules::IsChallengeOpen(Save, StopId, Data))
 	{
-		// No director runs a signature challenge yet (CR7, CR9, CR10).
-		State = TEXT("open, coming soon");
+		// The director runs course races (CR9); the others wait for theirs (CR9, CR10).
+		State = CareerCatalog::CanRunChallenge(*Stop) ? TEXT("open") : TEXT("open, coming soon");
 	}
-	return FText::FromString(FString::Printf(TEXT("STAMP  ·  %s: %s"), *Stop->Challenge.Title.ToString(), State));
+	FString Line = FString::Printf(TEXT("STAMP  ·  %s: %s"), *Stop->Challenge.Title.ToString(), State);
+	if (Record && Record->bHasChallengeBest && Stop->Challenge.Type == ECareerChallengeType::CourseTime)
+	{
+		Line += FString::Printf(TEXT("  ·  best %d:%02d"), FMath::FloorToInt(Record->ChallengeBest / 60.0f), FMath::FloorToInt(FMath::Fmod(Record->ChallengeBest, 60.0f)));
+	}
+	return FText::FromString(Line);
 }
 
 int32 CareerMap::SessionGoalsBanked(const FCareerSave& Save, const FCareerSessionDef& Session, const FCareerData& Data)

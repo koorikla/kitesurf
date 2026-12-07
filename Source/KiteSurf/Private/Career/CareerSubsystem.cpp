@@ -403,12 +403,57 @@ void UCareerSubsystem::LeaveForMap(UWorld* World)
 	}
 }
 
-bool UCareerSubsystem::StartSession(FName StopId, FName SessionId, bool bIgnoreLocks)
+bool UCareerSubsystem::ResolveSession(FName StopId, FName SessionId, const FCareerStopDef*& OutStop, FCareerSessionDef& OutSession)
 {
 	const FCareerData& Data = CareerCatalog::Get();
 	const FCareerStopDef* Stop = nullptr;
-	const FCareerSessionDef* Session = Data.FindSession(SessionId, &Stop);
-	if (!Session || !Stop || Stop->Id != StopId || Session->Goals.Num() == 0)
+	if (const FCareerSessionDef* Session = Data.FindSession(SessionId, &Stop))
+	{
+		if (Stop && Stop->Id == StopId && Session->Goals.Num() > 0)
+		{
+			OutStop = Stop;
+			OutSession = *Session;
+			return true;
+		}
+		return false;
+	}
+	// A stop's signature challenge, run as a session of its own (CR9).
+	Stop = Data.FindStop(StopId);
+	if (Stop && SessionId == CareerCatalog::ChallengeSessionId(*Stop) && CareerCatalog::ChallengeSession(*Stop, OutSession))
+	{
+		OutStop = Stop;
+		return true;
+	}
+	return false;
+}
+
+bool UCareerSubsystem::CanStartChallenge(FName StopId) const
+{
+	const FCareerStopDef* Stop = CareerCatalog::Get().FindStop(StopId);
+	return Stop && Stop->IsPlayable() && CareerCatalog::CanRunChallenge(*Stop) && IsChallengeOpen(StopId);
+}
+
+bool UCareerSubsystem::StartChallenge(FName StopId, bool bIgnoreLocks)
+{
+	const FCareerStopDef* Stop = CareerCatalog::Get().FindStop(StopId);
+	if (!Stop || !CareerCatalog::CanRunChallenge(*Stop))
+	{
+		UE_LOG(LogKiteCareer, Log, TEXT("StartChallenge: %s has no challenge the director runs"), *StopId.ToString());
+		return false;
+	}
+	if (!bIgnoreLocks && !CanStartChallenge(StopId))
+	{
+		UE_LOG(LogKiteCareer, Log, TEXT("StartChallenge: the challenge at %s is not open"), *StopId.ToString());
+		return false;
+	}
+	return StartSession(StopId, CareerCatalog::ChallengeSessionId(*Stop), true);
+}
+
+bool UCareerSubsystem::StartSession(FName StopId, FName SessionId, bool bIgnoreLocks)
+{
+	const FCareerStopDef* Stop = nullptr;
+	FCareerSessionDef Resolved;
+	if (!ResolveSession(StopId, SessionId, Stop, Resolved))
 	{
 		UE_LOG(LogKiteCareer, Log, TEXT("StartSession: no session %s at %s in the catalogue"), *SessionId.ToString(), *StopId.ToString());
 		return false;
@@ -457,13 +502,13 @@ bool UCareerSubsystem::StartSession(FName StopId, FName SessionId, bool bIgnoreL
 ACareerSessionDirector* UCareerSubsystem::StartPendingSession(APawn* Rider)
 {
 	const FCareerStopDef* Stop = nullptr;
-	const FCareerSessionDef* Session = CareerCatalog::Get().FindSession(PendingSessionId, &Stop);
-	if (!Session || !Stop || !Rider)
+	FCareerSessionDef Session;
+	if (!Rider || !ResolveSession(PendingStopId, PendingSessionId, Stop, Session))
 	{
 		return nullptr;
 	}
 	ClearPendingSession();
-	return ACareerSessionDirector::StartInWorld(Rider->GetWorld(), *Stop, *Session, Rider, this);
+	return ACareerSessionDirector::StartInWorld(Rider->GetWorld(), *Stop, Session, Rider, this);
 }
 
 // Named, not anonymous, so a unity build cannot merge these with another file's.
@@ -498,7 +543,7 @@ namespace CareerConsole
 
 	FAutoConsoleCommandWithWorldAndArgs CareerCommand(
 		TEXT("kitesurf.Career"),
-		TEXT("Starts a career session (UCareerSubsystem::StartSession): in the ride if it is on the stop's map, else it opens the stop's map. 'force' skips the road's locks. 'retry' restarts the session on the water, 'exit' leaves it for the free ride, 'status' logs its phase, battery and status line. Usage: kitesurf.Career <stop id or number, e.g. MirrorLagoon> <session id or 1..3> [force] | kitesurf.Career retry | exit | status"),
+		TEXT("Starts a career session (UCareerSubsystem::StartSession): in the ride if it is on the stop's map, else it opens the stop's map. 'force' skips the road's locks. 'retry' restarts the session on the water, 'exit' leaves it for the free ride, 'status' logs its phase, battery and status line. Usage: kitesurf.Career <stop id or number, e.g. MirrorLagoon> <session id or 1..3 | challenge> [force] | kitesurf.Career retry | exit | status"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			UCareerSubsystem* Career = FindPlayedCareer(World);
@@ -548,6 +593,14 @@ namespace CareerConsole
 				return;
 			}
 			const FCareerStopDef* Stop = UCareerSubsystem::FindStopByText(Args[0]);
+			if (Stop && Args.IsValidIndex(1) && Args[1].Equals(TEXT("challenge"), ESearchCase::IgnoreCase))
+			{
+				const bool bForceChallenge = Args.IsValidIndex(2) && Args[2].Equals(TEXT("force"), ESearchCase::IgnoreCase);
+				const bool bStartedChallenge = Career->StartChallenge(Stop->Id, bForceChallenge);
+				UE_LOG(LogKiteCareer, Display, TEXT("kitesurf.Career %s challenge%s: %s"), *Stop->Id.ToString(), bForceChallenge ? TEXT(" force") : TEXT(""),
+					bStartedChallenge ? TEXT("started") : TEXT("not started (not open, or not a challenge the director runs; 'force' skips the locks)"));
+				return;
+			}
 			const FCareerSessionDef* Session = Stop ? UCareerSubsystem::FindSessionByText(*Stop, Args.IsValidIndex(1) ? Args[1] : FString(TEXT("1"))) : nullptr;
 			if (!Stop || !Session)
 			{

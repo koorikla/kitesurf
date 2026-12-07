@@ -178,6 +178,14 @@ struct KITESURF_API FCareerSessionDef
 	/** The stop's course this session is ridden on (FCareerStopDef::Courses, CR7); None for open water. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
 	FName Course;
+
+	/**
+	 * The run is the stop's signature challenge (CareerCatalog::ChallengeSession, CR9), not one of its
+	 * sessions: the director banks no goals and records no run; finishing the course records the
+	 * challenge (UCareerSubsystem::RecordChallenge), which earns the stamp.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Career")
+	bool bChallenge = false;
 };
 
 /** A stop's signature challenge: the stamp. */

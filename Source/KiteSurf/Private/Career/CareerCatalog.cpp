@@ -147,17 +147,39 @@ namespace CareerCatalogPrivate
 	constexpr float BrockJamScore = 75.0f;
 	constexpr float BrockJamRematchScore = 90.0f;
 
+	/**
+	 * Tradewind Channel's thresholds (CR9), set on the reference rides of
+	 * KiteSurf.Career.RideTradewindChannel at 25 kn on the 7 m Loop (physics of 2026-12-07).
+	 */
+	// The reference jump (pop as the kite climbs through 50 deg) is 4.8 to 5.0 m high, 3.4 s in the air
+	// and 22 to 23 m long; the ride peaks at 17.8 kn and holds 17.2 kn on the deep downwind line.
+	constexpr float TradewindSpeedKnots = 16.0f;
+	constexpr float TradewindWarmUpJumpM = 4.0f;
+	constexpr float TradewindAirtimeS = 3.0f;
+	constexpr float TradewindFlyM = 25.0f;
+	constexpr float TradewindSolidJumpM = 4.5f;
+	constexpr float TradewindSickJumpM = 6.0f;
+	/** Brock's TC3 clip: 125 % of the reference ride's best three (10.7 with board-offs). */
+	constexpr float BrockTradewindClip = 13.4f;
+	/**
+	 * The ferry's time over the six gates (s): its route (about 487 m) at FerrySpeedMS, so the stamp is
+	 * the ferry beaten; the reference race takes 45 s. Brock's record is 125 % of its pace.
+	 */
+	constexpr float TradewindFerrySpeedMS = 8.5f;
+	constexpr float FerrySeconds = 57.0f;
+	constexpr float BrockFerrySeconds = 36.0f;
+
 	/** Tradewind Channel's downwinder (CR7): six gates along the broad reach the default tack runs on. */
 	constexpr int32 TradewindGateCount = 6;
 	constexpr float TradewindGateWidthM = 50.0f;
 	constexpr float TradewindFirstGateM = 60.0f;
 	constexpr float TradewindGateSpacingM = 80.0f;
 	/**
-	 * The reach in the course frame (downwind, across): the heading of the scripted downwind ride in
-	 * KiteSurf.Career.CourseScriptedDownwinderPassesSixGates, the relaxed stance's broad reach (about
-	 * 8 deg below beam on the physics of 2026-12-07). CR9 lays the stop's real course on its reference ride.
+	 * The reach in the course frame (downwind, across): 30 deg below a beam reach, the deep downwind
+	 * line a player holds with the kite low since riding downwind keeps planing (KiteSurf.Feel.
+	 * DownwindKeepsPlaning); the reference race holds it at 17.2 kn (CR9).
 	 */
-	FVector2D TradewindReach() { return FVector2D(0.14f, 1.0f); }
+	FVector2D TradewindReach() { return FVector2D(0.5f, 0.866f); }
 	FVector2D TradewindGateCentre(int32 Index)
 	{
 		return TradewindReach().GetSafeNormal() * (TradewindFirstGateM + Index * TradewindGateSpacingM);
@@ -306,6 +328,33 @@ namespace CareerCatalogPrivate
 		return Sessions;
 	}
 
+	/**
+	 * Tradewind Channel's three sessions (docs/story.md section 3, "Session lists"), tuned on the
+	 * reference rides of KiteSurf.Career.RideTradewindChannel (25 kn, the 7 m Loop; see the constants
+	 * above for the measured values).
+	 */
+	TArray<FCareerSessionDef> TradewindSessions()
+	{
+		TArray<FCareerSessionDef> Sessions;
+		Sessions.Add(Session(TEXT("TC1"), LOCTEXT("TC1", "Open water"), {
+			CareerGoals::Aggregate(TEXT("TC1.Speed"), FText::Format(LOCTEXT("TC1.Speed", "Hit {0} kn"), FText::AsNumber(TradewindSpeedKnots)), ET::WarmUp, EG::PeakSpeed, TradewindSpeedKnots),
+			CareerGoals::Jump(TEXT("TC1.Jump"), FText::Format(LOCTEXT("TC1.Jump", "Jump {0} m"), FText::AsNumber(TradewindWarmUpJumpM)), ET::WarmUp, EM::JumpHeight, TradewindWarmUpJumpM),
+			CareerGoals::Jump(TEXT("TC1.Airtime"), FText::Format(LOCTEXT("TC1.Airtime", "{0} s in the air"), FText::AsNumber(TradewindAirtimeS)), ET::Solid, EM::Airtime, TradewindAirtimeS),
+			CareerGoals::Jump(TEXT("TC1.Fly"), FText::Format(LOCTEXT("TC1.Fly", "Fly {0} m in one jump"), FText::AsNumber(TradewindFlyM)), ET::Sick, EM::JumpDistance, TradewindFlyM) }));
+		Sessions.Add(Session(TEXT("TC2"), LOCTEXT("TC2", "Swell"), {
+			CareerGoals::Aggregate(TEXT("TC2.Downloops"), LOCTEXT("TC2.Downloops", "Three downloops on the water"), ET::WarmUp, EG::WaterLoops, 3.0f),
+			CareerGoals::Jump(TEXT("TC2.Jump"), FText::Format(LOCTEXT("TC2.Jump", "Jump off a swell: {0} m"), FText::AsNumber(TradewindSolidJumpM)), ET::Solid, EM::JumpHeight, TradewindSolidJumpM),
+			CareerGoals::Aggregate(TEXT("TC2.LineOfFour"), LOCTEXT("TC2.LineOfFour", "A line of four"), ET::Sick, EG::LineLength, 4.0f) }));
+		FCareerSessionDef Chase = Session(TEXT("TC3"), LOCTEXT("TC3", "Chase the ferry"), {
+			CareerGoals::Aggregate(TEXT("TC3.Gates"), LOCTEXT("TC3.Gates", "Pass three gates"), ET::WarmUp, EG::CourseMarks, 3.0f),
+			CareerGoals::Trick(TEXT("TC3.BoardOff"), LOCTEXT("TC3.BoardOff", "Board-off"), ET::Solid, TEXT("board-off")),
+			CareerGoals::BeatRival(TEXT("TC3.BeatBrock"), LOCTEXT("TC3.BeatBrock", "Beat Brock's clip"), TEXT("Brock.TC3")),
+			CareerGoals::Jump(TEXT("TC3.Jump"), FText::Format(LOCTEXT("TC3.Jump", "Jump {0} m"), FText::AsNumber(TradewindSickJumpM)), ET::Sick, EM::JumpHeight, TradewindSickJumpM) });
+		Chase.Course = TEXT("TradewindChannel.Ferry");
+		Sessions.Add(Chase);
+		return Sessions;
+	}
+
 	FCareerCourseMark Gate(const FVector2D& A, const FVector2D& B)
 	{
 		FCareerCourseMark M;
@@ -356,8 +405,7 @@ namespace CareerCatalogPrivate
 	/**
 	 * Tradewind Channel's downwinder: six gates on a broad reach on the start's tack (the director
 	 * starts every session on the default tack, which runs to +Y), the ferry steaming down the gates'
-	 * middle. Laid on the track of KiteSurf.Career.CourseScriptedDownwinderPassesSixGates' ride; the
-	 * ferry's 6 m/s is an estimate (CR9 sets it against the reference ride).
+	 * middle. Laid on the deep downwind line of the reference race (KiteSurf.Career.TradewindFerryChallenge).
 	 */
 	FCareerCourseDef FerryCourse()
 	{
@@ -377,7 +425,7 @@ namespace CareerCatalogPrivate
 		{
 			C.FerryRoute.Add(TradewindGateCentre(I) + FVector2D(0.0f, -10.0f));
 		}
-		C.FerrySpeedMS = 6.0f;
+		C.FerrySpeedMS = TradewindFerrySpeedMS;
 		C.bAgroundEndsRun = true;
 		return C;
 	}
@@ -412,9 +460,9 @@ namespace CareerCatalogPrivate
 		{
 			FCareerStopDef S = Stop(TradewindChannel, LOCTEXT("TradewindChannel", "Tradewind Channel"), TEXT("L_OpenWater"), true, 25.0f, EKiteModel::Loop, 7.0f, EBoardSize::Medium,
 				LOCTEXT("TradewindChannel.Crew", "The Ferry Crew"), LOCTEXT("TradewindChannel.Lead", "Captain Odd"));
-			// The ferry's time is an estimate; the course is CR7's.
+			S.Sessions = TradewindSessions();
 			S.Challenge = Challenge(TEXT("BeatTheFerry"), LOCTEXT("BeatTheFerry", "Beat the ferry"),
-				LOCTEXT("BeatTheFerry.Desc", "Race downwind through the buoy gates against the ferry's time."), ECh::CourseTime, 130.0f, true);
+				LOCTEXT("BeatTheFerry.Desc", "Race downwind through the buoy gates against the ferry's time."), ECh::CourseTime, FerrySeconds, true);
 			S.Courses.Add(FerryCourse());
 			S.Challenge.Course = S.Courses.Last().Id;
 			D.Stops.Add(S);
@@ -452,7 +500,8 @@ namespace CareerCatalogPrivate
 		D.RivalRecords.Add(Record(TEXT("Brock.ShackBay"), ShackBay, NAME_None, 70.0f, 0.0f, true, Seconds));
 		D.RivalRecords.Add(Record(TEXT("Brock.MirrorLagoon"), MirrorLagoon, NAME_None, BrockJamScore, BrockJamRematchScore, false, Points));
 		D.RivalRecords.Add(Record(TEXT("Brock.ML3"), MirrorLagoon, TEXT("ML3"), BrockJamScore, 0.0f, false, Points));
-		D.RivalRecords.Add(Record(TEXT("Brock.TradewindChannel"), TradewindChannel, NAME_None, 95.0f, 0.0f, true, Seconds));
+		D.RivalRecords.Add(Record(TEXT("Brock.TradewindChannel"), TradewindChannel, NAME_None, BrockFerrySeconds, 0.0f, true, Seconds));
+		D.RivalRecords.Add(Record(TEXT("Brock.TC3"), TradewindChannel, TEXT("TC3"), BrockTradewindClip, 0.0f, false, Points));
 		D.RivalRecords.Add(Record(TEXT("Brock.PierPoint"), PierPoint, NAME_None, 38.0f, 0.0f, false, Metres));
 		D.RivalRecords.Add(Record(TEXT("Brock.LoopReef"), LoopReef, NAME_None, 8.0f, 0.0f, false, Loops));
 		D.RivalRecords.Add(Record(TEXT("Brock.Stormbreak"), Stormbreak, NAME_None, 22.0f, 0.0f, false, Metres));
@@ -521,6 +570,40 @@ const FCareerData& CareerCatalog::Get()
 {
 	static const FCareerData Data = CareerCatalogPrivate::Build();
 	return Data;
+}
+
+FName CareerCatalog::ChallengeSessionId(const FCareerStopDef& Stop)
+{
+	return FName(*FString::Printf(TEXT("%s.Challenge"), *Stop.Id.ToString()));
+}
+
+bool CareerCatalog::CanRunChallenge(const FCareerStopDef& Stop)
+{
+	// Course races run on the session director today; the jam, the long jump, the loop count and the finale wait for theirs.
+	return Stop.Challenge.Type == ECareerChallengeType::CourseTime && Stop.FindCourse(Stop.Challenge.Course) != nullptr;
+}
+
+bool CareerCatalog::ChallengeSession(const FCareerStopDef& Stop, FCareerSessionDef& Out)
+{
+	if (!CanRunChallenge(Stop))
+	{
+		return false;
+	}
+	const FCareerChallengeDef& C = Stop.Challenge;
+	const FCareerCourseDef* Course = Stop.FindCourse(C.Course);
+	Out = FCareerSessionDef();
+	Out.Id = ChallengeSessionId(Stop);
+	Out.Title = C.Title;
+	Out.BatterySeconds = C.BatterySeconds;
+	Out.Course = C.Course;
+	Out.bChallenge = true;
+	// What the race card shows: every mark, inside the stamp's time. Judged by the tracker; nothing is banked.
+	FCareerGoal Marks = CareerGoals::Aggregate(FName(*(Out.Id.ToString() + TEXT(".Marks"))),
+		FText::Format(LOCTEXT("Challenge.Marks", "Pass all {0} marks"), FText::AsNumber(Course->Marks.Num())), ECareerTier::WarmUp, ECareerGoalType::CourseMarks, float(Course->Marks.Num()));
+	FCareerGoal Time = CareerGoals::Aggregate(FName(*(Out.Id.ToString() + TEXT(".Time"))),
+		FText::Format(LOCTEXT("Challenge.Time", "Finish inside {0} s"), FText::AsNumber(FMath::RoundToInt(C.Target))), ECareerTier::Solid, ECareerGoalType::CourseTime, C.Target);
+	Out.Goals = { Marks, Time };
+	return true;
 }
 
 TArray<FString> CareerCatalog::Validate(const FCareerData& Data)

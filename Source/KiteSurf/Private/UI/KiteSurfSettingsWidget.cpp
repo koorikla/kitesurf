@@ -1,5 +1,6 @@
 #include "UI/KiteSurfSettingsWidget.h"
 #include "Career/CareerSubsystem.h"
+#include "HAL/IConsoleManager.h"
 #include "KiteGear.h"
 #include "KiteSurfUnits.h"
 #include "UI/KiteSurfMainMenuGameMode.h"
@@ -99,6 +100,7 @@ void UKiteSurfSettingsWidget::InitializeSettings()
 			TouchPowerMode = GI->TouchPowerMode;
 			TiltSensitivity = GI->TiltSensitivity;
 			bHaptics = GI->bHaptics;
+			bReducedMotion = GI->bReducedMotion;
 			bJumpGuide = GI->bJumpGuide;
 			if (const UCareerSubsystem* Career = GetCareer())
 			{
@@ -781,6 +783,43 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 						]
 					]
 				]
+				// Reduced motion row
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(20.0f, 6.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(170.0f)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("REDUCED MOTION:")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(10.0f, 0.0f)
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SlateReducedMotionButton, SButton)
+						.IsFocusable(false)
+						.HAlign(HAlign_Center)
+						.OnClicked_Lambda([this]()
+						{
+							ToggleReducedMotion();
+							return FReply::Handled();
+						})
+						[
+							SAssignNew(SlateReducedMotionText, STextBlock)
+							.Text(FText::FromString(bReducedMotion ? TEXT("ON") : TEXT("OFF")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+						]
+					]
+				]
 				// VSync row
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -1014,7 +1053,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 		];
 
 	// Pill toggles, a rounded drop-down and round slider thumbs (KiteSurfMenuStyle).
-	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateUnlockAllButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+	for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateUnlockAllButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateReducedMotionButton, SlateVSyncButton })
 	{
 		KiteSurfMenuStyle::StyleButton(Button, EKiteButtonKind::Secondary);
 	}
@@ -1030,7 +1069,7 @@ TSharedRef<SWidget> UKiteSurfSettingsWidget::RebuildWidget()
 	{
 		// Thumb-sized: the toggles and drop-downs padded to the touch target, the sliders given a
 		// thumb a finger can find.
-		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateUnlockAllButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateVSyncButton })
+		for (const TSharedPtr<SButton>& Button : { SlateFullscreenButton, SlateMotionBarButton, SlateMotionSheetModeButton, SlateTouchKiteButton, SlateTouchPowerButton, SlateJumpGuideButton, SlateUnlockAllButton, SlateTiltSensitivityButton, SlateBarReturnsButton, SlateHapticsButton, SlateReducedMotionButton, SlateVSyncButton })
 		{
 			KiteSurfMenuLayout::PadToTarget(Layout, Button, 24.0f);
 		}
@@ -1216,6 +1255,17 @@ void UKiteSurfSettingsWidget::ToggleJumpGuide()
 		{
 			GI->SetJumpGuide(bJumpGuide);
 		}
+	}
+	UpdateTextDisplays();
+}
+
+void UKiteSurfSettingsWidget::ToggleReducedMotion()
+{
+	bReducedMotion = !bReducedMotion;
+	// Straight away, so a ride under the pause menu feels the change; Apply saves it.
+	if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("kitesurf.ReducedMotion")))
+	{
+		Var->Set(bReducedMotion ? 1 : 0, ECVF_SetByGameSetting);
 	}
 	UpdateTextDisplays();
 }
@@ -1504,6 +1554,10 @@ void UKiteSurfSettingsWidget::UpdateTextDisplays()
 	{
 		SlateHapticsText->SetText(FText::FromString(bHaptics ? TEXT("ON") : TEXT("OFF")));
 	}
+	if (SlateReducedMotionText.IsValid())
+	{
+		SlateReducedMotionText->SetText(FText::FromString(bReducedMotion ? TEXT("ON") : TEXT("OFF")));
+	}
 	if (SlateUnlockAllText.IsValid())
 	{
 		SlateUnlockAllText->SetText(FText::FromString(bUnlockAll ? TEXT("ON") : TEXT("OFF")));
@@ -1580,6 +1634,7 @@ void UKiteSurfSettingsWidget::OnBackClicked()
 			GI->SetTouchPowerMode(TouchPowerMode);
 			GI->SetTiltSensitivity(TiltSensitivity);
 			GI->SetHaptics(bHaptics);
+			GI->SetReducedMotion(bReducedMotion);
 			GI->SetJumpGuide(bJumpGuide);
 			GI->SaveSettingsToDisk();
 
@@ -1678,6 +1733,7 @@ void UKiteSurfSettingsWidget::BuildNavigation()
 	Navigator.AddButton(SlateTiltSensitivityButton, [this]() { CycleTiltSensitivity(1); }, true);
 	Navigator.AddButton(SlateBarReturnsButton, [this]() { ToggleBarReturnsToMiddle(); }, true);
 	Navigator.AddButton(SlateHapticsButton, [this]() { ToggleHaptics(); }, true);
+	Navigator.AddButton(SlateReducedMotionButton, [this]() { ToggleReducedMotion(); }, true);
 	if (bDisplayRows)
 	{
 		Navigator.AddButton(SlateVSyncButton, [this]() { ToggleVSync(); }, true);

@@ -71,6 +71,11 @@ public:
 	static FKiteSurfShotFrame ComputeShotFrame(EKiteSurfShot Shot, const FVector& RiderLocation, const FVector& RiderVelocity,
 		const FVector& KiteLocation, float ShotSeconds, const FVector& ShotAnchor, float WaterZ);
 
+	/** The Wide and Low shots' height above the wave under the camera, at least (cm). */
+	static constexpr float MinClearanceAboveWaterCm = 120.0f;
+	/** Location lifted, if it must be, to MinClearanceAboveWaterCm over WaterZAtCamera. */
+	static FVector ClampAboveWater(const FVector& Location, float WaterZAtCamera);
+
 	/** Where a planted shot (Wide) stands, worked out once when it starts. */
 	static FVector ComputeShotAnchor(EKiteSurfShot Shot, const FVector& RiderLocation, const FVector& RiderVelocity, const FVector& KiteLocation, float WaterZ);
 

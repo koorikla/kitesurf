@@ -149,6 +149,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void SetHaptics(bool bEnabled);
 
+	/** Reduced motion (kitesurf.ReducedMotion): no camera shake or pop punch, gentler camera kick (off by default) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	bool bReducedMotion = false;
+
+	/** Sets bReducedMotion and the kitesurf.ReducedMotion cvar the ride feel reads. */
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void SetReducedMotion(bool bEnabled);
+
 	/** What is in the water at the spot */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	bool bSpotIslands;

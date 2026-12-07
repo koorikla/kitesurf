@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "RideFeelComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "AnimationRuntime.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -243,6 +244,7 @@ AKiteRiderPawn::AKiteRiderPawn()
 
 	// The rider's rotation in the air: stepped by StepSimulation before the board (it does not tick).
 	RiderAttitude = CreateDefaultSubobject<URiderAttitudeComponent>(TEXT("RiderAttitude"));
+	RideFeel = CreateDefaultSubobject<URideFeelComponent>(TEXT("RideFeel"));
 	bUseRiderAttitude = true;
 	bPreWindLatchesBoardInput = true;
 	PreWindBuildSeconds = 0.5f;
@@ -2421,6 +2423,12 @@ void AKiteRiderPawn::UpdateRiderPose(float DeltaTime)
 		RigInput.BodyQuat = FQuat::Slerp(BodyQuat, AirBody, W).GetNormalized();
 		RigInput.PelvisUp = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(LevelUp, AirBody.GetAxisZ()), W).RotateVector(LevelUp);
 	}
+	if (RideFeel && !IsBarLost())
+	{
+		// Presentation: squash and stretch in the knees, the sketchy wobble in the torso.
+		RigInput.Crouch = FMath::Clamp(RigInput.Crouch + RideFeel->GetCrouchAdd(), 0.0f, 1.0f);
+		RigInput.TorsoTwistDeg += RideFeel->GetTwistAddDeg();
+	}
 	RiderPose = RiderRig::SolveBody(RigInput);
 
 	// Grabs and the one-footer (T2.1, T2.2), drawn between the last two steps. The nose is on the side
@@ -3057,6 +3065,10 @@ void AKiteRiderPawn::UpdateCamera(float DeltaTime)
 	CameraBoom->SetWorldRotation(FRotator(CameraCurrentBoomPitchDeg, CameraYawDeg, 0.0f));
 	FollowCamera->SetRelativeRotation(FRotator(CameraLookPitchDeg - CameraCurrentBoomPitchDeg + CameraKickDeg, 0.0f, 0.0f));
 	FollowCamera->SetFieldOfView(CameraCurrentFOVDeg);
+	if (RideFeel)
+	{
+		RideFeel->UpdateFromOwner(DeltaTime);
+	}
 }
 
 void AKiteRiderPawn::OnResetTriggered(const FInputActionValue& Value)

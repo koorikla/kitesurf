@@ -48,10 +48,16 @@ namespace KiteHUDGrid
 	constexpr float Gap = 12.0f;
 	/** The top row's height: the speed card and the wind dial's glass. */
 	constexpr float RowHeight = 128.0f;
+	/** A chip's height per pixel of its type size (KiteHUDDraw::Chip: a 1.2 line and 0.18 padding above and below). */
+	constexpr float ChipHeight = 1.56f;
+	/** The type size of the wind window's caption ("WIND WINDOW"), under its base. */
+	constexpr float WindowCaptionType = 13.0f;
 }
 
-/** Type sizes in design pixels
- (multiply by FKiteHUDLayout::Scale). */
+/**
+ * Type sizes in design pixels. Draw text at FKiteHUDLayout::Type(size), not Px(size): on a phone the small
+ * sizes are lifted towards Gauge (PhoneLift), so captions and body text stay readable at arm's length.
+ */
 namespace KiteHUDType
 {
 	constexpr float Caption = 15.0f;
@@ -60,6 +66,18 @@ namespace KiteHUDType
 	constexpr float Gauge = 30.0f;
 	constexpr float Big = 54.0f;
 	constexpr float Hero = 76.0f;
+
+	/**
+	 * On a phone (the touch layout on a screen at least PhoneAspect wide for its height) a size below Gauge
+	 * moves this share of the way up to it: Caption 15 -> 21, Body 20 -> 24, Title 26 -> 27.6; Gauge and
+	 * up are unchanged. On an iPhone 17 Pro that is a caption of about 10 pt and body text of about 11.5 pt
+	 * (7 and 9.5 pt without it). A tablet's screen is big enough as it is.
+	 */
+	constexpr float PhoneLift = 0.4f;
+	constexpr float PhoneAspect = 1.7f;
+	/** The smallest a phone's caption and body text may be, in points (KiteSurf.HUD.PhoneTextIsReadable). */
+	constexpr float PhoneMinCaptionPt = 9.5f;
+	constexpr float PhoneMinBodyPt = 11.0f;
 }
 
 enum class EKiteHUDFont : uint8
@@ -144,8 +162,17 @@ struct KITESURF_API FKiteHUDLayout
 	 */
 	TArray<FBox2D> Reserved;
 
+	/** How far small type is lifted towards KiteHUDType::Gauge: KiteHUDType::PhoneLift on a phone, else 0. */
+	float TypeLift = 0.0f;
+
 	/** A design size in Canvas pixels. */
 	float Px(float Design) const { return Design * Scale; }
+
+	/** A type size in design pixels after the phone's lift (KiteHUDType::PhoneLift). */
+	float TypeDesign(float Design) const { return Design + TypeLift * FMath::Max(KiteHUDType::Gauge - Design, 0.0f); }
+
+	/** A type size (KiteHUDType) in Canvas pixels: the size to draw text at. */
+	float Type(float Design) const { return TypeDesign(Design) * Scale; }
 
 	/**
 	 * The free horizontal stretch (X left, Y right) for something centred on the screen that spans Top..Bottom:

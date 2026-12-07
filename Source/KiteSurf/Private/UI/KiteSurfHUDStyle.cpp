@@ -43,6 +43,8 @@ FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargi
 	const float User = FMath::Clamp(UserScale, 0.5f, 2.0f);
 	L.Scale = (bTouchLayout ? FMath::Clamp(Fit * 1.35f, 0.5f, 3.0f) : FMath::Clamp(Fit, 0.7f, 3.0f)) * User;
 	const float S = L.Scale;
+	// A phone's small type is lifted (KiteHUDType::PhoneLift); a tablet's screen is big enough as it is.
+	L.TypeLift = bTouchLayout && W / H >= KiteHUDType::PhoneAspect ? KiteHUDType::PhoneLift : 0.0f;
 
 	// Edges. On a touch screen the notch and the rounded corners sit at the short sides, so the sides keep
 	// a wide margin, measured from the screen's edge: the part of it the platform's safe zone already took
@@ -74,13 +76,13 @@ FKiteHUDLayout FKiteHUDLayout::Compute(const FVector2D& ScreenSize, const FMargi
 	const float CompassPad = 8.0f;
 	const float CompassR = 0.5f * KiteHUDGrid::RowHeight - CompassPad;
 	/** The GUST / LULL chip sits on the dial's bottom rim and sticks out this far. */
-	const float CompassChip = 16.0f;
+	const float CompassChip = 16.0f + KiteHUDGrid::ChipHeight * (L.TypeDesign(KiteHUDType::Caption) - KiteHUDType::Caption);
 	const float WindowPad = 12.0f;
-	const float WindowCaption = 26.0f;
+	const float WindowCaption = FMath::Max(26.0f, 10.0f + 1.2f * L.TypeDesign(KiteHUDGrid::WindowCaptionType));
 	const float WindowMaxR = 120.0f;
 	const float PowerPad = 14.0f;
 	/** Under the power ring: its chip row (UNHOOKED, LOOP, ROTATE...) and the pre-wind meter. */
-	const float PowerBelow = 56.0f;
+	const float PowerBelow = 56.0f + KiteHUDGrid::ChipHeight * (L.TypeDesign(KiteHUDType::Caption) - KiteHUDType::Caption);
 	const float PowerMaxR = 86.0f;
 
 	L.CompassRadius = CompassR * S;

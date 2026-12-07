@@ -118,7 +118,7 @@ namespace CareerHUDPrivate
 	/** The lowest the card may reach: the top of the jump guide's pill, the lowest thing in the bottom-centre stack. */
 	float CardBottomLimit(const FKiteHUDLayout& L)
 	{
-		const FVector2D Hint = KiteHUDDraw::TextSize(TEXT("SEND"), L.Px(KiteHUDType::Title), EKiteHUDFont::Bold);
+		const FVector2D Hint = KiteHUDDraw::TextSize(TEXT("SEND"), L.Type(KiteHUDType::Title), EKiteHUDFont::Bold);
 		const FBox2D Guide = KiteJumpGuide::Place(L, KiteJumpGuide::ContentSize(L, Hint));
 		return (Guide.bIsValid ? static_cast<float>(Guide.Min.Y) : L.AlertBottomY) - L.Px(6.0f);
 	}
@@ -143,7 +143,7 @@ namespace CareerHUDPrivate
 
 		// The pills, in one row, squeezed when the band is narrow.
 		const float ButtonH = FMath::Max(MinButtonHeight, L.Px(46.0f));
-		Plan.LabelSize = FMath::RoundToFloat(FMath::Clamp(ButtonH * 0.34f, L.Px(KiteHUDType::Caption), L.Px(KiteHUDType::Body)));
+		Plan.LabelSize = FMath::RoundToFloat(FMath::Clamp(ButtonH * 0.34f, L.Type(KiteHUDType::Caption), L.Type(KiteHUDType::Body)));
 		const float ButtonGap = 0.22f * ButtonH;
 		TArray<float> ButtonW;
 		float RowW = 0.0f;
@@ -166,7 +166,7 @@ namespace CareerHUDPrivate
 			Line.Text = Text;
 			Line.Font = Font;
 			Line.Ink = Ink;
-			Line.Size = FMath::Max(FMath::RoundToFloat(DesignSize * S), 6.0f);
+			Line.Size = FMath::Max(FMath::RoundToFloat(L.TypeDesign(DesignSize) * S), 6.0f);
 			Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
 			if (Line.Extent.X > MaxInner)
 			{
@@ -200,7 +200,7 @@ namespace CareerHUDPrivate
 				Plan.Lines.Last().Gap = 8.0f * S;
 			}
 			Add(View.CardCharacterName, KiteHUDType::Caption, EKiteHUDFont::Bold, Accent, 1.0f);
-			const float LineSize = FMath::Max(FMath::RoundToFloat(KiteHUDType::Caption * S), 6.0f);
+			const float LineSize = FMath::Max(FMath::RoundToFloat(L.TypeDesign(KiteHUDType::Caption) * S), 6.0f);
 			for (const FString& Row : CareerHUD::WrapText(View.CardCharacterLine, LineSize, MaxInner, 2))
 			{
 				Add(Row, KiteHUDType::Caption, EKiteHUDFont::Regular, Ink, 1.0f);
@@ -225,7 +225,7 @@ namespace CareerHUDPrivate
 			TextW = FMath::Max(TextW, static_cast<float>(Plan.Lines[GoalLine].Extent.X) + PipsGap + PipsW);
 		}
 		// The rival bar: two labels over a track.
-		Plan.RivalLabelSize = FMath::Max(FMath::RoundToFloat(KiteHUDType::Caption * S), 6.0f);
+		Plan.RivalLabelSize = FMath::Max(FMath::RoundToFloat(L.TypeDesign(KiteHUDType::Caption) * S), 6.0f);
 		const float RivalLabelH = View.bRival ? static_cast<float>(KiteHUDDraw::TextSize(View.RivalBrock, Plan.RivalLabelSize, EKiteHUDFont::Bold).Y) : 0.0f;
 		const float RivalBarH = 7.0f * S;
 		const float RivalH = View.bRival ? 8.0f * S + RivalLabelH + 4.0f * S + RivalBarH : 0.0f;
@@ -250,6 +250,11 @@ namespace CareerHUDPrivate
 		const float CardX = FMath::Clamp(ScreenW * 0.5f - CardW * 0.5f, static_cast<float>(CardBand.X), static_cast<float>(CardBand.X) + CardBandW - CardW);
 		Plan.CentreX = CardX + 0.5f * CardW;
 		Plan.Geometry.Card = FBox2D(FVector2D(CardX, CardTop), FVector2D(CardX + CardW, CardTop + CardH));
+		Plan.Geometry.SmallestText = View.bRival ? Plan.RivalLabelSize : 0.0f;
+		for (const FCardLine& Line : Plan.Lines)
+		{
+			Plan.Geometry.SmallestText = Plan.Geometry.SmallestText > 0.0f ? FMath::Min(Plan.Geometry.SmallestText, Line.Size) : Line.Size;
+		}
 
 		float Y = CardTop + Pad;
 		Plan.PipCentres.Reset();
@@ -588,7 +593,7 @@ FCareerRowGeometry CareerHUD::ComputeRow(const FCareerHUDView& View, const FKite
 	{
 		return G;
 	}
-	const float TextPx = L.Px(KiteHUDType::Body);
+	const float TextPx = L.Type(KiteHUDType::Body);
 	const FVector2D Clock = KiteHUDDraw::TextSize(TEXT("0:00"), TextPx, EKiteHUDFont::Bold);
 	const FVector2D Score = KiteHUDDraw::TextSize(View.Score, TextPx, EKiteHUDFont::Regular);
 	const float BatteryW = L.Px(34.0f);
@@ -639,7 +644,7 @@ FCareerRowGeometry CareerHUD::DrawRow(UCanvas* Canvas, const FCareerHUDView& Vie
 		KiteHUDDraw::RoundedRect(Canvas, FBox2D(Cell.Min, FVector2D(Cell.Min.X + CellW, Cell.Max.Y)), L.Px(1.5f), Level);
 	}
 
-	const float TextPx = L.Px(KiteHUDType::Body);
+	const float TextPx = L.Type(KiteHUDType::Body);
 	const FVector2D ClockSize = KiteHUDDraw::TextSize(TEXT("0:00"), TextPx, EKiteHUDFont::Bold);
 	const float TextY = static_cast<float>(G.Battery.GetCenter().Y - 0.5 * ClockSize.Y);
 	float X = static_cast<float>(G.Battery.Max.X) + L.Px(3.0f) + L.Px(10.0f);
@@ -781,10 +786,12 @@ FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharac
 	const float ScreenCX = 0.5f * static_cast<float>(L.Screen.X);
 	// The line is read on the water, mid-ride: body size (about 10 pt on an iPhone), the name a caption.
 	// At caption size it was the smallest text on screen (about 7 pt; seen on an iPhone-size window, 2026-12-07).
-	G.NameSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption));
-	G.RowSize = FMath::RoundToFloat(L.Px(KiteHUDType::Body));
-	// Its tallest (two rows), to find what stands beside it.
-	const float TallH = FMath::Max(Diameter, G.NameSize * 1.25f + 2.0f * G.RowSize * 1.25f) + 2.0f * Pad;
+	G.NameSize = FMath::RoundToFloat(L.Type(KiteHUDType::Caption));
+	G.RowSize = FMath::RoundToFloat(L.Type(KiteHUDType::Body));
+	// Two rows; on a phone, whose small type is lifted (FKiteHUDLayout::TypeLift), three before it shrinks.
+	const int32 MaxRows = L.TypeLift > 0.0f ? 3 : 2;
+	// Its tallest, to find what stands beside it.
+	const float TallH = FMath::Max(Diameter, G.NameSize * 1.25f + MaxRows * G.RowSize * 1.25f) + 2.0f * Pad;
 	// From the rider's column leftwards, above the jump guide's row. The left end is the safe area's, or the
 	// right edge of a touch control or gauge standing at this height.
 	const float Right = ScreenCX - L.Px(CharacterCardRiderGap);
@@ -801,11 +808,11 @@ FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharac
 	const float MaxW = FMath::Min(FMath::Max(Right - Left, 1.0f), L.Px(470.0f));
 	const float TextLeft = Diameter + 2.0f * Pad;
 	const float MaxTextW = FMath::Max(MaxW - TextLeft - 1.5f * Pad, 1.0f);
-	// Two rows at most; a line that still does not fit shrinks, down to the caption size.
-	const float MinRowSize = FMath::Max(FMath::RoundToFloat(L.Px(KiteHUDType::Caption)) - 1.0f, 8.0f);
+	// MaxRows at most; a line that still does not fit shrinks, down to the caption size.
+	const float MinRowSize = FMath::Max(FMath::RoundToFloat(L.Type(KiteHUDType::Caption)) - 1.0f, 8.0f);
 	for (int32 Pass = 0; Pass < 8; ++Pass)
 	{
-		G.Rows = WrapText(View.Line, G.RowSize, MaxTextW, 2);
+		G.Rows = WrapText(View.Line, G.RowSize, MaxTextW, MaxRows);
 		float Widest = 0.0f;
 		for (const FString& Row : G.Rows)
 		{

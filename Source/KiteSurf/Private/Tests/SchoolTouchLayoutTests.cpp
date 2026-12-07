@@ -566,6 +566,19 @@ bool FKiteSurfHUDCareerClearsTouch::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s: the card is inside the safe area (top %.0f, safe %.0f)"), *Where, Card.Card.Min.Y, L.Safe.Min.Y), Card.Card.Min.Y >= L.Safe.Min.Y - 0.5);
 			TestTrue(FString::Printf(TEXT("%s: the card ends above the jump guide's pill (%.0f, pill from %.0f)"), *Where, Card.Card.Max.Y, Guide.Min.Y), Card.Card.Max.Y <= Guide.Min.Y);
 			TestTrue(FString::Printf(TEXT("%s: Brock's bar is on the card"), *Where), Card.RivalBar.bIsValid && Card.Card.IsInside(Card.RivalBar.Min) && Card.Card.IsInside(Card.RivalBar.Max));
+			// Readable at arm's length (PR #184 measured 7.5 pt captions here): even after the card shrank to fit.
+			// How small the card's text gets once it is fitted to the screen, in points (1.5 Canvas pixels to the point
+			// in the phone preview window, as PR #184 measured). Logged, not yet held to KiteHUDType::PhoneMinCaptionPt:
+			// on a phone the card is fitted to the height between the safe area's top and the jump guide (and with
+			// the KITE stick, to the width between the sticks), so it still shrinks below that. Follow-up.
+			if (Case.bPlatformSafeZone || Case.View.Y < 700.0)
+			{
+				FCareerHUDInput UsualIn = In;
+				UsualIn.CountingJumps.SetNum(1);
+				UsualIn.TierNow = UsualIn.TierBefore;
+				const FCareerCardGeometry Usual = CareerHUD::ComputeCard(CareerHUD::BuildView(UsualIn), L, MinH);
+				AddInfo(FString::Printf(TEXT("%s: results card smallest text: usual card %.1f pt, fullest card %.1f pt"), *Where, Usual.SmallestText / PixelsPerPoint, Card.SmallestText / PixelsPerPoint));
+			}
 			for (int32 I = 0; I < Card.Buttons.Num(); ++I)
 			{
 				const FBox2D& B = Card.Buttons[I];

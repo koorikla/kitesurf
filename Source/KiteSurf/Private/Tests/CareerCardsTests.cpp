@@ -809,6 +809,7 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 		// Every card of the table.
 		float Narrowest = 1e9f;
 		float Smallest = 1e9f;
+		float Largest = 0.0f;
 		float Leftmost = 1e9f;
 		for (const FCareerCard& Card : CareerCards::Cards())
 		{
@@ -846,10 +847,14 @@ bool FKiteSurfCareerCardsLayout::RunTest(const FString& Parameters)
 				Narrowest = FMath::Min(Narrowest, static_cast<float>(Box.GetSize().X));
 				Leftmost = FMath::Min(Leftmost, static_cast<float>(Box.Min.X));
 				Smallest = FMath::Min(Smallest, G.RowSize);
+				Largest = FMath::Max(Largest, G.RowSize);
 			}
 		}
-		// Readable: the line is never shrunk below the HUD's caption size less a fifth, about 11 pt on the phone.
-		TestTrue(Name + FString::Printf(TEXT(": the smallest line is readable (%.1f px at scale %.2f)"), Smallest, Layout.Scale), Smallest >= 0.8f * Layout.Px(KiteHUDType::Caption));
+		// Readable: lines are drawn at the HUD's body size; the longest may shrink to fit two rows, but never
+		// below the captions around it (the size every line had before 2026-12-07).
+		TestTrue(Name + FString::Printf(TEXT(": the smallest line is readable (%.1f px at scale %.2f)"), Smallest, Layout.Scale),
+			Smallest >= FMath::RoundToFloat(Layout.Px(KiteHUDType::Caption)) - 1.0f);
+		TestTrue(Name + FString::Printf(TEXT(": most lines are at body size (largest %.1f px)"), Largest), Largest >= FMath::RoundToFloat(Layout.Px(KiteHUDType::Body)) - 0.5f);
 		AddInfo(FString::Printf(TEXT("%s: canvas %.0fx%.0f, scale %.2f, smallest line %.1f px, narrowest card %.0f px, leftmost edge %.0f, guide top %.0f, alert bottom %.0f, trick card to %.0f"),
 			*Name, Canvas.X, Canvas.Y, Layout.Scale, Smallest, Narrowest, Leftmost, Guide.Min.Y, Layout.AlertBottomY, TrickCard.Max.Y));
 	}

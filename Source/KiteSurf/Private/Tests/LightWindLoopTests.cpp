@@ -87,6 +87,16 @@ bool FKiteSurfFeelLightWindLoops::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Nothing went NaN"), Ride.bNaN);
 	}
 
+	// 12 kn, 17 m^2 Boost: the peak jump without a loop, for the airtime a loop has to fit in.
+	{
+		FFeelRide Ride(12.0f, 17.0f, EKiteModel::Boost);
+		const FJump J = MeasureJump(Ride, EPopTiming::Peak, false);
+		UE_LOG(LogKiteSurf, Display, TEXT("FEEL LightWindLoops | 12 kn 17 m2 Boost, peak jump | apex %.1f m | airtime %.2f s | landing %.1f g | crashed %d | rides away %d at %.1f kn"),
+			J.ApexCm / 100.0f, J.AirtimeSeconds, J.LandingG, J.bCrashed, J.bRidingAway, J.RideAwayKnots);
+		TestTrue(TEXT("12 kn, 17 m2: the peak jump leaves the water"), J.bLeftTheWater);
+		TestFalse(TEXT("Nothing went NaN"), Ride.bNaN);
+	}
+
 	// 12 kn, 17 m^2 Boost: the loop jump. Logged; what it reaches is in docs/physics/feel.md.
 	for (const bool bFromClimb : { false, true })
 	{

@@ -828,6 +828,40 @@ public:
 	float AirLoopDriftWindShare;
 
 	/**
+	 * An arcade assist, not physics: riding on the water with the track well below a beam reach, the
+	 * kite flies in the true wind plus this share of the rider's speed downwind. A real rider going
+	 * downwind keeps the kite powered by flying it (sine-ing it up and down the window); a player holding
+	 * a slight steer parks it at the window's edge, where a kite carried downwind with the rider has
+	 * almost no air over it (6 to 7 m/s in 20 kn) and the board falls off the plane. Fades in between
+	 * DownwindDriveFromDeg and DownwindDriveFullDeg below the beam, so a beam reach, upwind and the
+	 * approach to a jump are not touched, fades out as the kite climbs above DownwindDriveLowElevationDeg
+	 * (a send), and is off in the air. 0 is the plain apparent wind.
+	 * Estimate, tuned on KiteSurf.Feel.DownwindKeepsPlaning.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float DownwindDriveShare;
+
+	/** The rider's track this far below a beam reach (deg) starts the downwind drive (DownwindDriveShare). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float DownwindDriveFromDeg;
+
+	/** At this far below a beam reach (deg) and deeper the downwind drive is whole. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float DownwindDriveFullDeg;
+
+	/** The downwind drive is whole with the kite at or below this elevation (deg): kept low, as a downwinder rides it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float DownwindDriveLowElevationDeg;
+
+	/** And off with the kite at or above this elevation (deg), so a send (which starts higher and climbs) and a kite parked up are flown in the plain wind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float DownwindDriveHighElevationDeg;
+
+	/** The downwind drive follows the track's angle with this time constant (s), so the yank of a send or a landing does not switch it on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float DownwindDriveSmoothingSeconds;
+
+	/**
 	 * The catch, an arcade assist with AirLoopDriftWindShare: a kite looped in the air never feels the
 	 * rider drifting downwind faster than this share of the wind's speed, and keeps that wind until
 	 * the landing. A loop thrown on the way up yanks the rider's speed across the wind round into
@@ -1240,6 +1274,8 @@ protected:
 	float LoopStartElevationDeg = 90.0f;
 	/** Seconds since the last loop in this flight ended (0 while looping; large when none was thrown): the catch fades with it (AirLoopCatchWindM). */
 	float SecondsSinceAirLoop = 1000.0f;
+	/** How much of the downwind drive is on, 0 to 1, smoothed (DownwindDriveSmoothingSeconds). */
+	float DownwindDriveAmount = 0.0f;
 	/** The kite's clock at the last ComputeSteering, for its rate round the clock (ZenithReturnLeadSeconds). */
 	float LastClockDeg = 0.0f;
 	bool bHasLastClock = false;

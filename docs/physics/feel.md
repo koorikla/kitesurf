@@ -59,6 +59,7 @@ Limits to keep in mind when reading the numbers:
 | jump pop only | The one-button pop: the kite left where it flies, the jump button held 0.4 s at cruising speed and let go, no send | The same numbers as the other jumps |
 | wave crests | The gusty +0 cruise for 60 s across a sea of waves (`FFeelSea`), with the bar at the middle and with it pulled in and the jump button held (a phone's power stick pulled down) | Take-offs, how far clear of the water a crest threw the board without one, how far under it went |
 | jump with loop | The peak jump, then the bar hard over once the climb has run out, until the nose has gone once round | Loops completed, the hardest pull while the loop's bar was over (the yank), height lost between the bar going over and the nose coming round, landing |
+| downwind 30 / 45 / 60 deg (`Feel.DownwindKeepsPlaning`) | Settle on a beam reach with a steer of 0.15 held, then hold a course that far below the beam with the carve stick for 30 s, the steer still held (the kite low, at its floor). 20 kn on the 9 m^2 and 16 kn on the 12 m^2, each against the same rig held on a beam reach | Planing share, mean speed, made good upwind, pull, where the kite ended |
 
 A "take-off without a pop" is the board going airborne on a frame where the script did not
 release a loaded edge: the kite did it.
@@ -785,6 +786,77 @@ What it does not reach:
   from the pop in light wind, not a faster loop.
 - **The 18 kn loop from the climb lands at 7.1 kn**, just short of planing 3 s later.
 - **The 0.18 s margin is narrow**: 0.1 s and 0.25 s each break one of the rows above.
+
+## Progress: riding downwind keeps planing (2026-12-07)
+
+A player who points the board 30 to 60 deg below a beam reach with the kite kept low should keep
+planing, as a real rider going downwind does by flying the kite. `KiteSurf.Feel.DownwindKeepsPlaning`
+measures it (rows above); before is main at `addd160`, all under `-nullrhi`.
+
+**Why it died.** With the slight steer held, the kite parks at its floor (clock 80, elevation 10),
+at the window's edge. On a beam reach the rider's speed across the wind is air over the canopy and
+the pull is 0.50 BW. Bearing away, the kite is carried downwind with the rider: 6 to 7 m/s of air
+over it in 20 kn (10.3 m/s), 0.15 to 0.25 BW, and the board falls to the speed that pull holds. It is
+not the board's drag or the return to 12 (the kite stays at its floor throughout). A real rider
+sines the kite to make that air; a held steer cannot.
+
+**What changed** (`UKiteComponent`, arcade assist): the downwind drive (`DownwindDriveShare` 1.0).
+On the water, with the rider's track below the beam, the kite flies in the true wind plus that share
+of the rider's speed downwind: none at 15 deg below (`DownwindDriveFromDeg`), all of it at 60 deg and
+deeper (`DownwindDriveFullDeg`). It fades out as the kite climbs from 20 to 30 deg of elevation
+(`DownwindDriveLow/HighElevationDeg`), follows the track with a 0.5 s time constant and is off in the
+air. Without the elevation gate the send's drag downwind switched it on before take-off and the
+20 kn loop jump pulled 2.19 BW, not 2.52, and the 18 kn loop from the apex put the kite in the
+water. A share of 0.6 or 0.8 at a flat 30 deg left the board too fast at 30 deg (19 kn) and still
+stalling at 60 deg; it has to grow with the angle.
+
+| 30 s with the steer held, 20 kn, 9 m^2 | Before | After | Floor in the test |
+| --- | --- | --- | --- |
+| Beam reach (the reference, unchanged): planing / mean kn / pull BW | 1.00 / 14.5 / 0.50 | 1.00 / 14.5 / 0.50 | |
+| 30 deg below beam: planing / mean kn / made good upwind m/s / pull BW | 1.00 / 9.3 (8.1 at the end) / -2.93 / 0.24 | 1.00 / 14.9 / -4.71 / 0.35 | 0.9 / 0.85 to 1.5 of the beam reach / -3.0 |
+| 45 deg below | 0.20 / 7.5 / -3.10 / 0.20 | 1.00 / 17.1 / -7.01 / 0.39 | the same |
+| 60 deg below | 0.12 / 6.6 / -3.08 / 0.19 | 1.00 / 15.4 / -7.33 / 0.41 | the same |
+
+| The same, 16 kn, 12 m^2 | Before | After |
+| --- | --- | --- |
+| Beam reach (reference) | 1.00 / 12.6 / -0.91 / 0.46 | unchanged |
+| 30 deg below | 0.15 / 7.4 / -2.42 / 0.20 | 1.00 / 13.1 / -4.16 / 0.31 |
+| 45 deg below | 0.05 / 6.6 / -2.73 / 0.17 | 1.00 / 15.8 / -6.49 / 0.36 |
+| 60 deg below | 0.05 / 5.9 / -2.74 / 0.15 | 1.00 / 14.4 / -6.88 / 0.37 |
+
+Unchanged, measured after the change: `Jump.GuideWindowFindsMaxPop` best pop 8.39 m (20 kn) and
+24.09 m (30 kn); `Feel.AirLoopCompletes` 2.52 / 5.64 BW (ride-away 8.0 / 18.5 kn); the
+`Feel.LightWindLoops` rows as in the section above. The upwind rows cannot move: the drive acts only
+on drift downwind with the track 15 deg or more below the beam, and the edged and relaxed upwind
+cruises are above it. The worked "cruise -30" row of `Feel.Report` (kite worked between clock
+35 and 60) reads -3.30 m/s at 12.8 kn mean in 20 kn after the change; it was not re-measured on main
+in this session, so whether the drive moved it is not checked.
+
+Read with care:
+
+- Downwind is now a little faster than the beam reach at 45 deg (17.1 against 14.5 kn), which suits
+  "drifting downwind is the default"; the test caps it at 1.5 times the beam reach.
+- A kite worked higher (above 30 deg of elevation) gets no drive: riding downwind powered is the
+  kite kept low. A player who sines it by hand gets the plain physics on top.
+- The Tradewind course (`Career.CourseScriptedDownwinderPassesSixGates`) still rides the relaxed reach;
+  it is not re-laid on a deeper line.
+
+### Light-wind airtime: measured, not changed
+
+The 12 kn peak jump on the 17 m^2 Boost (now logged by `Feel.LightWindLoops`) is 3.5 m and 2.15 s,
+and its loop jump 2.2 s; a loop needs about 3. The change tried was a floor on the wind a kite flies
+in with the rider in the air (the loop's `AirLoopMinWindMS` for the whole flight, eased in over 0.3 s),
+kept under 18 kn's 9.26 m/s so 18, 20 and 30 kn cannot move:
+
+| Floor in the air, m/s | Peak jump apex / airtime | Loop from the apex / the climb |
+| --- | --- | --- |
+| none (main) | 3.5 m / 2.15 s | no / no, 2.2 s |
+| 8 | 3.8 m / 2.30 s | no / no |
+| 9 | 4.1 m / 2.43 s | no / no, 2.3 s |
+
+Even at the most it can be without touching 18 kn it is short of 2.8 s, so it is not in. Getting
+there needs more height off the pop in light wind (the send's climb, not the hang), which is a change
+to the jump at every wind and was left alone.
 
 ## Tightening the floors
 

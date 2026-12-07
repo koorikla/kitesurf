@@ -132,10 +132,10 @@ namespace CareerCourseTest
 	/**
 	 * A rider going downwind: the kite held low on the tack's side and the carve stick left alone, so
 	 * the relaxed stance drags the board round onto its broad reach (docs/physics/feel.md), and the bar
-	 * sheeted in enough to keep planing. Bearing away further with the stick stalls the board on the
-	 * physics of 2026-12-07 (swept under -nullrhi: 0.1 to 0.3 of stick away from the wind drops it to
-	 * 3 to 6 kn within 20 s as the kite falls behind), so the downwinder rides the relaxed reach, about
-	 * 8 deg below a beam reach at 20 kn.
+	 * sheeted in enough to keep planing: the relaxed reach, about 8 deg below a beam reach at 20 kn.
+	 * Bearing away further stalled the board until the kite's downwind drive (UKiteComponent::
+	 * DownwindDriveShare, KiteSurf.Feel.DownwindKeepsPlaning) kept a low kite powered 30 to 60 deg below
+	 * the beam; this course is not re-laid on a deeper line.
 	 */
 	struct FDownwinder
 	{

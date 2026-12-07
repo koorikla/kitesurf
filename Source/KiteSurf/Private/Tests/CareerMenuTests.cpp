@@ -98,6 +98,25 @@ namespace CareerMenuTest
 		return CareerCatalog::Get();
 	}
 
+	/** A save with five goals banked at Shack Bay, home, so Mirror Lagoon is open (docs/story.md section 5). */
+	FCareerSave LagoonOpenSave()
+	{
+		const FCareerData& Data = CareerCatalog::Get();
+		FCareerSave Save;
+		int32 Banked = 0;
+		for (const FCareerSessionDef& Session : Data.FindStop(CareerCatalog::ShackBay)->Sessions)
+		{
+			for (const FCareerGoal& Goal : Session.Goals)
+			{
+				if (Banked < Data.GoalsToOpenNext)
+				{
+					Banked += CareerRules::BankGoal(Save, Goal.Id, Data) ? 1 : 0;
+				}
+			}
+		}
+		return Save;
+	}
+
 	/** The player's Settings save, before and after: it must come out of a test unchanged. */
 	struct FSettingsGuard
 	{
@@ -287,7 +306,7 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 	using namespace CareerMenuTest;
 	const FCareerData& Game = CareerCatalog::Get();
 	{
-		// The game as it ships: only Mirror Lagoon has sessions.
+		// The game as it ships: Shack Bay, Mirror Lagoon and Tradewind Channel have sessions.
 		const FCareerSave New;
 		const TArray<FCareerMapNode> Nodes = CareerMap::BuildNodes(New, Game);
 		if (!TestEqual(TEXT("Six stops on the map"), Nodes.Num(), 6))
@@ -296,12 +315,12 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("In road order"), Nodes[0].StopId, CareerCatalog::ShackBay);
 		TestEqual(TEXT("numbered from 1"), Nodes[1].Number, 2);
-		TestEqual(TEXT("Shack Bay is coming soon"), Nodes[0].State, ECareerStopState::ComingSoon);
-		TestEqual(TEXT("and says so"), CareerMap::NodeStatus(Nodes[0]).ToString(), FString(TEXT("COMING SOON")));
-		TestEqual(TEXT("Mirror Lagoon is open on a new save"), Nodes[1].State, ECareerStopState::Open);
-		TestTrue(TEXT("and is where the van is"), Nodes[1].bCurrent);
-		TestEqual(TEXT("with no goal banked"), CareerMap::NodeStatus(Nodes[1]).ToString(), FString::Printf(TEXT("0 / %d goals"), Nodes[1].GoalsTotal));
-		TestTrue(TEXT("of its sessions' goals"), Nodes[1].GoalsTotal >= 9);
+		TestEqual(TEXT("Shack Bay, home, is open on a new save"), Nodes[0].State, ECareerStopState::Open);
+		TestTrue(TEXT("and is where the van is"), Nodes[0].bCurrent);
+		TestEqual(TEXT("with no goal banked"), CareerMap::NodeStatus(Nodes[0]).ToString(), FString::Printf(TEXT("0 / %d goals"), Nodes[0].GoalsTotal));
+		TestTrue(TEXT("of its sessions' goals"), Nodes[0].GoalsTotal >= 9);
+		TestEqual(TEXT("Mirror Lagoon is locked on a new save"), Nodes[1].State, ECareerStopState::Locked);
+		TestFalse(TEXT("and not the van's stop"), Nodes[1].bCurrent);
 		TestEqual(TEXT("Tradewind Channel is locked on a new save"), Nodes[2].State, ECareerStopState::Locked);
 		TestFalse(TEXT("and not the van's stop"), Nodes[2].bCurrent);
 		for (const int32 Index : { 3, 4 })
@@ -310,12 +329,13 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 			TestFalse(TEXT("and not the van's stop"), Nodes[Index].bCurrent);
 		}
 		TestEqual(TEXT("Stormbreak is on the map from the start, locked"), Nodes[5].State, ECareerStopState::Locked);
-		TestEqual(TEXT("with the forecast in stamps"), CareerMap::StopStatus(New, CareerCatalog::Stormbreak, Game).ToString(), FString(TEXT("Locked: 1 stamp to go")));
+		TestEqual(TEXT("with the forecast in stamps"), CareerMap::StopStatus(New, CareerCatalog::Stormbreak, Game).ToString(), FString(TEXT("Locked: 2 stamps to go")));
 
 		FCareerSave Stamped;
+		Stamped.FindOrAddStop(CareerCatalog::ShackBay).bStamp = true;
 		Stamped.FindOrAddStop(CareerCatalog::MirrorLagoon).bStamp = true;
 		const TArray<FCareerMapNode> After = CareerMap::BuildNodes(Stamped, Game);
-		TestTrue(TEXT("A stamp shows on its node"), After[1].bStamp && CareerMap::NodeStatus(After[1]).ToString().StartsWith(TEXT("Stamped")));
+		TestTrue(TEXT("A stamp shows on its node"), After[0].bStamp && CareerMap::NodeStatus(After[0]).ToString().StartsWith(TEXT("Stamped")));
 		// The contest is not built (CR10): with the stamps in, Stormbreak is no longer locked but coming soon.
 		TestEqual(TEXT("and takes the lock off Stormbreak"), After[5].State, ECareerStopState::ComingSoon);
 		TestFalse(TEXT("which still starts nothing"), CareerRules::IsStopOpen(Stamped, CareerCatalog::Stormbreak, Game));
@@ -323,7 +343,7 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 	{
 		// A road with a second stop: locked until five goals are banked at the one before it.
 		const FCareerData Data = DataWithTwoStops();
-		FCareerSave Save;
+		FCareerSave Save = LagoonOpenSave();
 		TestEqual(TEXT("Tradewind Channel is locked on a new save"), CareerMap::StopState(Save, CareerCatalog::TradewindChannel, Data), ECareerStopState::Locked);
 		TestEqual(TEXT("and says what opens it"), CareerMap::StopStatus(Save, CareerCatalog::TradewindChannel, Data).ToString(),
 			FString(TEXT("Locked: bank 5 goals at Mirror Lagoon (0 / 5)")));
@@ -354,9 +374,10 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 	{
 		// The widget shows the save of the career it is given.
 		FMenuWorld Fx;
-		FCareerSave Save;
+		FCareerSave Save = LagoonOpenSave();
 		const FCareerStopDef* Lagoon = Game.FindStop(CareerCatalog::MirrorLagoon);
 		CareerRules::BankGoal(Save, Lagoon->Sessions[0].Goals[0].Id, Game);
+		Save.LastStop = CareerCatalog::MirrorLagoon;
 		UKiteSurfCareerMapWidget* Map = MakeMap(Fx.World, MakeCareer(Save));
 		if (!TestNotNull(TEXT("Map created"), Map))
 		{
@@ -366,7 +387,7 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The map's Mirror Lagoon node has the banked goal"), Node && Node->GoalsBanked == 1 && Node->State == ECareerStopState::Open);
 		TestEqual(TEXT("The map opens on the van's stop"), Map->GetFocusedStopId(), CareerCatalog::MirrorLagoon);
 		TestEqual(TEXT("Its first session shows the goal"), Map->GetSessionStatusText(0).ToString(), FString::Printf(TEXT("1 / %d goals"), Lagoon->Sessions[0].Goals.Num()));
-		TestTrue(TEXT("The header counts the stamps"), Map->GetHeaderStatsText().ToString().StartsWith(TEXT("STAMPS 0 / 2")));
+		TestTrue(TEXT("The header counts the stamps"), Map->GetHeaderStatsText().ToString().StartsWith(TEXT("STAMPS 0 / 3")));
 		TestEqual(TEXT("The panel names the loadout"), Map->GetStopLoadoutText().ToString(), FString(TEXT("20 kn  ·  9 m LOOP  ·  138 cm")));
 	}
 	return true;
@@ -381,7 +402,7 @@ bool FKiteSurfUICareerLockedCannotStart::RunTest(const FString& Parameters)
 	using namespace CareerMenuTest;
 	const FCareerData& Game = CareerCatalog::Get();
 	FMenuWorld Fx;
-	UCareerSubsystem* Career = MakeCareer();
+	UCareerSubsystem* Career = MakeCareer(LagoonOpenSave());
 	UKiteSurfCareerMapWidget* Map = MakeMap(Fx.World, Career);
 	if (!TestNotNull(TEXT("Map created"), Map))
 	{
@@ -390,7 +411,7 @@ bool FKiteSurfUICareerLockedCannotStart::RunTest(const FString& Parameters)
 	const FCareerStopDef* Lagoon = Game.FindStop(CareerCatalog::MirrorLagoon);
 	FKiteMenuNavigator& Nav = Map->GetNavigator();
 
-	for (const FName StopId : { CareerCatalog::ShackBay, CareerCatalog::Stormbreak })
+	for (const FName StopId : { CareerCatalog::PierPoint, CareerCatalog::Stormbreak })
 	{
 		const FString Where = StopId.ToString();
 		Map->FocusStop(StopId);
@@ -458,7 +479,7 @@ bool FKiteSurfUICareerContinue::RunTest(const FString& Parameters)
 
 	FCareerSave Save;
 	TestEqual(TEXT("A new save continues at the first session"), CareerMap::ContinueSession(Save, CareerCatalog::MirrorLagoon, Game), First);
-	TestTrue(TEXT("A stop without sessions has none"), CareerMap::ContinueSession(Save, CareerCatalog::ShackBay, Game).IsNone());
+	TestTrue(TEXT("A stop without sessions has none"), CareerMap::ContinueSession(Save, CareerCatalog::PierPoint, Game).IsNone());
 	BankSession(Save, Lagoon->Sessions[0], Game);
 	TestEqual(TEXT("The first session done: the second"), CareerMap::ContinueSession(Save, CareerCatalog::MirrorLagoon, Game), Second);
 	CareerRules::RecordRun(Save, Third, 12.0f, Game);
@@ -478,8 +499,8 @@ bool FKiteSurfUICareerContinue::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
-		TestEqual(TEXT("New save: the map opens on Mirror Lagoon"), Map->GetFocusedStopId(), CareerCatalog::MirrorLagoon);
-		TestEqual(TEXT("and its first session"), Map->GetFocusedSessionId(), First);
+		TestEqual(TEXT("New save: the map opens on Shack Bay, home"), Map->GetFocusedStopId(), CareerCatalog::ShackBay);
+		TestEqual(TEXT("and its first session"), Map->GetFocusedSessionId(), Game.FindStop(CareerCatalog::ShackBay)->Sessions[0].Id);
 		TestTrue(TEXT("The button reads START"), Map->GetStartLabel().ToString().StartsWith(TEXT("START  ·  ")));
 	}
 	{
@@ -560,11 +581,11 @@ bool FKiteSurfUICareerFreeRide::RunTest(const FString& Parameters)
 		TestEqual(Where + TEXT(": the item selected as the menu opens"), Nav.GetSelected(), Case.bCareerLeads ? 1 : 0);
 		if (Case.bCareerLeads)
 		{
-			TestEqual(Where + TEXT(": the line says where the season stands"), MainMenu->GetCareerLineText().ToString(), FString(TEXT("Career: Mirror Lagoon  ·  0 / 2 stamps")));
+			TestEqual(Where + TEXT(": the line says where the season stands"), MainMenu->GetCareerLineText().ToString(), FString(TEXT("Career: Mirror Lagoon  ·  0 / 3 stamps")));
 			Nav.Select(0);
 		}
 		// A career session left pending must not start on the free ride.
-		T.Career->StartSession(CareerCatalog::MirrorLagoon, Lagoon->Sessions[0].Id);
+		T.Career->StartSession(CareerCatalog::ShackBay, Game.FindStop(CareerCatalog::ShackBay)->Sessions[0].Id);
 		TestFalse(Where + TEXT(": a session was left pending"), T.Career->GetPendingSessionId().IsNone());
 		Nav.HandleKey(EKeys::Enter);
 		TestEqual(Where + TEXT(": one press starts the ride on the open ocean"), MainMenu->GetStartedRideMap(), FName(TEXT("L_OpenWater")));

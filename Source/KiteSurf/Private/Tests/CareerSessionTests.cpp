@@ -63,6 +63,20 @@ namespace CareerSessionTest
 			Career = NewObject<UCareerSubsystem>(NewObject<UKiteSurfGameInstance>());
 			Career->SetWriteToDisk(false);
 			Career->SetTravelEnabled(false);
+			// Mirror Lagoon, the stop these tests ride, opens with five goals at Shack Bay (docs/story.md section 5).
+			const FCareerData& Data = CareerCatalog::Get();
+			int32 Banked = 0;
+			for (const FCareerSessionDef& Session : Data.FindStop(CareerCatalog::ShackBay)->Sessions)
+			{
+				for (const FCareerGoal& Goal : Session.Goals)
+				{
+					if (Banked < Data.GoalsToOpenNext && Career->BankGoal(Goal.Id))
+					{
+						++Banked;
+					}
+				}
+			}
+			Career->ClearCards();
 		}
 
 		~FSessionFixture()

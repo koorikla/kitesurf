@@ -1,4 +1,6 @@
 #include "Career/CareerCatalog.h"
+#include "KiteSurfUnits.h"
+#include "School/LessonCatalog.h"
 #include "School/LessonEvaluator.h"
 
 #define LOCTEXT_NAMESPACE "CareerCatalog"
@@ -168,6 +170,27 @@ namespace CareerCatalogPrivate
 	constexpr float TradewindFerrySpeedMS = 8.5f;
 	constexpr float FerrySeconds = 57.0f;
 	constexpr float BrockFerrySeconds = 36.0f;
+
+	/**
+	 * Shack Bay's thresholds (CR9), set on the reference rides of KiteSurf.Career.RideShackBay at
+	 * 18 kn on the 10 m Boost, ridden on L_FlatWater until L_BeachBay exists (physics of 2026-12-07).
+	 */
+	constexpr float ShackRideM = 300.0f;
+	constexpr float ShackPopM = 0.3f;
+	constexpr float ShackSB1JumpM = 2.0f;
+	constexpr float ShackHoldKnots = 15.0f;
+	constexpr float ShackHoldSeconds = 10.0f;
+	constexpr float ShackTurnSpeedKept = 0.7f;
+	constexpr float ShackSB2JumpM = 3.0f;
+	constexpr float ShackUpwindWarmUpM = 30.0f;
+	constexpr float ShackUpwindSolidM = 60.0f;
+	constexpr float ShackSB3JumpM = 3.5f;
+	constexpr float ShackUpwindSickM = 100.0f;
+	/** Brock's SB2 clip: 125 % of the reference ride's best three (11.0). */
+	constexpr float BrockShackClip = 13.8f;
+	/** Round Bob: the stamp is inside the battery (the reference race takes 128.5 s); Brock's record is 125 % of its pace. */
+	constexpr float RoundBobSeconds = 150.0f;
+	constexpr float BrockRoundBobSeconds = 103.0f;
 
 	/** Tradewind Channel's downwinder (CR7): six gates along the broad reach the default tack runs on. */
 	constexpr int32 TradewindGateCount = 6;
@@ -355,6 +378,57 @@ namespace CareerCatalogPrivate
 		return Sessions;
 	}
 
+	/**
+	 * Shack Bay's three sessions (docs/story.md section 3, "Session lists"), tuned on the reference
+	 * rides of KiteSurf.Career.RideShackBay (18 kn, the 10 m Boost; the constants above).
+	 */
+	TArray<FCareerSessionDef> ShackBaySessions()
+	{
+		auto Metres = [](float M) { return FText::AsNumber(M); };
+		// Pop once: a jump popped off the water with the board.
+		FLessonObjective Pop;
+		Pop.Metric = EM::JumpHeight;
+		Pop.Min = ShackPopM;
+		Pop.Conditions.Add(LessonRules::Condition(LessonRules::Jump(EM::Popped), 1.0f, 1.0f));
+		// Three clean landings in a row: lesson B3's grade, a crash or a sketchy landing starts the count again.
+		FLessonObjective Clean;
+		Clean.Metric = EM::LandingGrade;
+		Clean.Min = 0.0f;
+		Clean.Max = static_cast<float>(static_cast<int32>(ELandingGrade::Clean));
+		Clean.Count = 3;
+		Clean.bInARow = true;
+		// Hold 15 kn for 10 s: lesson A3's held speed.
+		FLessonObjective Hold;
+		Hold.Metric = EM::SpeedHeld;
+		Hold.Min = KiteUnits::KnotsToCmS(ShackHoldKnots) / KiteUnits::CmPerM;
+		Hold.WindowSeconds = ShackHoldSeconds;
+		// Three turns without sinking: lesson A5's, the speed kept through each turn and no fall.
+		FLessonObjective Turns;
+		Turns.Metric = EM::TransitionSpeedKept;
+		Turns.Min = ShackTurnSpeedKept;
+		Turns.Count = 3;
+		Turns.Conditions.Add(LessonRules::Condition(LessonRules::Channel(ELessonChannel::Fallen, ELessonAnchor::Event, ELessonReduce::Max,
+			-LessonEval::TransitionSettleSeconds, LessonEval::TransitionSettleSeconds), 0.0f, 0.0f));
+
+		TArray<FCareerSessionDef> Sessions;
+		Sessions.Add(Session(TEXT("SB1"), LOCTEXT("SB1", "First clip"), {
+			CareerGoals::Aggregate(TEXT("SB1.Ride"), FText::Format(LOCTEXT("SB1.Ride", "Ride {0} m without a crash"), Metres(ShackRideM)), ET::WarmUp, EG::RideDistance, ShackRideM),
+			CareerGoals::Objective(TEXT("SB1.Pop"), LOCTEXT("SB1.Pop", "Pop once"), ET::WarmUp, Pop),
+			CareerGoals::Jump(TEXT("SB1.Jump"), FText::Format(LOCTEXT("SB1.Jump", "Jump {0} m"), Metres(ShackSB1JumpM)), ET::Solid, EM::JumpHeight, ShackSB1JumpM),
+			CareerGoals::Objective(TEXT("SB1.CleanLandings"), LOCTEXT("SB1.CleanLandings", "Three clean landings in a row"), ET::Sick, Clean) }));
+		Sessions.Add(Session(TEXT("SB2"), LOCTEXT("SB2", "Buzz learns to fly"), {
+			CareerGoals::Objective(TEXT("SB2.HoldSpeed"), FText::Format(LOCTEXT("SB2.HoldSpeed", "Hold {0} kn for {1} s"), FText::AsNumber(ShackHoldKnots), FText::AsNumber(ShackHoldSeconds)), ET::WarmUp, Hold),
+			CareerGoals::Objective(TEXT("SB2.Turns"), LOCTEXT("SB2.Turns", "Three turns without sinking"), ET::WarmUp, Turns),
+			CareerGoals::Jump(TEXT("SB2.Jump"), FText::Format(LOCTEXT("SB2.Jump", "Jump {0} m"), Metres(ShackSB2JumpM)), ET::Solid, EM::JumpHeight, ShackSB2JumpM),
+			CareerGoals::BeatRival(TEXT("SB2.BeatBrock"), LOCTEXT("SB2.BeatBrock", "Beat Brock's clip"), TEXT("Brock.SB2")) }));
+		Sessions.Add(Session(TEXT("SB3"), LOCTEXT("SB3", "Hold your ground"), {
+			CareerGoals::Aggregate(TEXT("SB3.Upwind"), FText::Format(LOCTEXT("SB3.Upwind", "Gain {0} m upwind"), Metres(ShackUpwindWarmUpM)), ET::WarmUp, EG::UpwindNet, ShackUpwindWarmUpM),
+			CareerGoals::Aggregate(TEXT("SB3.Upwind2"), FText::Format(LOCTEXT("SB3.Upwind2", "Gain {0} m upwind"), Metres(ShackUpwindSolidM)), ET::Solid, EG::UpwindNet, ShackUpwindSolidM),
+			CareerGoals::Jump(TEXT("SB3.Jump"), FText::Format(LOCTEXT("SB3.Jump", "Jump {0} m"), Metres(ShackSB3JumpM)), ET::Solid, EM::JumpHeight, ShackSB3JumpM),
+			CareerGoals::Aggregate(TEXT("SB3.UpwindSick"), FText::Format(LOCTEXT("SB3.UpwindSick", "Gain {0} m upwind"), Metres(ShackUpwindSickM)), ET::Sick, EG::UpwindNet, ShackUpwindSickM) }));
+		return Sessions;
+	}
+
 	FCareerCourseMark Gate(const FVector2D& A, const FVector2D& B)
 	{
 		FCareerCourseMark M;
@@ -378,9 +452,10 @@ namespace CareerCatalogPrivate
 
 	/**
 	 * Shack Bay's Round Bob (docs/story.md section 2): out through the beach line going upwind, round
-	 * Bob keeping him on the left, home through the same line; the beach flags 60 m downwind of the
-	 * start, and the sand, end the run. Distances are estimates until L_BeachBay exists (graphics F) and
-	 * CR9 tunes the stop on a reference ride.
+	 * Bob keeping him on the right, home through the same line; the beach flags 60 m downwind of the
+	 * start, and the sand, end the run. On the right (CR9): the start's tack runs to +Y, so the race is
+	 * one tack out, across upwind of Bob and one gybe below him. Distances are estimates until L_BeachBay
+	 * exists (graphics F).
 	 */
 	FCareerCourseDef RoundBobCourse()
 	{
@@ -391,7 +466,7 @@ namespace CareerCatalogPrivate
 		FCareerCourseMark Bob;
 		Bob.Kind = ECareerMarkKind::Rounding;
 		Bob.A = FVector2D(-160.0f, 0.0f);
-		Bob.Side = ECareerRoundingSide::Left;
+		Bob.Side = ECareerRoundingSide::Right;
 		Bob.bNamedBuoy = true;
 		C.Marks.Add(Bob);
 		C.Marks.Add(DownwindGate(-15.0f, 0.0f, 120.0f));
@@ -440,10 +515,12 @@ namespace CareerCatalogPrivate
 
 		// --- The road (docs/story.md section 2). Winds and sizes are estimates. ---
 		{
-			FCareerStopDef S = Stop(ShackBay, LOCTEXT("ShackBay", "Shack Bay"), TEXT("L_BeachBay"), false, 18.0f, EKiteModel::Boost, 10.0f, EBoardSize::Medium,
+			FCareerStopDef S = Stop(ShackBay, LOCTEXT("ShackBay", "Shack Bay"), TEXT("L_FlatWater"), true, 18.0f, EKiteModel::Boost, 10.0f, EBoardSize::Medium,
 				LOCTEXT("ShackBay.Crew", "The Shack Rats"), LOCTEXT("ShackBay.Lead", "Mags and Tiny"));
+			// L_BeachBay (graphics stream F) does not exist yet: the sessions and Round Bob run on the lagoon (docs/story.md section 2).
+			S.Sessions = ShackBaySessions();
 			S.Challenge = Challenge(TEXT("RoundBob"), LOCTEXT("RoundBob", "Round Bob"),
-				LOCTEXT("RoundBob.Desc", "Ride upwind, round the buoy and come back before Buzz's battery dies."), ECh::CourseTime, 150.0f, true);
+				LOCTEXT("RoundBob.Desc", "Ride upwind, round the buoy and come back before Buzz's battery dies."), ECh::CourseTime, RoundBobSeconds, true);
 			S.Courses.Add(RoundBobCourse());
 			S.Challenge.Course = S.Courses.Last().Id;
 			D.Stops.Add(S);
@@ -497,7 +574,8 @@ namespace CareerCatalogPrivate
 		const FText Metres = LOCTEXT("Unit.Metres", "m");
 		const FText Points = LOCTEXT("Unit.Points", "pts");
 		const FText Loops = LOCTEXT("Unit.Loops", "loops");
-		D.RivalRecords.Add(Record(TEXT("Brock.ShackBay"), ShackBay, NAME_None, 70.0f, 0.0f, true, Seconds));
+		D.RivalRecords.Add(Record(TEXT("Brock.ShackBay"), ShackBay, NAME_None, BrockRoundBobSeconds, 0.0f, true, Seconds));
+		D.RivalRecords.Add(Record(TEXT("Brock.SB2"), ShackBay, TEXT("SB2"), BrockShackClip, 0.0f, false, Points));
 		D.RivalRecords.Add(Record(TEXT("Brock.MirrorLagoon"), MirrorLagoon, NAME_None, BrockJamScore, BrockJamRematchScore, false, Points));
 		D.RivalRecords.Add(Record(TEXT("Brock.ML3"), MirrorLagoon, TEXT("ML3"), BrockJamScore, 0.0f, false, Points));
 		D.RivalRecords.Add(Record(TEXT("Brock.TradewindChannel"), TradewindChannel, NAME_None, BrockFerrySeconds, 0.0f, true, Seconds));

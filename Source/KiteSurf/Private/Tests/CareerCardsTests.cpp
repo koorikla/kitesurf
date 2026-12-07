@@ -492,7 +492,20 @@ bool FKiteSurfCareerPostcards::RunTest(const FString& Parameters)
 		TestEqual(Postcard.Id.ToString() + TEXT(": in the post exactly when its stop is open"), CareerCards::IsPostcardEarned(Career->GetSave(), Postcard, Data), bOpen);
 	}
 	const FCareerPostcard* Lagoon = CareerCards::FindPostcard(MirrorLagoon);
-	if (TestTrue(TEXT("Mirror Lagoon is open on a new save: its postcard is next"), Lagoon && Career->GetArrivalPostcard() == Lagoon))
+	// Shack Bay is home (the bet is its postcard); Mirror Lagoon's arrives once five goals there open it.
+	TestTrue(TEXT("A new save: Mirror Lagoon is locked, its postcard not in the post"), Lagoon && !CareerCards::IsPostcardEarned(Career->GetSave(), *Lagoon, Data));
+	int32 Banked = 0;
+	for (const FCareerSessionDef& Session : Data.FindStop(ShackBay)->Sessions)
+	{
+		for (const FCareerGoal& Goal : Session.Goals)
+		{
+			if (Banked < Data.GoalsToOpenNext && Career->BankGoal(Goal.Id))
+			{
+				++Banked;
+			}
+		}
+	}
+	if (TestTrue(TEXT("Five goals at Shack Bay open Mirror Lagoon: its postcard is next"), Lagoon && Career->GetArrivalPostcard() == Lagoon))
 	{
 		Career->MarkPostcardSeen(Lagoon->Id);
 	}
@@ -576,6 +589,18 @@ bool FKiteSurfCareerPostcards::RunTest(const FString& Parameters)
 	TestTrue(TEXT("and in the album"), Fresh->GetSave().SeenPostcards.Contains(CareerCards::BetPostcard));
 	Map->Refresh();
 	TestTrue(TEXT("One postcard per opening: the next waits for the next"), Map->GetArrivalPostcardId().IsNone());
+	// Shack Bay, home, has the bet for its postcard; Mirror Lagoon's waits for five goals there.
+	int32 ShackBanked = 0;
+	for (const FCareerSessionDef& Session : CareerCatalog::Get().FindStop(CareerCatalog::ShackBay)->Sessions)
+	{
+		for (const FCareerGoal& Goal : Session.Goals)
+		{
+			if (ShackBanked < CareerCatalog::Get().GoalsToOpenNext && Fresh->BankGoal(Goal.Id))
+			{
+				++ShackBanked;
+			}
+		}
+	}
 	MapAgain->SetCareerSubsystem(Fresh);
 	MapAgain->Refresh();
 	TestEqual(TEXT("The next opening shows Mirror Lagoon's"), MapAgain->GetArrivalPostcardId(), CareerCatalog::MirrorLagoon);

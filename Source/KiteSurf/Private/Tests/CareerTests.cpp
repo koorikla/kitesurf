@@ -386,7 +386,7 @@ bool FKiteSurfCareerCatalogIsSound::RunTest(const FString& Parameters)
 		}
 		TestTrue(FString::Printf(TEXT("Session %s has all three tiers"), *Session.Id.ToString()), bWarmUp && bSolid && bSick);
 	}
-	TestEqual(TEXT("The season today is Mirror Lagoon and Tradewind Channel"), CareerRules::Road(Data), TArray<FName>({ CareerCatalog::MirrorLagoon, CareerCatalog::TradewindChannel }));
+	TestEqual(TEXT("The season today is Shack Bay, Mirror Lagoon and Tradewind Channel"), CareerRules::Road(Data), TArray<FName>({ CareerCatalog::ShackBay, CareerCatalog::MirrorLagoon, CareerCatalog::TradewindChannel }));
 
 	const FCareerStopDef* Stop = nullptr;
 	const FCareerSessionDef* Session = nullptr;
@@ -1332,12 +1332,19 @@ bool FKiteSurfCareerSubsystemOnGameInstance::RunTest(const FString& Parameters)
 		GI->ApplySaveGame(*NewObject<UKiteSurfSaveGame>());
 		TestEqual(TEXT("ApplySaveGame of a save with no career leaves none"), Career->GetSave().Stops.Num(), 0);
 		TestEqual(TEXT("A new career has no followers from goals"), Career->GetGoalsBanked(CareerCatalog::MirrorLagoon), 0);
-		TestTrue(TEXT("Mirror Lagoon is open"), Career->IsStopOpen(CareerCatalog::MirrorLagoon));
-		TestEqual(TEXT("and is where CONTINUE goes"), Career->GetContinueStop(), CareerCatalog::MirrorLagoon);
-		TestFalse(TEXT("Its challenge is not"), Career->IsChallengeOpen(CareerCatalog::MirrorLagoon));
-		TestFalse(TEXT("Shack Bay waits for its map"), Career->IsStopOpen(CareerCatalog::ShackBay));
-		TestFalse(TEXT("A stop that is not open cannot be visited"), Career->VisitStop(CareerCatalog::ShackBay));
-		TestTrue(TEXT("Mirror Lagoon can"), Career->VisitStop(CareerCatalog::MirrorLagoon));
+		TestTrue(TEXT("Shack Bay, home, is open"), Career->IsStopOpen(CareerCatalog::ShackBay));
+		TestEqual(TEXT("and is where CONTINUE goes"), Career->GetContinueStop(), CareerCatalog::ShackBay);
+		TestFalse(TEXT("Its challenge is not"), Career->IsChallengeOpen(CareerCatalog::ShackBay));
+		TestFalse(TEXT("Mirror Lagoon waits for five goals at Shack Bay"), Career->IsStopOpen(CareerCatalog::MirrorLagoon));
+		TestFalse(TEXT("A stop that is not open cannot be visited"), Career->VisitStop(CareerCatalog::MirrorLagoon));
+		TestTrue(TEXT("Shack Bay can"), Career->VisitStop(CareerCatalog::ShackBay));
+		for (const TCHAR* Goal : { TEXT("SB1.Ride"), TEXT("SB1.Pop"), TEXT("SB1.Jump"), TEXT("SB2.HoldSpeed"), TEXT("SB2.Turns") })
+		{
+			Career->BankGoal(Goal);
+		}
+		TestTrue(TEXT("Five goals at Shack Bay open Mirror Lagoon"), Career->IsStopOpen(CareerCatalog::MirrorLagoon));
+		TestFalse(TEXT("but not its challenge"), Career->IsChallengeOpen(CareerCatalog::MirrorLagoon));
+		TestTrue(TEXT("Mirror Lagoon can be visited"), Career->VisitStop(CareerCatalog::MirrorLagoon));
 
 		// Banking: once, with the delegate, and it stays whatever happens to the run.
 		TArray<FName> Banked;

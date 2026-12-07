@@ -19,6 +19,7 @@ void FCareerRunStats::AddJump(const FJumpRecord& Record)
 	if (Record.Outcome == EJumpOutcome::Crashed)
 	{
 		++Crashes;
+		CleanRideM = 0.0f;
 		// A crash ends the line.
 		LineLength = 0;
 		LineScore = 0.0f;
@@ -91,6 +92,18 @@ void FCareerRunStats::AddSample(const FLessonSample& Sample)
 	{
 		bHasSample = true;
 		StartUpwindM = Sample.UpwindM;
+		LastSampleSeconds = Sample.TimeSeconds;
+	}
+	const float Dt = FMath::Max(Sample.TimeSeconds - LastSampleSeconds, 0.0f);
+	LastSampleSeconds = Sample.TimeSeconds;
+	if (Sample.bFallen)
+	{
+		CleanRideM = 0.0f;
+	}
+	else if (Sample.BoardState == EBoardState::Planing)
+	{
+		CleanRideM += Sample.SpeedMS * Dt;
+		BestCleanRideM = FMath::Max(BestCleanRideM, CleanRideM);
 	}
 	LatestUpwindM = Sample.UpwindM;
 	PeakSpeedKnots = FMath::Max(PeakSpeedKnots, KiteUnits::CmSToKnots(Sample.SpeedMS * KiteUnits::CmPerM));
@@ -138,6 +151,7 @@ bool CareerGoals::EvaluateAggregate(const FCareerGoal& Goal, const FCareerRunSta
 	case ECareerGoalType::LineScore:      OutValue = Stats.BestLineScore; break;
 	case ECareerGoalType::PeakSpeed:      OutValue = Stats.PeakSpeedKnots; break;
 	case ECareerGoalType::UpwindNet:      OutValue = Stats.GetUpwindNetM(); break;
+	case ECareerGoalType::RideDistance:   OutValue = Stats.BestCleanRideM; break;
 	case ECareerGoalType::WaterLoops:     OutValue = Stats.WaterLoops; break;
 	case ECareerGoalType::AirLoops:       OutValue = Stats.AirLoops; break;
 	case ECareerGoalType::CourseMarks:    OutValue = Stats.CourseMarksPassed; break;

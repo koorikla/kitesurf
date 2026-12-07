@@ -92,25 +92,10 @@ namespace CareerMenuTest
 		}
 	}
 
-	/** The game's career with Tradewind Channel given one session, so the road has a second stop to lock and open. */
+	/** The game's career: since CR9, Tradewind Channel has its sessions, so the road has a second stop to lock and open. */
 	FCareerData DataWithTwoStops()
 	{
-		FCareerData Data = CareerCatalog::Get();
-		for (FCareerStopDef& Stop : Data.Stops)
-		{
-			if (Stop.Id == CareerCatalog::TradewindChannel)
-			{
-				Stop.bMapExists = true;
-				FCareerSessionDef& Session = Stop.Sessions.AddDefaulted_GetRef();
-				Session.Id = TEXT("TC1");
-				Session.Title = FText::FromString(TEXT("Open water"));
-				for (int32 Goal = 0; Goal < 3; ++Goal)
-				{
-					Session.Goals.Add(CareerGoals::Jump(*FString::Printf(TEXT("TC1.Test%d"), Goal), FText::FromString(TEXT("Jump 5 m")), ECareerTier::WarmUp, ELessonMetric::JumpHeight, 5.0f));
-				}
-			}
-		}
-		return Data;
+		return CareerCatalog::Get();
 	}
 
 	/** The player's Settings save, before and after: it must come out of a test unchanged. */
@@ -317,7 +302,9 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 		TestTrue(TEXT("and is where the van is"), Nodes[1].bCurrent);
 		TestEqual(TEXT("with no goal banked"), CareerMap::NodeStatus(Nodes[1]).ToString(), FString::Printf(TEXT("0 / %d goals"), Nodes[1].GoalsTotal));
 		TestTrue(TEXT("of its sessions' goals"), Nodes[1].GoalsTotal >= 9);
-		for (const int32 Index : { 2, 3, 4 })
+		TestEqual(TEXT("Tradewind Channel is locked on a new save"), Nodes[2].State, ECareerStopState::Locked);
+		TestFalse(TEXT("and not the van's stop"), Nodes[2].bCurrent);
+		for (const int32 Index : { 3, 4 })
 		{
 			TestEqual(FString::Printf(TEXT("%s is coming soon"), *Nodes[Index].StopId.ToString()), Nodes[Index].State, ECareerStopState::ComingSoon);
 			TestFalse(TEXT("and not the van's stop"), Nodes[Index].bCurrent);
@@ -361,7 +348,7 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 		TestEqual(TEXT("The fifth goal opens it"), CareerMap::StopState(Save, CareerCatalog::TradewindChannel, Data), ECareerStopState::Open);
 		const TArray<FCareerMapNode> Nodes = CareerMap::BuildNodes(Save, Data);
 		TestEqual(TEXT("Mirror Lagoon's node counts the goals"), Nodes[1].GoalsBanked, 5);
-		TestEqual(TEXT("Tradewind Channel has its own"), CareerMap::NodeStatus(Nodes[2]).ToString(), FString(TEXT("0 / 3 goals")));
+		TestEqual(TEXT("Tradewind Channel has its own"), CareerMap::NodeStatus(Nodes[2]).ToString(), FString::Printf(TEXT("0 / %d goals"), Data.FindStop(CareerCatalog::TradewindChannel)->NumGoals()));
 		TestTrue(TEXT("The challenge opened with it"), CareerMap::ChallengeStatus(Save, CareerCatalog::MirrorLagoon, Data).ToString().Contains(TEXT("open")));
 	}
 	{
@@ -379,7 +366,7 @@ bool FKiteSurfUICareerMapNodeStates::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The map's Mirror Lagoon node has the banked goal"), Node && Node->GoalsBanked == 1 && Node->State == ECareerStopState::Open);
 		TestEqual(TEXT("The map opens on the van's stop"), Map->GetFocusedStopId(), CareerCatalog::MirrorLagoon);
 		TestEqual(TEXT("Its first session shows the goal"), Map->GetSessionStatusText(0).ToString(), FString::Printf(TEXT("1 / %d goals"), Lagoon->Sessions[0].Goals.Num()));
-		TestTrue(TEXT("The header counts the stamps"), Map->GetHeaderStatsText().ToString().StartsWith(TEXT("STAMPS 0 / 1")));
+		TestTrue(TEXT("The header counts the stamps"), Map->GetHeaderStatsText().ToString().StartsWith(TEXT("STAMPS 0 / 2")));
 		TestEqual(TEXT("The panel names the loadout"), Map->GetStopLoadoutText().ToString(), FString(TEXT("20 kn  ·  9 m LOOP  ·  138 cm")));
 	}
 	return true;
@@ -573,7 +560,7 @@ bool FKiteSurfUICareerFreeRide::RunTest(const FString& Parameters)
 		TestEqual(Where + TEXT(": the item selected as the menu opens"), Nav.GetSelected(), Case.bCareerLeads ? 1 : 0);
 		if (Case.bCareerLeads)
 		{
-			TestEqual(Where + TEXT(": the line says where the season stands"), MainMenu->GetCareerLineText().ToString(), FString(TEXT("Career: Mirror Lagoon  ·  0 / 1 stamps")));
+			TestEqual(Where + TEXT(": the line says where the season stands"), MainMenu->GetCareerLineText().ToString(), FString(TEXT("Career: Mirror Lagoon  ·  0 / 2 stamps")));
 			Nav.Select(0);
 		}
 		// A career session left pending must not start on the free ride.

@@ -209,6 +209,8 @@ void ACareerSessionDirector::StartRun()
 	SampleTelemetry();
 	Tracker.Begin(Session, Telemetry);
 	FaultLine.Reset();
+	ChallengeLine.Reset();
+	bChallengeWon = false;
 	BeginCourse();
 	Tracker.TakeNewlyMet();
 
@@ -353,6 +355,15 @@ void ACareerSessionDirector::BankNewlyMet()
 	{
 		return;
 	}
+	if (Session.bChallenge)
+	{
+		// A challenge's goals are its race card: met, never banked (they are not the catalogue's).
+		for (const FName GoalId : Met)
+		{
+			UE_LOG(LogKiteCareer, Display, TEXT("Challenge %s: %s met at %.1f s"), *Session.Id.ToString(), *GoalId.ToString(), BestThree.GetElapsed());
+		}
+		return;
+	}
 	UCareerSubsystem* Career = GetCareer();
 	for (const FName GoalId : Met)
 	{
@@ -418,6 +429,10 @@ void ACareerSessionDirector::UpdateSession(float DeltaSeconds)
 	{
 		EndRunOnFault();
 	}
+	else if (Session.bChallenge && bHasCourse && CourseRun.IsFinished())
+	{
+		FinishChallenge();
+	}
 	else if (BestThree.IsFinished())
 	{
 		FinishRun();
@@ -433,6 +448,13 @@ void ACareerSessionDirector::FinishRun()
 	const float Total = BestThree.GetTotal();
 	Phase = ECareerSessionPhase::Finished;
 	bNewBest = false;
+	if (Session.bChallenge)
+	{
+		ChallengeLine = FString::Printf(TEXT("Out of battery. %s: not this time."), *Session.Title.ToString());
+		UE_LOG(LogKiteCareer, Display, TEXT("Challenge %s: battery dead before the finish, %s"), *Session.Id.ToString(), *GetCourseLine());
+		PostNotice(ChallengeLine);
+		return;
+	}
 	if (UCareerSubsystem* Career = GetCareer())
 	{
 		bNewBest = Career->RecordRun(Session.Id, Total);
@@ -534,12 +556,35 @@ void ACareerSessionDirector::EndRunOnFault()
 	BestThree.EndNow();
 	Phase = ECareerSessionPhase::Finished;
 	bNewBest = false;
-	if (UCareerSubsystem* Career = GetCareer())
+	UCareerSubsystem* Career = GetCareer();
+	if (Career && !Session.bChallenge)
 	{
 		bNewBest = Career->RecordRun(Session.Id, Total);
 	}
 	UE_LOG(LogKiteCareer, Display, TEXT("Session %s: %s Score %.1f, %d goal(s) banked this run"), *Session.Id.ToString(), *FaultLine, Total, BankedThisRun.Num());
 	PostNotice(FaultLine);
+}
+
+void ACareerSessionDirector::FinishChallenge()
+{
+	const float Seconds = CourseRun.GetCourseSeconds();
+	const FCareerChallengeDef& Challenge = Stop.Challenge;
+	bChallengeWon = Challenge.bLowerIsBetter ? Seconds <= Challenge.Target : Seconds >= Challenge.Target;
+	BestThree.EndNow();
+	Phase = ECareerSessionPhase::Finished;
+	bNewBest = false;
+	if (UCareerSubsystem* Career = GetCareer())
+	{
+		bNewBest = Career->RecordChallenge(Stop.Id, Seconds);
+	}
+	const FString Time = CareerSessionDirectorPrivate::Clock(Seconds);
+	const FString Mark = CareerSessionDirectorPrivate::Clock(Challenge.Target);
+	ChallengeLine = bChallengeWon
+		? FString::Printf(TEXT("STAMP! %s in %s, inside %s."), *Challenge.Title.ToString(), *Time, *Mark)
+		: FString::Printf(TEXT("%s, the mark is %s. Go again."), *Time, *Mark);
+	UE_LOG(LogKiteCareer, Display, TEXT("Challenge %s at %s: course %.1f s against %.1f s, %s"), *Session.Id.ToString(), *Stop.Id.ToString(), Seconds, Challenge.Target,
+		bChallengeWon ? TEXT("won") : TEXT("lost"));
+	PostNotice(ChallengeLine);
 }
 
 FString ACareerSessionDirector::GetCourseLine() const
@@ -569,8 +614,9 @@ void ACareerSessionDirector::AbandonRun()
 		return;
 	}
 	// Banked goals were banked the moment they were met: nothing to undo. The run counts as an
-	// attempt that scored nothing.
-	if (UCareerSubsystem* Career = GetCareer())
+	// attempt that scored nothing (a challenge keeps no runs).
+	UCareerSubsystem* Career = GetCareer();
+	if (Career && !Session.bChallenge)
 	{
 		Career->RecordRun(Session.Id, 0.0f);
 	}
@@ -654,6 +700,19 @@ FString ACareerSessionDirector::GetStatusLine() const
 		return FString();
 	}
 	const FString Goals = FString::Printf(TEXT("goals %d/%d"), GetGoalsBanked(), Session.Goals.Num());
+	if (Session.bChallenge)
+	{
+		if (Phase == ECareerSessionPhase::Finished)
+		{
+			return BestThree.IsFinished() && BestThree.GetSecondsSinceFinished() < ResultsShowSeconds ? ChallengeLine : FString();
+		}
+		FString Line = FString::Printf(TEXT("%s  %s  %s"), *Session.Title.ToString().ToUpper(), *CareerSessionDirectorPrivate::Clock(BestThree.GetTimeLeft()), *GetCourseLine());
+		if (bHasCourse && CourseRun.GetCourse().HasFerry())
+		{
+			Line += FString::Printf(TEXT("  FERRY %s"), *CareerSessionDirectorPrivate::Clock(CourseRun.GetFerrySeconds()));
+		}
+		return Line;
+	}
 	if (Phase == ECareerSessionPhase::Finished)
 	{
 		if (!BestThree.IsFinished() || BestThree.GetSecondsSinceFinished() >= ResultsShowSeconds)

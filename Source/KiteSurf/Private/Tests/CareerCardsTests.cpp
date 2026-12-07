@@ -112,7 +112,11 @@ bool FKiteSurfCareerCardsData::RunTest(const FString& Parameters)
 		if (!Card.Context.IsNone())
 		{
 			const bool bKnown = Card.Trigger == ECareerCardTrigger::Tier ? Data.FindTier(Card.Context) != nullptr
-				: (Card.Trigger == ECareerCardTrigger::SessionStart ? Data.FindSession(Card.Context) != nullptr : Data.FindStop(Card.Context) != nullptr);
+				: (Card.Trigger == ECareerCardTrigger::SessionStart
+					// A session's, or a stop's signature challenge run as one (CR9).
+					? Data.FindSession(Card.Context) != nullptr
+						|| Data.Stops.ContainsByPredicate([&Card](const FCareerStopDef& S) { return CareerCatalog::ChallengeSessionId(S) == Card.Context; })
+					: Data.FindStop(Card.Context) != nullptr);
 			TestTrue(Name + TEXT(": its context is in the catalogue (") + Card.Context.ToString() + TEXT(")"), bKnown);
 		}
 	}

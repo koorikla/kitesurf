@@ -386,7 +386,7 @@ bool FKiteSurfCareerCatalogIsSound::RunTest(const FString& Parameters)
 		}
 		TestTrue(FString::Printf(TEXT("Session %s has all three tiers"), *Session.Id.ToString()), bWarmUp && bSolid && bSick);
 	}
-	TestEqual(TEXT("The season today is Mirror Lagoon"), CareerRules::Road(Data), TArray<FName>({ CareerCatalog::MirrorLagoon }));
+	TestEqual(TEXT("The season today is Mirror Lagoon and Tradewind Channel"), CareerRules::Road(Data), TArray<FName>({ CareerCatalog::MirrorLagoon, CareerCatalog::TradewindChannel }));
 
 	const FCareerStopDef* Stop = nullptr;
 	const FCareerSessionDef* Session = nullptr;

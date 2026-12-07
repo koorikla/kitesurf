@@ -157,6 +157,32 @@ bool UKiteSurfCareerMapWidget::StartFocusedSession()
 	return StartSession(FocusedStopId, FocusedSessionId);
 }
 
+bool UKiteSurfCareerMapWidget::CanStartFocusedChallenge() const
+{
+	const UCareerSubsystem* Career = GetCareer();
+	return Career && Career->CanStartChallenge(FocusedStopId);
+}
+
+bool UKiteSurfCareerMapWidget::StartFocusedChallenge()
+{
+	UCareerSubsystem* Career = GetCareer();
+	if (!Career || !CanStartFocusedChallenge() || !Career->StartChallenge(FocusedStopId))
+	{
+		KiteSurfMenuStyle::PlayMenuSound(this, EKiteMenuSound::Back);
+		return false;
+	}
+	const FCareerStopDef* Stop = GetFocusedStop();
+	OnSessionStartedDelegate.Broadcast(FocusedStopId, Stop ? CareerCatalog::ChallengeSessionId(*Stop) : NAME_None);
+	RemoveFromParent();
+	return true;
+}
+
+FText UKiteSurfCareerMapWidget::GetChallengeLabel() const
+{
+	const FCareerStopDef* Stop = GetFocusedStop();
+	return Stop && CanStartFocusedChallenge() ? FText::FromString(FString::Printf(TEXT("RACE  ·  %s"), *Stop->Challenge.Title.ToString())) : FText::GetEmpty();
+}
+
 FName UKiteSurfCareerMapWidget::GetContinueStopId() const
 {
 	return CareerRules::ContinueStop(GetSave(), CareerCatalog::Get());
@@ -372,6 +398,7 @@ void UKiteSurfCareerMapWidget::BuildNavigation()
 	Sessions.Widget = SessionsWidget;
 	SessionsItem = Navigator.AddItem(MoveTemp(Sessions));
 
+	ChallengeItem = Navigator.AddButton(ChallengeButton, [this]() { StartFocusedChallenge(); });
 	StartItem = Navigator.AddButton(StartButton, [this]() { StartFocusedSession(); });
 	BackItem = Navigator.AddButton(BackButton, [this]() { Close(); });
 	// One press continues the season; on a stop that cannot start, the road is where the keys begin.
@@ -832,6 +859,20 @@ TSharedRef<SWidget> UKiteSurfCareerMapWidget::BuildStopPanel()
 					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
 					.ColorAndOpacity(KiteHUDPalette::InkDim)
 					.AutoWrapText(true)
+				]
+				// The stamp's race, once it is open (CR9).
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(0.0f, 0.0f, 10.0f, 0.0f)
+				[
+					SNew(SBox)
+					.MinDesiredWidth(200.0f)
+					.Visibility_Lambda([this]() { return CanStartFocusedChallenge() ? EVisibility::Visible : EVisibility::Collapsed; })
+					[
+						KiteSurfMenuStyle::MakeButton(ChallengeButton, EKiteButtonKind::Secondary, TAttribute<FText>::CreateLambda([this]() { return GetChallengeLabel(); }),
+							EKiteMenuIcon::Play, 15, Layout.MinTarget, [this]() { StartFocusedChallenge(); })
+					]
 				]
 				+ SHorizontalBox::Slot()
 				.AutoWidth()

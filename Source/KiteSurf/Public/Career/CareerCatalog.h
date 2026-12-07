@@ -27,9 +27,9 @@ namespace CareerGoals
 
 /**
  * The career's stops, sessions, goals, rival records, unlocks and sponsor tiers (docs/story.md
- * sections 2, 3 and 5) as C++ data, like LessonCatalog. Mirror Lagoon has its three sessions and
- * its challenge; the other five stops carry their header, loadout, challenge, record and unlocks
- * but no sessions yet (CR9, one pull request per stop), so they are not playable.
+ * sections 2, 3 and 5) as C++ data, like LessonCatalog. Mirror Lagoon and Tradewind Channel have
+ * their sessions and challenges; the other four stops carry their header, loadout, challenge,
+ * record and unlocks but no sessions yet (CR9, one pull request per stop), so they are not playable.
  */
 namespace CareerCatalog
 {
@@ -39,6 +39,17 @@ namespace CareerCatalog
 	inline const FName PierPoint(TEXT("PierPoint"));
 	inline const FName LoopReef(TEXT("LoopReef"));
 	inline const FName Stormbreak(TEXT("Stormbreak"));
+
+	/**
+	 * The signature challenge as a run of the session director (CR9): a session flagged bChallenge on
+	 * the challenge's course and battery, judged on all marks inside the stamp's time. False (Out
+	 * untouched) when the stop's challenge is not one the director runs yet (CanRunChallenge).
+	 */
+	KITESURF_API bool ChallengeSession(const FCareerStopDef& Stop, FCareerSessionDef& Out);
+	/** Whether the director runs this stop's challenge: course races today (Beat the ferry; Round Bob once its map exists). */
+	KITESURF_API bool CanRunChallenge(const FCareerStopDef& Stop);
+	/** "TradewindChannel.Challenge": the id of ChallengeSession's session. Not a catalogue session. */
+	KITESURF_API FName ChallengeSessionId(const FCareerStopDef& Stop);
 
 	/** The game's career. Built once. */
 	KITESURF_API const FCareerData& Get();

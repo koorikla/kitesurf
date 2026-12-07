@@ -182,6 +182,19 @@ public:
 	bool StartSession(FName StopId, FName SessionId, bool bIgnoreLocks = false);
 
 	/**
+	 * Starts the stop's signature challenge (CareerCatalog::ChallengeSession) like a session: in the
+	 * ride on the stop's map, or pending while the map opens. False when the director does not run
+	 * the stop's challenge or it is not open (CanStartChallenge; bIgnoreLocks skips that, for the console).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Career")
+	bool StartChallenge(FName StopId, bool bIgnoreLocks = false);
+	/** The stop panel's RACE button: the stop is playable, its challenge open and one the director runs. */
+	UFUNCTION(BlueprintPure, Category = "Career")
+	bool CanStartChallenge(FName StopId) const;
+	/** A catalogue session of the stop, or the stop's challenge session by CareerCatalog::ChallengeSessionId. */
+	static bool ResolveSession(FName StopId, FName SessionId, const FCareerStopDef*& OutStop, FCareerSessionDef& OutSession);
+
+	/**
 	 * MAP on the results card and the pause menu: ends the session on the water and leaves it for
 	 * the career map (CR4): the main menu's level, where the menu opens the map in place of itself
 	 * (ConsumeMapRequest). With travel off (tests) the session ends and the request is left set.

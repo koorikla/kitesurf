@@ -154,6 +154,10 @@ namespace CareerCardsPrivate
 		const FName ML1(TEXT("ML1"));
 		const FName ML2(TEXT("ML2"));
 		const FName ML3(TEXT("ML3"));
+		const FName TC1(TEXT("TC1"));
+		const FName TC2(TEXT("TC2"));
+		const FName TC3(TEXT("TC3"));
+		const FName TCRace(TEXT("TradewindChannel.Challenge"));
 
 		// --- The season starts. ---
 		KS_CARD("Season.Mags", Mags, SeasonStart, Any, "Win the crown, keep the beach. No pressure. Well. Some pressure.");
@@ -186,6 +190,10 @@ namespace CareerCardsPrivate
 		KS_CARD("Session.ML1", Coco, SessionStart, ML1, "Height is nice. Style is nicer. Grab something.");
 		KS_CARD("Session.ML2", Coco, SessionStart, ML2, "Today we go upside down. The lagoon looks even better from there.");
 		KS_CARD("Session.ML3", Coco, SessionStart, ML3, "My list. Three tricks, all different. Make them look easy.");
+		KS_CARD("Session.TC1", CaptainOdd, SessionStart, TC1, "Open water, steady trades. Get some speed on and go up. The gulls are judging.");
+		KS_CARD("Session.TC2", CaptainOdd, SessionStart, TC2, "Swell's running. Loop the kite low, ride the bumps, and jump off the big ones.");
+		KS_CARD("Session.TC3", CaptainOdd, SessionStart, TC3, "Follow the gates downwind. Mind my ferry. She does not brake.");
+		KS_CARD("Race.Tradewind", CaptainOdd, SessionStart, TCRace, "Six gates to the island. Beat my ferry and I'll stamp your pass myself.");
 		KS_CARD("Session.Mags", Mags, SessionStart, Any, "Buzz is charged and the wind is in. Go and make a clip.");
 		KS_CARD("Session.Tiny", Tiny, SessionStart, Any, "Buzz likes you. He beeped. That's basically a hug.");
 		KS_CARD("Session.Mags2", Mags, SessionStart, Any, "Same water, new list. Off you go.");

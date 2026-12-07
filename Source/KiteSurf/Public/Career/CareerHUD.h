@@ -185,6 +185,10 @@ struct FCareerCardGeometry
 	FBox2D RivalBar = FBox2D(ForceInit);
 	/** The smallest text on the card as drawn (Canvas pixels), after it was shrunk to fit the screen. */
 	float SmallestText = 0.0f;
+	/** The landscape phone's two-column card (the score and goals left, the jumps, followers and Brock's bar right). */
+	bool bTwoColumns = false;
+	/** Each text line's box as laid out, top to bottom per column (tests). */
+	TArray<FBox2D> TextBoxes;
 
 	bool IsValid() const { return Card.bIsValid; }
 };

@@ -58,6 +58,48 @@ namespace KiteSurfHUDPrivate
 		1.0f,
 		TEXT("Scales the riding HUD, 0.5 to 2 (1 by default)."),
 		ECVF_Default);
+	TAutoConsoleVariable<int32> CVarHUDCareerCardPreview(
+		TEXT("kitesurf.HUD.CareerCardPreview"),
+		0,
+		TEXT("Draws a sample career results card over the ride, for checking its layout on a screen size: 1 the fullest card (three jumps, a tier change, Brock's bar), 2 that with a crew line, 0 off (default)."),
+		ECVF_Default);
+
+	/** The sample results card kitesurf.HUD.CareerCardPreview draws (the one KiteSurf.HUD.CareerRowAndCardClearTouchControls checks). */
+	FCareerHUDView SampleCareerCard(bool bCrewLine)
+	{
+		FCareerHUDInput In;
+		In.Phase = ECareerSessionPhase::Finished;
+		In.StopTitle = TEXT("Mirror Lagoon");
+		In.SessionTitle = TEXT("Something with a grab");
+		In.BatterySeconds = 150.0f;
+		In.Score = 112.3f;
+		const TCHAR* Titles[] = { TEXT("Jump 3 m"), TEXT("Any grab"), TEXT("Hold a grab 1.5 s"), TEXT("Three different grabs in one battery"), TEXT("Beat Brock's clip") };
+		const ECareerTier Tiers[] = { ECareerTier::WarmUp, ECareerTier::WarmUp, ECareerTier::Solid, ECareerTier::Solid, ECareerTier::Sick };
+		for (int32 I = 0; I < 5; ++I)
+		{
+			FCareerHUDGoal& G = In.Goals.AddDefaulted_GetRef();
+			G.Id = FName(*FString::Printf(TEXT("G%d"), I));
+			G.Title = Titles[I];
+			G.Tier = Tiers[I];
+			G.bBanked = G.bBankedThisRun = I < 4;
+		}
+		In.CountingJumps = { TEXT("Backside 1 to blind  12.4 m  48.1"), TEXT("Back roll Indy  9.8 m  36.0"), TEXT("Front roll  8.1 m  28.2") };
+		In.bNewBest = true;
+		In.FollowersBefore = 11980;
+		In.FollowersNow = 13500;
+		In.TierBefore = TEXT("Gustline flow rider");
+		In.TierNow = TEXT("Gustline team");
+		In.bHasRival = true;
+		In.RivalValue = 75.0f;
+		In.RivalUnit = TEXT("pts");
+		In.bHasNext = true;
+		if (bCrewLine)
+		{
+			In.CharacterName = TEXT("Coco");
+			In.CharacterLine = TEXT("Golden. Somebody frame that, and get Brock to watch it twice.");
+		}
+		return CareerHUD::BuildView(In, 10.0f);
+	}
 }
 
 AKiteSurfHUD::AKiteSurfHUD()
@@ -683,6 +725,11 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 	// Between the readout's last line and the trick card or ticker under it: a grid gap and a little more, so
 	// the detail line never touches the card's edge (graphics epic stream E).
 	const float ReadoutGap = L.Px(KiteHUDGrid::Gap + 6.0f);
+	CentreStack = FKiteHUDCentreStack();
+	auto Note = [this, CX](float Top, const FVector2D& Size)
+	{
+		CentreStack.Readout += FBox2D(FVector2D(CX - 0.5f * Size.X, Top), FVector2D(CX + 0.5f * Size.X, Top + Size.Y));
+	};
 
 	// How high and how far the jump is going, then what it came to: the height is the number that matters.
 	if (!JumpReadoutText.IsEmpty())
@@ -691,8 +738,10 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 		{
 			const FLinearColor HeightInk = bJumpReadoutNewBest ? Gold : Ink;
 			const FVector2D H = KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(LiveJumpHeightCm)), FVector2D(CX, Y), L.Type(KiteHUDType::Big), EKiteHUDFont::Bold, HeightInk, EKiteHUDAlign::Centre);
+			Note(Y, H);
 			Y += H.Y - L.Px(6.0f);
 			const FVector2D D = KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.0f m far  ·  %.1f s"), KiteUnits::CmToM(LiveJumpDistanceCm), LiveJumpAirSeconds), FVector2D(CX, Y), L.Type(KiteHUDType::Body), EKiteHUDFont::Bold, InkDim, EKiteHUDAlign::Centre);
+			Note(Y, D);
 			Y += D.Y + ReadoutGap;
 		}
 		else
@@ -710,10 +759,11 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 			const FVector2D H = KiteHUDDraw::TextSize(TEXT("0"), HeroSize, EKiteHUDFont::Bold);
 			// Grows about its middle, so the lines under it hold still.
 			const float HeroTop = Y + (HeroRest - H.Y) * 0.5f;
-			KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(JumpCalloutApexCm)), FVector2D(CX, HeroTop), HeroSize, EKiteHUDFont::Bold, Fade(HeightInk, Alpha), EKiteHUDAlign::Centre);
+			Note(HeroTop, KiteHUDDraw::Text(Canvas, FString::Printf(TEXT("%.1f m"), KiteUnits::CmToM(JumpCalloutApexCm)), FVector2D(CX, HeroTop), HeroSize, EKiteHUDFont::Bold, Fade(HeightInk, Alpha), EKiteHUDAlign::Centre));
 			Y += HeroRest - L.Px(4.0f);
 			const FString Detail = FString::Printf(TEXT("%.0f m far  ·  %.1f s in the air%s"), KiteUnits::CmToM(JumpCalloutDistanceCm), JumpCalloutAirSeconds, bJumpCalloutClean ? TEXT("") : TEXT("  ·  crashed"));
 			const FVector2D D = KiteHUDDraw::Text(Canvas, Detail, FVector2D(CX, Y), L.Type(KiteHUDType::Body), EKiteHUDFont::Bold, Fade(InkDim, Alpha), EKiteHUDAlign::Centre);
+			Note(Y, D);
 			Y += D.Y + ReadoutGap;
 		}
 	}
@@ -730,6 +780,7 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 		const float Pad = L.Px(18.0f);
 		const FBox2D Box(FVector2D(CX - W * 0.5f - Pad, Y), FVector2D(CX + W * 0.5f + Pad, Y + NameSize.Y + L.Px(12.0f)));
 		KiteHUDDraw::RoundedRect(Canvas, Box, Box.GetSize().Y * 0.5f, Glass, 1.5f);
+		CentreStack.Card = Box;
 		KiteHUDDraw::Text(Canvas, TickerText, FVector2D(CX - W * 0.5f, Y + L.Px(6.0f)), Size, EKiteHUDFont::Bold, Accent);
 		if (!TickerDegreesText.IsEmpty())
 		{
@@ -759,6 +810,7 @@ void AKiteSurfHUD::DrawCentreStack(float ReadoutTop)
 		const float PadY = L.Px(10.0f);
 		const FBox2D Box(FVector2D(CX - W * 0.5f - PadX, Y), FVector2D(CX + W * 0.5f + PadX, Y + H + 2.0f * PadY));
 		KiteHUDDraw::Panel(Canvas, Box, L.Scale, Fade(GlassStrong, Alpha), GradeInk);
+		CentreStack.Card = Box;
 		float LineY = Y + PadY;
 		for (int32 Index = 0; Index < Lines.Num(); ++Index)
 		{
@@ -2214,6 +2266,13 @@ void AKiteSurfHUD::DrawCharacterCard()
 
 void AKiteSurfHUD::DrawCareerCard()
 {
+#if !UE_BUILD_SHIPPING
+	if (const int32 Preview = KiteSurfHUDPrivate::CVarHUDCareerCardPreview.GetValueOnGameThread(); Preview > 0 && Canvas && !CareerView.bCard)
+	{
+		CareerHUD::DrawCard(Canvas, KiteSurfHUDPrivate::SampleCareerCard(Preview > 1), Layout, GetLessonCardMinButtonHeight());
+		return;
+	}
+#endif
 	if (!CareerView.bCard || !Canvas)
 	{
 		return;

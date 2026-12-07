@@ -4,6 +4,8 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "KiteSurfHUD.h"
+#include "Tricks/JumpRecord.h"
+#include "UI/KiteSurfHUDStyle.h"
 #include "KiteRiderPawn.h"
 #include "BoardMovementComponent.h"
 #include "KiteComponent.h"
@@ -526,6 +528,81 @@ bool FKiteSurfHUDNoNewBestOnCrash::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The readout shows the crashed jump"), !HUD->GetJumpReadoutText().IsEmpty());
 	TestFalse(TEXT("It is higher than the best, but crashed: no new best"), HUD->IsJumpReadoutNewBest());
 	TestFalse(TEXT("and no NEW BEST under it"), HUD->ShouldShowNewBest());
+	World->DestroyWorld(false);
+	return true;
+}
+
+// The landed jump's readout (the height and the "far · s in the air" line) and the trick card under it keep a
+// grid gap between them through the height's pop (graphics epic stream E, fixed on screen in PR #185), on a
+// phone, in the phone preview window and on a desktop.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfHUDReadoutClearOfCard, "KiteSurf.HUD.ReadoutClearOfTrickCard", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfHUDReadoutClearOfCard::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	AKiteSurfHUD* HUD = World ? World->SpawnActor<AKiteSurfHUD>() : nullptr;
+	AKiteRiderPawn* Pawn = World ? World->SpawnActor<AKiteRiderPawn>() : nullptr;
+	UBoardMovementComponent* Board = Pawn ? Pawn->GetBoardMovement() : nullptr;
+	if (!TestTrue(TEXT("HUD, rider and board created"), HUD && Board))
+	{
+		if (World)
+		{
+			World->DestroyWorld(false);
+		}
+		return false;
+	}
+	Pawn->GetWind()->BaseWind = FVector::ZeroVector;
+	Pawn->GetKite()->SetElevationDeg(80.0f);
+	const float Frame = 1.0f / 60.0f;
+	// A crouched drop from 2 m onto flat water: a landed jump for the readout.
+	Pawn->SetActorLocation(FVector::ZeroVector);
+	Board->Velocity = FVector(800.0f, 0.0f, 0.0f);
+	Board->SetLoadHeld(true);
+	Board->Simulate(0.5f);
+	HUD->UpdateJumpReadout(Board, Frame);
+	Pawn->SetActorLocation(FVector(0.0f, 0.0f, KiteUnits::MToCm(2.0f)));
+	Board->Velocity = FVector(800.0f, 0.0f, 0.0f);
+	Board->SetBoardState(EBoardState::Airborne);
+	Board->SetCurrentJumpAirtime(0.5f);
+	const int32 Before = Board->GetJumpCount();
+	for (float T = 0.0f; T < 4.0f && Board->GetJumpCount() == Before; T += Frame)
+	{
+		Board->Simulate(Frame);
+		HUD->UpdateJumpReadout(Board, Frame);
+	}
+	Board->SetLoadHeld(false);
+	HUD->UpdateJumpReadout(Board, Frame);
+	TestTrue(TEXT("the jump landed and the readout shows it"), Board->GetJumpCount() > Before && !HUD->GetJumpReadoutText().IsEmpty());
+
+	FJumpRecord Record;
+	Record.TrickName = TEXT("Back roll Indy");
+	Record.ApexHeightCm = 200.0f;
+	Record.Grade = ELandingGrade::Clean;
+	HUD->ShowJumpCard(Record);
+
+	struct FScreen { const TCHAR* Name; FVector2D Size; FMargin Safe; bool bTouch; };
+	const FScreen Screens[] = {
+		{ TEXT("iPhone 17 Pro"), FVector2D(2622.0, 1206.0), FMargin(177.0f, 0.0f, 177.0f, 63.0f), true },
+		{ TEXT("preview 1311x603"), FVector2D(1311.0, 603.0), FMargin(0.0f), true },
+		{ TEXT("desktop 1920x1080"), FVector2D(1920.0, 1080.0), FMargin(0.0f), false },
+	};
+	// Through the callout's pop and overshoot and the card's time on screen.
+	for (int32 Step = 0; Step < 40; ++Step)
+	{
+		for (const FScreen& Screen : Screens)
+		{
+			const FKiteHUDLayout L = FKiteHUDLayout::Compute(Screen.Size, Screen.Safe, Screen.bTouch);
+			const FKiteHUDCentreStack Stack = HUD->LayCentreStack(L, L.TopY + L.Px(4.0f));
+			const FString Where = FString::Printf(TEXT("%s, %.2f s after landing"), Screen.Name, Step * Frame);
+			if (!TestTrue(FString::Printf(TEXT("%s: the readout and the card are both laid out"), *Where), Stack.Readout.bIsValid && Stack.Card.bIsValid))
+			{
+				continue;
+			}
+			const float Gap = static_cast<float>(Stack.Card.Min.Y - Stack.Readout.Max.Y);
+			TestTrue(FString::Printf(TEXT("%s: a grid gap between the readout and the card (%.1f px, at least %.1f)"), *Where, Gap, L.Px(KiteHUDGrid::Gap)), Gap >= L.Px(KiteHUDGrid::Gap) - 0.5f);
+		}
+		HUD->UpdateJumpReadout(Board, Frame);
+	}
 	World->DestroyWorld(false);
 	return true;
 }

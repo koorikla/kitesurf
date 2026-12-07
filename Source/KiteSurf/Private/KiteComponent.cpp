@@ -117,6 +117,12 @@ UKiteComponent::UKiteComponent()
 	StallGuardAfterLandingSeconds = 3.0f;
 	AirLoopDriftWindShare = 0.5f;
 	AirLoopMaxFeltDriftShare = 0.35f;
+	DownwindDriveShare = 1.0f;
+	DownwindDriveFromDeg = 15.0f;
+	DownwindDriveFullDeg = 60.0f;
+	DownwindDriveSmoothingSeconds = 0.5f;
+	DownwindDriveLowElevationDeg = 20.0f;
+	DownwindDriveHighElevationDeg = 30.0f;
 	AirLoopCatchWindM = 21.0f;
 	AirLoopMinSteeringFlowMS = 18.0f;
 	AirLoopRoundBeforeWaterSeconds = 0.18f;
@@ -1549,6 +1555,34 @@ void UKiteComponent::StepKite(float StepSeconds)
 			FeltCmS = FMath::Min(FeltCmS, AirLoopMaxFeltDriftShare * FMath::Max(FVector::DotProduct(Wind, Downwind), 0.0f));
 		}
 		Wind += LoopWind * (DriftCmS - FeltCmS) * Downwind;
+	}
+	{
+		// Riding downwind on the water, the kite is flown in some of the rider's drift as well
+		// (DownwindDriveShare): the player's hands sine-ing it, which a held steer does not do.
+		const FVector Downwind = GetDownwindDir();
+		const FVector Flat(RiderVelocity.X, RiderVelocity.Y, 0.0f);
+		const float SpeedCmS = static_cast<float>(Flat.Size());
+		const float DriftCmS = FMath::Max(static_cast<float>(FVector::DotProduct(Flat, Downwind)), 0.0f);
+		float Target = 0.0f;
+		if (!bRiderAirborne && DownwindDriveShare > 0.0f && SpeedCmS > 100.0f)
+		{
+			const float BelowBeamDeg = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(DriftCmS / SpeedCmS, 0.0f, 1.0f)));
+			Target = FMath::Clamp((BelowBeamDeg - DownwindDriveFromDeg) / FMath::Max(DownwindDriveFullDeg - DownwindDriveFromDeg, 1.0f), 0.0f, 1.0f);
+			Target *= FMath::Clamp((DownwindDriveHighElevationDeg - GetElevationDeg()) / FMath::Max(DownwindDriveHighElevationDeg - DownwindDriveLowElevationDeg, 1.0f), 0.0f, 1.0f);
+		}
+		if (bRiderAirborne)
+		{
+			DownwindDriveAmount = 0.0f;
+		}
+		else
+		{
+			const float Blend = DownwindDriveSmoothingSeconds > 0.0f ? 1.0f - FMath::Exp(-FMath::Max(StepSeconds, 0.0f) / DownwindDriveSmoothingSeconds) : 1.0f;
+			DownwindDriveAmount += (Target - DownwindDriveAmount) * Blend;
+		}
+		if (DownwindDriveAmount > 0.0f)
+		{
+			Wind += DownwindDriveAmount * DownwindDriveShare * DriftCmS * Downwind;
+		}
 	}
 	if (LoopWind > 0.0f && AirLoopMinWindMS > 0.0f)
 	{

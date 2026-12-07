@@ -173,6 +173,9 @@ namespace KiteFeel
 			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopClearance="), Kite->LoopPullOutClearanceCm);
 			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopPullOutHurry="), Kite->LoopPullOutMaxHurry);
 			FParse::Value(FCommandLine::Get(), TEXT("KiteLoopMinWind="), Kite->AirLoopMinWindMS);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteDownwindShare="), Kite->DownwindDriveShare);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteDownwindFrom="), Kite->DownwindDriveFromDeg);
+			FParse::Value(FCommandLine::Get(), TEXT("KiteDownwindFull="), Kite->DownwindDriveFullDeg);
 			AKiteSurfGameMode::InitializeRide(Pawn, KnotsToCmS(12.0f), TackSide);
 #if !FEEL_NO_NEUTRAL
 			// As AKiteSurfGameMode::InitializePlayerRide leaves a player's bar: at the middle.

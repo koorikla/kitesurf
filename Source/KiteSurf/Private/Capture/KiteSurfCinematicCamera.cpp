@@ -282,6 +282,11 @@ void AKiteSurfCinematicCamera::Tick(float DeltaTime)
 	}
 }
 
+FVector AKiteSurfCinematicCamera::ClampAboveWater(const FVector& Location, float WaterZAtCamera)
+{
+	return FVector(Location.X, Location.Y, FMath::Max(Location.Z, WaterZAtCamera + MinClearanceAboveWaterCm));
+}
+
 float AKiteSurfCinematicCamera::GetWaterZ() const
 {
 	float WaterZ = 0.0f;
@@ -316,6 +321,18 @@ void AKiteSurfCinematicCamera::UpdateFrame(float DeltaTime, bool bSnap)
 	}
 	SmoothedLocation = (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Shallows || Shot == EKiteSurfShot::Underwater) ? Frame.Location : RiderLocation + SmoothedLocationOffset;
 	SmoothedLookAt = RiderLocation + SmoothedLookAtOffset;
+	if (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Low)
+	{
+		// Above-water shots stay above the wave actually under the camera, not just the water at the
+		// rider: a crest rolling between them would otherwise swallow these two low, wide shots.
+		float WaterZAtCamera = GetWaterZ();
+		FVector Normal = FVector::UpVector;
+		if (const UBoardMovementComponent* Board = Rider->GetBoardMovement())
+		{
+			Board->SampleWaterSurface(SmoothedLocation, WaterZAtCamera, Normal);
+		}
+		SmoothedLocation = ClampAboveWater(SmoothedLocation, WaterZAtCamera);
+	}
 
 	SetActorLocationAndRotation(SmoothedLocation, (SmoothedLookAt - SmoothedLocation).Rotation());
 	SmoothedFieldOfViewDeg = bSnap ? Frame.FieldOfViewDeg : FMath::FInterpTo(SmoothedFieldOfViewDeg, Frame.FieldOfViewDeg, DeltaTime, 3.0f);

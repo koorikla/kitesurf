@@ -186,6 +186,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void ToggleHaptics();
 
+	/** Reduced motion: no camera shake or pop punch. */
+	UPROPERTY(BlueprintReadOnly, Category = "Settings")
+	bool bReducedMotion = false;
+
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ToggleReducedMotion();
+
 	/** What the motion bar row's note says: what it does, or which controller it found. */
 	UFUNCTION(BlueprintPure, Category = "Settings")
 	FString GetMotionBarNote() const;
@@ -306,6 +313,8 @@ private:
 
 	TSharedPtr<SButton> SlateHapticsButton;
 	TSharedPtr<STextBlock> SlateHapticsText;
+	TSharedPtr<SButton> SlateReducedMotionButton;
+	TSharedPtr<STextBlock> SlateReducedMotionText;
 
 	TSharedPtr<SButton> SlateMotionBarButton;
 	TSharedPtr<STextBlock> SlateMotionBarText;

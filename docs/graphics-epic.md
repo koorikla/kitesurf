@@ -444,6 +444,17 @@ setting and the cinematic cameras staying above water. At most 0.3 ms on the pho
 rendering, `Capture/KiteSurfCinematicCamera.*`, `CameraFramingTests.cpp`, the secondary-motion
 part of `RiderCharacter.*`, the jump read-out's layout in `KiteSurfHUD.cpp`.
 
+**Status (part 1, 2026-12-07).** `URideFeelComponent` (`RideFeelComponent.*`, tests in
+`RideFeelTests.cpp`) adds, on top of the pawn's framing and never past its caps: widening (up to
++14 deg) and pull-back (up to +6 m) that grow with height, a smooth pop punch, a trauma shake on hard,
+sketchy and crashed landings (pitch and yaw only), a lead towards a looping kite, and on the rider a
+pop stretch, a landing squash sized by g (mesh scale plus knee bend) and a sketchy-landing torso
+wobble. `kitesurf.ReducedMotion` / settings REDUCED MOTION: no shake or punch, half the rest.
+`kitesurf.RideFeel 0` turns it all off for before/after shots. The cinematic `Wide` and `Low`
+shots clamp 120 cm above the wave under the camera. Not done yet: head look (the rig has no head
+bone), arm and hat follow-through, speed lines, kite-tip trail, hit-stop, the read-out/trick-card
+overlap, canopy flutter (waits for B's mask), a `kitesurf.CaptureFrames` sequence.
+
 ### F. Environment dressing and a beach spot
 
 **Goal.** A world with a middle distance: things to ride past, a shore to launch from, life in

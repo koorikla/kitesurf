@@ -1,5 +1,6 @@
 #include "UI/KiteSurfGameInstance.h"
 #include "KiteGear.h"
+#include "HAL/IConsoleManager.h"
 #include "KiteComponent.h"
 #include "UI/KiteSurfSaveGame.h"
 #include "School/LessonSubsystem.h"
@@ -107,6 +108,7 @@ void UKiteSurfGameInstance::ApplySaveGame(const UKiteSurfSaveGame& SaveGame)
 	SetTouchPowerMode(SaveGame.TouchPowerModeIndex == static_cast<int32>(EKiteTouchPowerMode::Tilt) ? EKiteTouchPowerMode::Tilt : EKiteTouchPowerMode::Stick);
 	SetTiltSensitivity(SaveGame.TiltSensitivity);
 	bHaptics = SaveGame.bHaptics;
+	SetReducedMotion(SaveGame.bReducedMotion);
 	bJumpGuide = SaveGame.bJumpGuide;
 	SetSpotFeatures(SaveGame.bSpotIslands, SaveGame.bSpotSandbars, SaveGame.bSpotSharks);
 	BoardSize = KiteGear::BoardSizeFromIndex(SaveGame.BoardSizeIndex);
@@ -153,6 +155,7 @@ void UKiteSurfGameInstance::WriteToSaveGame(UKiteSurfSaveGame& SaveGame) const
 	SaveGame.TouchPowerModeIndex = static_cast<int32>(TouchPowerMode);
 	SaveGame.TiltSensitivity = TiltSensitivity;
 	SaveGame.bHaptics = bHaptics;
+	SaveGame.bReducedMotion = bReducedMotion;
 	SaveGame.bJumpGuide = bJumpGuide;
 	SaveGame.bSpotIslands = bSpotIslands;
 	SaveGame.bSpotSandbars = bSpotSandbars;
@@ -312,6 +315,15 @@ void UKiteSurfGameInstance::SetJumpGuide(bool bEnabled)
 void UKiteSurfGameInstance::SetHaptics(bool bEnabled)
 {
 	bHaptics = bEnabled;
+}
+
+void UKiteSurfGameInstance::SetReducedMotion(bool bEnabled)
+{
+	bReducedMotion = bEnabled;
+	if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("kitesurf.ReducedMotion")))
+	{
+		Var->Set(bEnabled ? 1 : 0, ECVF_SetByGameSetting);
+	}
 }
 
 void UKiteSurfGameInstance::SetMusicVolume(float InVolume)

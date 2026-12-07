@@ -27,6 +27,7 @@ class UOceanSurfaceComponent;
 class UKiteComponent;
 class UTrickTrackerComponent;
 class URiderAttitudeComponent;
+class URideFeelComponent;
 class UInputMappingContext;
 class UInputAction;
 class UAudioComponent;
@@ -185,6 +186,8 @@ public:
 	UTrickTrackerComponent* GetTrickTracker() const { return TrickTracker.Get(); }
 	/** The rider's rotation in the air (T1.2): stepped before the board in StepSimulation, slaved to the riding pose on the water. */
 	URiderAttitudeComponent* GetRiderAttitude() const { return RiderAttitude.Get(); }
+	/** Presentation only: camera kick, shake and the rider's squash and stretch (graphics stream E). */
+	URideFeelComponent* GetRideFeel() const { return RideFeel.Get(); }
 
 	/**
 	 * Steps the rider attitude and gives the board its air orientation from it. Off, the attitude is
@@ -1066,6 +1069,9 @@ protected:
 	/** The rider's body orientation and angular momentum in the air (T1.2). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<URiderAttitudeComponent> RiderAttitude;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<URideFeelComponent> RideFeel;
 
 	// Sound: loops that play all the time and are faded and pitched by UpdateAudioModulation
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")

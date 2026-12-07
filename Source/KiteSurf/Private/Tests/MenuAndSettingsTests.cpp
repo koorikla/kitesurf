@@ -649,12 +649,12 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         }
     }
 
-    // Settings: four volumes, window mode, resolution, motion bar, motion power, touch kite, touch power, jump guide, tilt sensitivity, bar to middle, vibration, vsync, quality, unlock all, back.
+    // Settings: four volumes, window mode, resolution, motion bar, motion power, touch kite, touch power, jump guide, tilt sensitivity, bar to middle, vibration, reduced motion, vsync, quality, unlock all, back.
     UKiteSurfSettingsWidget* Settings = CreateWidget<UKiteSurfSettingsWidget>(World, UKiteSurfSettingsWidget::StaticClass());
     if (Settings)
     {
         FKiteMenuNavigator& Navigator = Settings->GetNavigator();
-        TestEqual(TEXT("Settings has eighteen items"), Navigator.Num(), 18);
+        TestEqual(TEXT("Settings has nineteen items"), Navigator.Num(), 19);
         TestEqual(TEXT("and opens on the first"), Navigator.GetSelected(), 0);
 
         Settings->OnVolumeSliderChanged(1.0f);
@@ -742,7 +742,14 @@ bool FKiteSurfMenuNavigationTest::RunTest(const FString& Parameters)
         Navigator.HandleKey(EKeys::Enter);
         TestNotEqual(TEXT("Accept on VIBRATION switches it"), Settings->bHaptics, bHapticsBefore);
 
-        Navigator.Select(15);
+        Navigator.Select(14);
+        const bool bReducedBefore = Settings->bReducedMotion;
+        Navigator.HandleKey(EKeys::Enter);
+        TestNotEqual(TEXT("Accept on REDUCED MOTION switches it"), Settings->bReducedMotion, bReducedBefore);
+        Navigator.HandleKey(EKeys::Enter);
+        TestEqual(TEXT("and back"), Settings->bReducedMotion, bReducedBefore);
+
+        Navigator.Select(16);
         Settings->SetQualityPreset(1);
         Navigator.HandleKey(EKeys::Right);
         TestEqual(TEXT("Right on QUALITY steps it up"), Settings->CurrentQualityPreset, 2);

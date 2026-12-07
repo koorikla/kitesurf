@@ -566,18 +566,54 @@ bool FKiteSurfHUDCareerClearsTouch::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s: the card is inside the safe area (top %.0f, safe %.0f)"), *Where, Card.Card.Min.Y, L.Safe.Min.Y), Card.Card.Min.Y >= L.Safe.Min.Y - 0.5);
 			TestTrue(FString::Printf(TEXT("%s: the card ends above the jump guide's pill (%.0f, pill from %.0f)"), *Where, Card.Card.Max.Y, Guide.Min.Y), Card.Card.Max.Y <= Guide.Min.Y);
 			TestTrue(FString::Printf(TEXT("%s: Brock's bar is on the card"), *Where), Card.RivalBar.bIsValid && Card.Card.IsInside(Card.RivalBar.Min) && Card.Card.IsInside(Card.RivalBar.Max));
-			// Readable at arm's length (PR #184 measured 7.5 pt captions here): even after the card shrank to fit.
-			// How small the card's text gets once it is fitted to the screen, in points (1.5 Canvas pixels to the point
-			// in the phone preview window, as PR #184 measured). Logged, not yet held to KiteHUDType::PhoneMinCaptionPt:
-			// on a phone the card is fitted to the height between the safe area's top and the jump guide (and with
-			// the KITE stick, to the width between the sticks), so it still shrinks below that. Follow-up.
+			// Readable at arm's length (PR #184 measured 7.5 pt captions here, #185 still 7 pt on the fullest card and
+			// 4-5 pt between the sticks): on a phone, and in the phone preview window (1.5 Canvas pixels to the point,
+			// as #184 measured), no text on the card is below the caption floor, the usual card or the fullest, in
+			// either kite mode. A landscape phone lays the card out in two columns to get there.
+			auto CheckText = [&](const TCHAR* Which, const FCareerCardGeometry& G)
+			{
+				for (int32 A = 0; A < G.TextBoxes.Num(); ++A)
+				{
+					const FBox2D& Box = G.TextBoxes[A];
+					TestTrue(FString::Printf(TEXT("%s, %s card: line %d is on the card"), *Where, Which, A), G.Card.IsInside(Box.Min) && G.Card.IsInside(Box.Max));
+					TestTrue(FString::Printf(TEXT("%s, %s card: line %d is above the pills"), *Where, Which, A), G.Buttons.Num() == 0 || Box.Max.Y <= G.Buttons[0].Min.Y);
+					TestFalse(FString::Printf(TEXT("%s, %s card: line %d is clear of Brock's bar"), *Where, Which, A), G.RivalBar.bIsValid && Box.Intersect(G.RivalBar) && Box.Overlap(G.RivalBar).GetArea() > 1.0);
+					for (int32 B = A + 1; B < G.TextBoxes.Num(); ++B)
+					{
+						TestFalse(FString::Printf(TEXT("%s, %s card: lines %d and %d do not overlap"), *Where, Which, A, B), Box.Intersect(G.TextBoxes[B]) && Box.Overlap(G.TextBoxes[B]).GetArea() > 1.0);
+					}
+				}
+			};
+			CheckText(TEXT("fullest"), Card);
 			if (Case.bPlatformSafeZone || Case.View.Y < 700.0)
 			{
 				FCareerHUDInput UsualIn = In;
 				UsualIn.CountingJumps.SetNum(1);
 				UsualIn.TierNow = UsualIn.TierBefore;
 				const FCareerCardGeometry Usual = CareerHUD::ComputeCard(CareerHUD::BuildView(UsualIn), L, MinH);
-				AddInfo(FString::Printf(TEXT("%s: results card smallest text: usual card %.1f pt, fullest card %.1f pt"), *Where, Usual.SmallestText / PixelsPerPoint, Card.SmallestText / PixelsPerPoint));
+				CheckText(TEXT("usual"), Usual);
+				// And with a crew line under the followers (CR5), the tallest the card gets.
+				FCareerHUDInput CrewIn = In;
+				CrewIn.CharacterName = TEXT("Coco");
+				CrewIn.CharacterLine = TEXT("Golden. Somebody frame that, and get Brock to watch it twice.");
+				const FCareerCardGeometry Crew = CareerHUD::ComputeCard(CareerHUD::BuildView(CrewIn), L, MinH);
+				CheckText(TEXT("crew"), Crew);
+				AddInfo(FString::Printf(TEXT("%s: results card smallest text: usual %.1f pt, fullest %.1f pt, with a crew line %.1f pt (%s)"), *Where,
+					Usual.SmallestText / PixelsPerPoint, Card.SmallestText / PixelsPerPoint, Crew.SmallestText / PixelsPerPoint, Card.bTwoColumns ? TEXT("two columns") : TEXT("one column")));
+				if (L.TypeLift > 0.0f)
+				{
+					for (const TPair<const TCHAR*, const FCareerCardGeometry*>& It : { TPair<const TCHAR*, const FCareerCardGeometry*>(TEXT("usual"), &Usual),
+						TPair<const TCHAR*, const FCareerCardGeometry*>(TEXT("fullest"), &Card), TPair<const TCHAR*, const FCareerCardGeometry*>(TEXT("crew"), &Crew) })
+					{
+						const float Pt = It.Value->SmallestText / PixelsPerPoint;
+						TestTrue(FString::Printf(TEXT("%s: the %s card's smallest text is at least %.1f pt (%.1f pt)"), *Where, It.Key, KiteHUDType::PhoneMinCaptionPt, Pt), Pt >= KiteHUDType::PhoneMinCaptionPt - 0.01f);
+						TestTrue(FString::Printf(TEXT("%s: the %s card is laid out with its pills"), *Where, It.Key), It.Value->IsValid() && It.Value->Buttons.Num() == 3);
+						if (It.Value->IsValid())
+						{
+							CheckClear(FString::Printf(TEXT("%s results card"), It.Key), It.Value->Card);
+						}
+					}
+				}
 			}
 			for (int32 I = 0; I < Card.Buttons.Num(); ++I)
 			{

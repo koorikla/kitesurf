@@ -238,6 +238,41 @@ namespace KiteTouchSizes
 }
 
 /**
+ * The touch controls' labels, as the height of the type (its em) in mm on the glass, so they read the same on
+ * every screen. Nothing is below MinMm, which is 9.7 pt on an iPhone 17 Pro, over the HUD's caption floor
+ * (KiteHUDType::PhoneMinCaptionPt): the labels are drawn at FontSize, which rounds up to the floor.
+ */
+namespace KiteTouchLabel
+{
+	constexpr float MinMm = 1.6f;
+	/** BOARD (TRICK idle in the air), KITE and POWER 70: the idle hints round the sticks, dimmed. */
+	constexpr float HintMm = 1.6f;
+	/** BOTH, outside the grab chord. */
+	constexpr float BothMm = 1.6f;
+	/** LEVEL, inside its small top icon. */
+	constexpr float LevelMm = 1.6f;
+	/** HOOK IN / UNHOOK inside its button (longer words than the other trick buttons). */
+	constexpr float HookMm = 1.6f;
+	/** GRAB F, GRAB B, 1 FOOT, PASS inside their buttons. */
+	constexpr float ButtonMm = 1.9f;
+	/** TRICK by the board stick while a trick touch is held. */
+	constexpr float TrickHeldMm = 2.0f;
+	/** JUMP / LOAD / TUCK on the big disc. */
+	constexpr float JumpMm = 3.0f;
+
+	/** The Slate font size for a label HeightMm tall at UnitsPerMm (Slate units are 1/0.75 of the font size), whole, never under MinMm. */
+	inline float FontSize(float HeightMm, float UnitsPerMm)
+	{
+		const float Wanted = FMath::RoundToFloat(HeightMm * UnitsPerMm * 0.75f);
+		const float Floor = FMath::CeilToFloat(MinMm * UnitsPerMm * 0.75f - 0.001f);
+		return FMath::Max3(Wanted, Floor, 6.0f);
+	}
+
+	/** The type's em in Slate units for a font size from FontSize. */
+	inline float EmUnits(float FontSize) { return FontSize / 0.75f; }
+}
+
+/**
  * A thumb stick: the thumb's offset from the stick's centre read as a stick with a radial deadzone.
  * Floating (Begin), it centres where the thumb lands and can follow a thumb that goes past its rim.
  * Fixed (BeginFixed), its centre stays where the layout put it and a thumb that lands away from it

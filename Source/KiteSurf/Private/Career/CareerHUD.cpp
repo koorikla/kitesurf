@@ -98,6 +98,10 @@ namespace CareerHUDPrivate
 		float Y = 0.0f;
 		/** Space under it. */
 		float Gap = 0.0f;
+		/** 0 the left (or only) column, 1 the right one of a two-column card. */
+		int32 Column = 0;
+		/** Its column's centre. */
+		float X = 0.0f;
 	};
 
 	struct FCardPlan
@@ -123,8 +127,13 @@ namespace CareerHUDPrivate
 		return (Guide.bIsValid ? static_cast<float>(Guide.Min.Y) : L.AlertBottomY) - L.Px(6.0f);
 	}
 
-	/** BandTop..BandBottom: the heights the card is taken to span when asking how wide it may be. */
-	bool PlanCard(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, float TextScale, float BandTop, float BandBottom, FCardPlan& Plan)
+	/**
+	 * BandTop..BandBottom: the heights the card is taken to span when asking how wide it may be. bTwoColumns is
+	 * the landscape phone's card: the score, best and goals on the left, the jumps, followers, tier, the crew
+	 * line and Brock's bar on the right, the pills across the bottom; a line too long for its column wraps to
+	 * two rows before it shrinks.
+	 */
+	bool PlanCard(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, float TextScale, float BandTop, float BandBottom, bool bTwoColumns, FCardPlan& Plan)
 	{
 		if (!View.bCard)
 		{
@@ -140,6 +149,8 @@ namespace CareerHUDPrivate
 		const FVector2D Band = L.CentreBand(BandTop, BandBottom);
 		const float BandW = FMath::Max(static_cast<float>(Band.Y - Band.X), L.Px(240.0f));
 		const float MaxInner = FMath::Max(BandW - 2.0f * Pad, 1.0f);
+		const float ColumnGap = bTwoColumns ? L.Px(28.0f) : 0.0f;
+		const float ColumnMax = bTwoColumns ? FMath::Max(0.5f * (MaxInner - ColumnGap), 1.0f) : MaxInner;
 
 		// The pills, in one row, squeezed when the band is narrow.
 		const float ButtonH = FMath::Max(MinButtonHeight, L.Px(46.0f));
@@ -156,32 +167,56 @@ namespace CareerHUDPrivate
 		const float Squeeze = RowW > MaxInner ? MaxInner / RowW : 1.0f;
 
 		Plan.Lines.Reset();
+		int32 Column = 0;
+		auto AddRow = [&](const FString& Text, float Size, EKiteHUDFont Font, const FLinearColor& Ink, float DesignGap)
+		{
+			FCardLine& Line = Plan.Lines.AddDefaulted_GetRef();
+			Line.Text = Text;
+			Line.Font = Font;
+			Line.Ink = Ink;
+			Line.Column = Column;
+			Line.Size = Size;
+			Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
+			if (Line.Extent.X > ColumnMax)
+			{
+				Line.Size = FMath::Max(FMath::FloorToFloat(Line.Size * ColumnMax / static_cast<float>(Line.Extent.X)), 6.0f);
+				Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
+			}
+			Line.Gap = DesignGap * S;
+		};
 		auto Add = [&](const FString& Text, float DesignSize, EKiteHUDFont Font, const FLinearColor& Ink, float DesignGap)
 		{
 			if (Text.IsEmpty())
 			{
 				return;
 			}
-			FCardLine& Line = Plan.Lines.AddDefaulted_GetRef();
-			Line.Text = Text;
-			Line.Font = Font;
-			Line.Ink = Ink;
-			Line.Size = FMath::Max(FMath::RoundToFloat(L.TypeDesign(DesignSize) * S), 6.0f);
-			Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
-			if (Line.Extent.X > MaxInner)
+			const float Size = FMath::Max(FMath::RoundToFloat(L.TypeDesign(DesignSize) * S), 6.0f);
+			if (bTwoColumns && KiteHUDDraw::TextSize(Text, Size, Font).X > ColumnMax)
 			{
-				Line.Size = FMath::Max(FMath::FloorToFloat(Line.Size * MaxInner / static_cast<float>(Line.Extent.X)), 6.0f);
-				Line.Extent = KiteHUDDraw::TextSize(Text, Line.Size, Font);
+				// Up to three rows at the size rather than one shrunk; the rows close up, the gap goes under the last.
+				const TArray<FString> Rows = CareerHUD::WrapText(Text, Size * (Font == EKiteHUDFont::Bold ? 1.06f : 1.0f), ColumnMax, 3);
+				for (int32 R = 0; R < Rows.Num(); ++R)
+				{
+					AddRow(Rows[R], Size, Font, Ink, R + 1 == Rows.Num() ? DesignGap : 0.0f);
+				}
+				return;
 			}
-			Line.Gap = DesignGap * S;
+			AddRow(Text, Size, Font, Ink, DesignGap);
 		};
 		using namespace KiteHUDPalette;
 		Add(View.CardCaption, KiteHUDType::Caption, EKiteHUDFont::Bold, InkDim, 4.0f);
 		Add(View.CardScore, 40.0f, EKiteHUDFont::Bold, Ink, 0.0f);
 		Add(View.CardBest, KiteHUDType::Caption, EKiteHUDFont::Bold, View.bNewBest ? Gold : InkDim, 8.0f);
-		for (int32 I = 0; I < View.CardJumps.Num(); ++I)
+		auto AddJumps = [&]()
 		{
-			Add(View.CardJumps[I], KiteHUDType::Caption, EKiteHUDFont::Regular, InkDim, I + 1 == View.CardJumps.Num() ? 10.0f : 2.0f);
+			for (int32 I = 0; I < View.CardJumps.Num(); ++I)
+			{
+				Add(View.CardJumps[I], KiteHUDType::Caption, EKiteHUDFont::Regular, InkDim, I + 1 == View.CardJumps.Num() ? 10.0f : 2.0f);
+			}
+		};
+		if (!bTwoColumns)
+		{
+			AddJumps();
 		}
 		const int32 GoalLine = Plan.Lines.Num();
 		Add(View.CardGoalCount, KiteHUDType::Caption, EKiteHUDFont::Bold, Ink, 2.0f);
@@ -190,30 +225,48 @@ namespace CareerHUDPrivate
 		{
 			Plan.Lines.Last().Gap = 10.0f * S;
 		}
+		if (bTwoColumns)
+		{
+			Column = 1;
+			AddJumps();
+		}
 		Add(View.CardFollowers, KiteHUDType::Body, EKiteHUDFont::Bold, Ink, 2.0f);
 		Add(View.CardTier, KiteHUDType::Caption, EKiteHUDFont::Bold, Gold, 2.0f);
-		// The character line (CR5): who, then what, wrapped to two rows rather than shrunk.
+		// The character line (CR5): who, then what, wrapped to two rows (three in a column) rather than shrunk.
 		if (!View.CardCharacterLine.IsEmpty())
 		{
-			if (Plan.Lines.Num() > 0)
+			if (bTwoColumns)
+			{
+				// Under the shorter column (Brock's bar goes under the right one), so the card stays low.
+				float Heights[2] = { 0.0f, View.bRival ? (1.2f * L.TypeDesign(KiteHUDType::Caption) + 19.0f) * S : 0.0f };
+				for (const FCardLine& Line : Plan.Lines)
+				{
+					Heights[Line.Column] += static_cast<float>(Line.Extent.Y) + Line.Gap;
+				}
+				Column = Heights[0] <= Heights[1] ? 0 : 1;
+			}
+			if (Plan.Lines.Num() > 0 && Plan.Lines.Last().Column == Column)
 			{
 				Plan.Lines.Last().Gap = 8.0f * S;
 			}
 			Add(View.CardCharacterName, KiteHUDType::Caption, EKiteHUDFont::Bold, Accent, 1.0f);
 			const float LineSize = FMath::Max(FMath::RoundToFloat(L.TypeDesign(KiteHUDType::Caption) * S), 6.0f);
-			for (const FString& Row : CareerHUD::WrapText(View.CardCharacterLine, LineSize, MaxInner, 2))
+			for (const FString& Row : CareerHUD::WrapText(View.CardCharacterLine, LineSize, ColumnMax, bTwoColumns ? 3 : 2))
 			{
-				Add(Row, KiteHUDType::Caption, EKiteHUDFont::Regular, Ink, 1.0f);
+				AddRow(Row, LineSize, EKiteHUDFont::Regular, Ink, 1.0f);
 			}
 		}
 
-		float TextW = 0.0f;
-		float TextH = 0.0f;
+		// Per column (one column: all in [0]); the last line's gap is kept as space above what follows.
+		float ColumnW[2] = { 0.0f, 0.0f };
+		float ColumnH[2] = { 0.0f, 0.0f };
 		for (const FCardLine& Line : Plan.Lines)
 		{
-			TextW = FMath::Max(TextW, static_cast<float>(Line.Extent.X));
-			TextH += static_cast<float>(Line.Extent.Y) + Line.Gap;
+			ColumnW[Line.Column] = FMath::Max(ColumnW[Line.Column], static_cast<float>(Line.Extent.X));
+			ColumnH[Line.Column] += static_cast<float>(Line.Extent.Y) + Line.Gap;
 		}
+		float TextW = ColumnW[0];
+		float& RightW = bTwoColumns ? ColumnW[1] : ColumnW[0];
 		// The pips sit beside "GOALS 2 / 4", on its line.
 		Plan.PipRadius = 5.0f * S;
 		const float PipStep = 15.0f * S;
@@ -223,6 +276,7 @@ namespace CareerHUDPrivate
 		if (Plan.Lines.IsValidIndex(GoalLine) && !View.CardGoalCount.IsEmpty())
 		{
 			TextW = FMath::Max(TextW, static_cast<float>(Plan.Lines[GoalLine].Extent.X) + PipsGap + PipsW);
+			ColumnW[0] = FMath::Max(ColumnW[0], TextW);
 		}
 		// The rival bar: two labels over a track.
 		Plan.RivalLabelSize = FMath::Max(FMath::RoundToFloat(L.TypeDesign(KiteHUDType::Caption) * S), 6.0f);
@@ -233,18 +287,34 @@ namespace CareerHUDPrivate
 		{
 			const float LabelsW = static_cast<float>(KiteHUDDraw::TextSize(View.RivalYou, Plan.RivalLabelSize, EKiteHUDFont::Bold).X
 				+ KiteHUDDraw::TextSize(View.RivalBrock, Plan.RivalLabelSize, EKiteHUDFont::Bold).X) + 24.0f * S;
-			TextW = FMath::Max(TextW, LabelsW);
+			RightW = FMath::Max(RightW, LabelsW);
 		}
 
-		const float ButtonsTop = TextH + RivalH + 14.0f * S;
-		const float InnerW = FMath::Min(FMath::Max3(TextW, RowW * Squeeze, L.Px(300.0f)), MaxInner);
+		const float TextH = bTwoColumns ? FMath::Max(ColumnH[0], ColumnH[1] + RivalH) : ColumnH[0] + RivalH;
+		const float ButtonsTop = TextH + 14.0f * S;
+		const float WantW = bTwoColumns ? 2.0f * FMath::Max(ColumnW[0], ColumnW[1]) + ColumnGap : ColumnW[0];
+		const float InnerW = FMath::Min(FMath::Max3(WantW, RowW * Squeeze, L.Px(300.0f)), MaxInner);
+		const float ColumnWidth = bTwoColumns ? 0.5f * (InnerW - ColumnGap) : InnerW;
 		const float CardW = InnerW + 2.0f * Pad;
 		const float CardH = ButtonsTop + ButtonH + 2.0f * Pad;
 
 		// In the middle of the screen, a little above centre, inside the safe area and above the bottom-centre
 		// stack's first line (the jump guide's place: a notice or a kite alert still shows under the card).
 		const float Bottom = CardBottomLimit(L);
-		const float CardTop = FMath::Max(FMath::Min(0.46f * ScreenH - 0.5f * CardH, Bottom - CardH), static_cast<float>(L.Safe.Min.Y));
+		float CardTop = FMath::Max(FMath::Min(0.46f * ScreenH - 0.5f * CardH, Bottom - CardH), static_cast<float>(L.Safe.Min.Y));
+		if (bTwoColumns)
+		{
+			// The landscape phone: raised, as little as it takes, to the widest band above the controls (the
+			// KITE stick's thumb zone reaches up the right side).
+			const float High = static_cast<float>(L.Safe.Min.Y);
+			auto Width = [&](float Top) { const FVector2D B = L.CentreBand(Top, Top + CardH); return static_cast<float>(B.Y - B.X); };
+			const float Widest = Width(High);
+			for (float Top = CardTop; Top > High && Width(Top) < Widest - 0.5f; )
+			{
+				Top = FMath::Max(Top - L.Px(8.0f), High);
+				CardTop = Top;
+			}
+		}
 		const FVector2D CardBand = L.CentreBand(CardTop, CardTop + CardH);
 		const float CardBandW = FMath::Max(static_cast<float>(CardBand.Y - CardBand.X), CardW);
 		const float CardX = FMath::Clamp(ScreenW * 0.5f - CardW * 0.5f, static_cast<float>(CardBand.X), static_cast<float>(CardBand.X) + CardBandW - CardW);
@@ -256,27 +326,37 @@ namespace CareerHUDPrivate
 			Plan.Geometry.SmallestText = Plan.Geometry.SmallestText > 0.0f ? FMath::Min(Plan.Geometry.SmallestText, Line.Size) : Line.Size;
 		}
 
-		float Y = CardTop + Pad;
+		const float ColumnX[2] = { bTwoColumns ? CardX + Pad + 0.5f * ColumnWidth : Plan.CentreX, CardX + Pad + InnerW - 0.5f * ColumnWidth };
+		float ColumnY[2] = { CardTop + Pad, CardTop + Pad };
 		Plan.PipCentres.Reset();
+		Plan.Geometry.TextBoxes.Reset();
 		for (int32 I = 0; I < Plan.Lines.Num(); ++I)
 		{
 			FCardLine& Line = Plan.Lines[I];
+			float& Y = ColumnY[Line.Column];
 			Line.Y = Y;
+			Line.X = ColumnX[Line.Column];
+			float Left = Line.X - 0.5f * static_cast<float>(Line.Extent.X);
 			if (I == GoalLine && !View.CardGoalCount.IsEmpty() && PipsW > 0.0f)
 			{
 				// "GOALS 2 / 4" and the pips share the line, centred together.
 				const float W = static_cast<float>(Line.Extent.X) + PipsGap + PipsW;
-				LayPips(View.Pips, Plan.CentreX - 0.5f * W + static_cast<float>(Line.Extent.X) + PipsGap, Y + 0.5f * static_cast<float>(Line.Extent.Y), Plan.PipRadius, PipStep, PipTierGap, &Plan.PipCentres);
+				Left = Line.X - 0.5f * W;
+				LayPips(View.Pips, Line.X - 0.5f * W + static_cast<float>(Line.Extent.X) + PipsGap, Y + 0.5f * static_cast<float>(Line.Extent.Y), Plan.PipRadius, PipStep, PipTierGap, &Plan.PipCentres);
 			}
+			Plan.Geometry.TextBoxes.Add(FBox2D(FVector2D(Left, Y), FVector2D(Left + Line.Extent.X, Y + Line.Extent.Y)));
 			Y += static_cast<float>(Line.Extent.Y) + Line.Gap;
 		}
 		Plan.Geometry.RivalBar = FBox2D(ForceInit);
 		if (View.bRival)
 		{
-			Plan.RivalLabelY = Y + 8.0f * S;
+			const int32 RivalColumn = bTwoColumns ? 1 : 0;
+			Plan.RivalLabelY = ColumnY[RivalColumn] + 8.0f * S;
 			const float BarTop = Plan.RivalLabelY + RivalLabelH + 4.0f * S;
-			Plan.Geometry.RivalBar = FBox2D(FVector2D(Plan.CentreX - 0.5f * InnerW, BarTop), FVector2D(Plan.CentreX + 0.5f * InnerW, BarTop + RivalBarH));
+			const float BarX = ColumnX[RivalColumn];
+			Plan.Geometry.RivalBar = FBox2D(FVector2D(BarX - 0.5f * ColumnWidth, BarTop), FVector2D(BarX + 0.5f * ColumnWidth, BarTop + RivalBarH));
 		}
+		Plan.Geometry.bTwoColumns = bTwoColumns;
 		Plan.Geometry.Buttons.Reset();
 		float X = Plan.CentreX - 0.5f * RowW * Squeeze;
 		const float RowY = CardTop + Pad + ButtonsTop;
@@ -292,25 +372,47 @@ namespace CareerHUDPrivate
 	 * The plan at the text scale that fits the screen's height (the pills keep their height), no wider than
 	 * the band the touch controls leave free over the heights it ends up spanning.
 	 */
-	bool PlanCardToFit(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, FCardPlan& Plan)
+	bool PlanCardToFitColumns(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, bool bTwoColumns, FCardPlan& Plan)
 	{
 		const float ScreenH = static_cast<float>(L.Screen.Y);
 		float TextScale = 1.0f;
+		// Two columns are planned for the heights they end up on (raised clear of the controls), one column for
+		// the middle of the screen and whatever more it grows to.
 		float BandTop = 0.3f * ScreenH;
 		float BandBottom = 0.7f * ScreenH;
+		float Room = CardBottomLimit(L) - static_cast<float>(L.Safe.Min.Y);
+		if (bTwoColumns)
+		{
+			// From the safe area's top down as far as the band stays nearly as wide as it is there: the card fits
+			// its height to that rather than narrowing between the controls (the KITE stick's zone on the right).
+			auto Width = [&](float Top, float Bottom) { const FVector2D B = L.CentreBand(Top, Bottom); return static_cast<float>(B.Y - B.X); };
+			BandTop = static_cast<float>(L.Safe.Min.Y);
+			const float Step = L.Px(8.0f);
+			const float Widest = Width(BandTop, BandTop + Step);
+			BandBottom = BandTop + Step;
+			while (BandBottom + Step <= BandTop + Room && Width(BandTop, BandBottom + Step) >= 0.85f * Widest)
+			{
+				BandBottom += Step;
+			}
+			Room = FMath::Min(Room, BandBottom - BandTop);
+		}
 		for (int32 Pass = 0; Pass < 6; ++Pass)
 		{
-			if (!PlanCard(View, L, MinButtonHeight, TextScale, BandTop, BandBottom, Plan))
+			if (!PlanCard(View, L, MinButtonHeight, TextScale, BandTop, BandBottom, bTwoColumns, Plan))
 			{
 				return false;
 			}
 			const FBox2D& Card = Plan.Geometry.Card;
-			const float Room = CardBottomLimit(L) - static_cast<float>(L.Safe.Min.Y);
 			const float H = static_cast<float>(Card.GetSize().Y);
 			if (H > Room + 0.5f && TextScale > 0.5f)
 			{
 				TextScale = FMath::Max(TextScale * FMath::Max(Room / H, 0.5f) * 0.97f, 0.5f);
 				continue;
+			}
+			if (bTwoColumns)
+			{
+				// Planned for its band and placed inside it (PlanCard raises it to the widest place).
+				break;
 			}
 			// Taller than the band it was planned for: the controls beside its top or bottom may be nearer.
 			const float Top = FMath::Min(BandTop, static_cast<float>(Card.Min.Y));
@@ -322,6 +424,28 @@ namespace CareerHUDPrivate
 				continue;
 			}
 			break;
+		}
+		return true;
+	}
+
+	/**
+	 * One column, or on a landscape phone (the layout lifts its type, KiteHUDType::PhoneLift) two when that keeps
+	 * the text bigger: one column is fitted to the height there by shrinking it below the caption floor.
+	 */
+	bool PlanCardToFit(const FCareerHUDView& View, const FKiteHUDLayout& L, float MinButtonHeight, FCardPlan& Plan)
+	{
+		if (!PlanCardToFitColumns(View, L, MinButtonHeight, false, Plan))
+		{
+			return false;
+		}
+		if (L.TypeLift <= 0.0f || L.Screen.X < 1.4 * L.Screen.Y)
+		{
+			return true;
+		}
+		FCardPlan TwoColumns;
+		if (PlanCardToFitColumns(View, L, MinButtonHeight, true, TwoColumns) && TwoColumns.Geometry.SmallestText > Plan.Geometry.SmallestText + 0.5f)
+		{
+			Plan = MoveTemp(TwoColumns);
 		}
 		return true;
 	}
@@ -682,7 +806,7 @@ FCareerCardGeometry CareerHUD::DrawCard(UCanvas* Canvas, const FCareerHUDView& V
 	KiteHUDDraw::Panel(Canvas, Plan.Geometry.Card, L.Scale, FLinearColor(0.01f, 0.03f, 0.07f, 0.8f));
 	for (const FCardLine& Line : Plan.Lines)
 	{
-		float X = Plan.CentreX;
+		float X = Line.X;
 		EKiteHUDAlign Align = EKiteHUDAlign::Centre;
 		if (Line.Text == View.CardGoalCount && Plan.PipCentres.Num() > 0)
 		{

@@ -231,7 +231,7 @@ public:
 		const TSharedRef<FSlateFontMeasure> FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 		auto Label = [&](const FVector2D& Centre, const FString& Text, float HeightMm, const FLinearColor& Color)
 		{
-			const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(6, FMath::RoundToInt(HeightMm * U * 0.75f)));
+			const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", KiteTouchLabel::FontSize(HeightMm, U));
 			const FVector2D Size = FontMeasure->Measure(Text, Font);
 			const FVector2D TopLeft = Centre - Size * 0.5;
 			const float Shadow = FMath::Max(1.0f, 0.15f * U);
@@ -279,14 +279,14 @@ public:
 				if (bTrick)
 				{
 					// Under the base with the power on the stick: POWER and its number are above it.
-					Label(Home + FVector2D(0.0f, (Model.UsesPowerStick() ? 1.0f : -1.0f) * (R + 2.0f * U)), TEXT("TRICK"), 2.0f, TextColor);
+					Label(Home + FVector2D(0.0f, (Model.UsesPowerStick() ? 1.0f : -1.0f) * (R + 2.0f * U)), TEXT("TRICK"), KiteTouchLabel::TrickHeldMm, TextColor);
 				}
 			}
 			else
 			{
 				Circle(Home, R, &HintBrush, ShapeLayer);
 				Circle(Home, 0.45f * R, &HintBrush, ShapeLayer + 1);
-				Label(Home, bTrickAir ? TEXT("TRICK") : TEXT("BOARD"), 1.5f, IdleHintColor);
+				Label(Home, bTrickAir ? TEXT("TRICK") : TEXT("BOARD"), KiteTouchLabel::HintMm, IdleHintColor);
 			}
 			if (Model.UsesPowerStick())
 			{
@@ -308,7 +308,7 @@ public:
 				{
 					Circle(At(BarUp), 0.8f * U, &MarkBrush, ShapeLayer + 2);
 				}
-				Label(Home + FVector2D(0.0f, -(R + 1.7f * U)), FString::Printf(TEXT("POWER %d"), FMath::RoundToInt(100.0f * Bar)), 1.5f, bPower ? TextColor : IdleHintColor);
+				Label(Home + FVector2D(0.0f, -(R + 1.7f * U)), FString::Printf(TEXT("POWER %d"), FMath::RoundToInt(100.0f * Bar)), KiteTouchLabel::HintMm, bPower ? TextColor : IdleHintColor);
 			}
 		}
 		if (Model.GetKiteMode() == EKiteTouchKiteMode::Drag)
@@ -325,7 +325,7 @@ public:
 				const float IdleR = Layout.StickIdleRadius;
 				Circle(Layout.KiteStickHome, IdleR, &HintBrush, ShapeLayer);
 				Circle(Layout.KiteStickHome, 0.42f * IdleR, &HintBrush, ShapeLayer + 1);
-				Label(Layout.KiteStickHome, TEXT("KITE"), 1.5f, IdleHintColor);
+				Label(Layout.KiteStickHome, TEXT("KITE"), KiteTouchLabel::HintMm, IdleHintColor);
 			}
 		}
 
@@ -371,7 +371,7 @@ public:
 				const float Apex = 0.5f * DrawR;
 				Polyline({ FVector2f(Centre + FVector2D(-0.2f * DrawR, -Apex + 0.16f * DrawR)), FVector2f(Centre + FVector2D(0.0f, -Apex)), FVector2f(Centre + FVector2D(0.2f * DrawR, -Apex + 0.16f * DrawR)) }, Stroke, Ink, TextLayer + 1);
 				const FString Word = Controls->IsRiderAirborne() ? TEXT("TUCK") : (bDown ? TEXT("LOAD") : TEXT("JUMP"));
-				const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(6, FMath::RoundToInt(3.0f * U * 0.75f)));
+				const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", KiteTouchLabel::FontSize(KiteTouchLabel::JumpMm, U));
 				const FVector2D Size = FontMeasure->Measure(Word, Font);
 				FSlateDrawElement::MakeText(OutDrawElements, TextLayer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(Centre + FVector2D(0.0f, 0.12f * DrawR) - Size * 0.5))), Word, Font, ESlateDrawEffect::None, Ink);
 				continue;
@@ -393,7 +393,7 @@ public:
 				}
 				else
 				{
-					Label(Centre, TEXT("LEVEL"), 1.45f, TextColor);
+					Label(Centre, TEXT("LEVEL"), KiteTouchLabel::LevelMm, TextColor);
 				}
 				continue;
 			}
@@ -404,11 +404,11 @@ public:
 				Circle(Layout.Centre(Button), Layout.Radius(Button) * Model.GetHookHoldFraction(), &HeldBrush, ShapeLayer + 1);
 			}
 			FString Name = Names[Index];
-			float TextMm = 1.9f;
+			float TextMm = KiteTouchLabel::ButtonMm;
 			if (Button == EKiteTouchButton::Hook)
 			{
 				Name = Model.GetRiderContext().bHooked ? TEXT("UNHOOK") : TEXT("HOOK IN");
-				TextMm = 1.6f;
+				TextMm = KiteTouchLabel::HookMm;
 			}
 			Label(Centre, Name, TextMm, TextColor);
 		}
@@ -416,7 +416,7 @@ public:
 		{
 			// "BOTH" just outside the spot, on the side away from JUMP, so it never sits under a label.
 			const FVector2D Away = (Layout.GrabChordCentre - Layout.Centre(EKiteTouchButton::Jump)).GetSafeNormal();
-			Label(Layout.GrabChordCentre + Away * (Layout.GrabChordRadius + 1.6f * U), TEXT("BOTH"), 1.6f, IdleHintColor);
+			Label(Layout.GrabChordCentre + Away * (Layout.GrabChordRadius + 1.6f * U), TEXT("BOTH"), KiteTouchLabel::BothMm, IdleHintColor);
 		}
 		return TextLayer + 2;
 	}

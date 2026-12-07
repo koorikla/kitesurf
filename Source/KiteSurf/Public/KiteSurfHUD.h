@@ -48,6 +48,15 @@ struct FKiteHUDGauges
 	bool bValid = false;
 };
 
+/** Where the centre stack's readout and the trick card under it went on the last frame (Canvas pixels). */
+struct FKiteHUDCentreStack
+{
+	/** Round the readout's text lines (the height and the detail line); invalid with no readout. */
+	FBox2D Readout = FBox2D(ForceInit);
+	/** The trick ticker's pill or the landed jump's card; invalid with neither. */
+	FBox2D Card = FBox2D(ForceInit);
+};
+
 UCLASS()
 class KITESURF_API AKiteSurfHUD : public AHUD
 {
@@ -316,6 +325,18 @@ public:
 	 * trick this save, shown as GetNewTrickNoticeText's "NEW TRICK: <name>" (review batch D).
 	 */
 	void ShowJumpCard(const FJumpRecord& Record, bool bIsNewTrick = false);
+
+	/** Lays the centre stack out on InLayout from ReadoutTop as a frame would, without drawing (tests). */
+	const FKiteHUDCentreStack& LayCentreStack(const FKiteHUDLayout& InLayout, float ReadoutTop)
+	{
+		Layout = InLayout;
+		UCanvas* Saved = Canvas;
+		Canvas = nullptr;
+		DrawCentreStack(ReadoutTop);
+		Canvas = Saved;
+		return CentreStack;
+	}
+	const FKiteHUDCentreStack& GetCentreStack() const { return CentreStack; }
 
 	/**
 	 * Names a jump in progress for the ticker; empty while it has no element (loop, rotation, grab...).
@@ -695,6 +716,7 @@ protected:
 	void DrawRotateCue();
 	/** The jump readout, the trick ticker or card, NEW TRICK and NEW BEST, from ReadoutTop down. */
 	void DrawCentreStack(float ReadoutTop);
+	FKiteHUDCentreStack CentreStack;
 	/** The notice, the landing card and the kite alert, stacked up from the layout's AlertBottomY. */
 	void DrawAlertStack(AKiteRiderPawn* RiderPawn, float DeltaTime);
 	/** The jump guide's pill at the bottom of the alert stack; returns its top, or Bottom when nothing was drawn. */

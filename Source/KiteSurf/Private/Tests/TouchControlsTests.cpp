@@ -1869,6 +1869,70 @@ bool FKiteSurfTouchPitchNoPower::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The controls' own labels (POWER 70, BOARD, KITE, TRICK, BOTH, LEVEL, HOOK IN, the grab buttons, JUMP) are at
+// least the HUD's caption floor on an iPhone 17 Pro, the same physical height on the tablet and the phone
+// preview window, and still fit inside their buttons, which keep their sizes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfTouchLabelsReadable, "KiteSurf.Touch.LabelsAreReadable", TouchTest::Flags)
+
+bool FKiteSurfTouchLabelsReadable::RunTest(const FString& Parameters)
+{
+	struct FScreen { const TCHAR* Name; float UnitsPerMm; bool bPhonePoints; };
+	const FScreen Screens[] = {
+		{ TEXT("iPhone 17 Pro"), KiteTouch::UnitsPerMm(460.0f, 3.0f), true },
+		{ TEXT("iPad Pro 13"), KiteTouch::UnitsPerMm(264.0f, 2.0f), false },
+		{ TEXT("preview 1311x603"), 1311.0f / 145.0f, false },
+	};
+	struct FLabel { const TCHAR* Text; float Mm; float FitRadiusMm; };
+	// FitRadiusMm: the disc the word sits inside (0: beside a stick or the chord, nothing to fit).
+	const FLabel Labels[] = {
+		{ TEXT("BOARD"), KiteTouchLabel::HintMm, 0.0f },
+		{ TEXT("POWER 100"), KiteTouchLabel::HintMm, 0.0f },
+		{ TEXT("KITE"), KiteTouchLabel::HintMm, 0.0f },
+		{ TEXT("TRICK"), KiteTouchLabel::TrickHeldMm, 0.0f },
+		{ TEXT("BOTH"), KiteTouchLabel::BothMm, 0.0f },
+		{ TEXT("LEVEL"), KiteTouchLabel::LevelMm, KiteTouchSizes::TopRadiusMm },
+		{ TEXT("HOOK IN"), KiteTouchLabel::HookMm, KiteTouchSizes::SmallRadiusMm },
+		{ TEXT("UNHOOK"), KiteTouchLabel::HookMm, KiteTouchSizes::SmallRadiusMm },
+		{ TEXT("GRAB F"), KiteTouchLabel::ButtonMm, KiteTouchSizes::SmallRadiusMm },
+		{ TEXT("1 FOOT"), KiteTouchLabel::ButtonMm, KiteTouchSizes::SmallRadiusMm },
+		{ TEXT("PASS"), KiteTouchLabel::ButtonMm, KiteTouchSizes::SmallRadiusMm },
+		{ TEXT("TUCK"), KiteTouchLabel::JumpMm, KiteTouchSizes::JumpRadiusMm },
+	};
+	// The buttons are not made bigger to fit the type (the sizes from before the labels grew).
+	TestEqual(TEXT("the trick buttons stay 11 mm across"), KiteTouchSizes::SmallRadiusMm, 5.5f);
+	TestEqual(TEXT("II and LEVEL stay 7.2 mm across"), KiteTouchSizes::TopRadiusMm, 3.6f);
+	TestEqual(TEXT("JUMP stays 20 mm across"), KiteTouchSizes::JumpRadiusMm, 10.0f);
+	for (const FScreen& Screen : Screens)
+	{
+		for (const FLabel& Label : Labels)
+		{
+			const float Font = KiteTouchLabel::FontSize(Label.Mm, Screen.UnitsPerMm);
+			const float EmMm = KiteTouchLabel::EmUnits(Font) / Screen.UnitsPerMm;
+			const FString Where = FString::Printf(TEXT("%s, %s"), Screen.Name, Label.Text);
+			TestEqual(FString::Printf(TEXT("%s: a whole font size"), *Where), Font, FMath::RoundToFloat(Font));
+			TestTrue(FString::Printf(TEXT("%s: at least %.2f mm tall (%.2f mm)"), *Where, KiteTouchLabel::MinMm, EmMm), EmMm >= KiteTouchLabel::MinMm - 0.001f);
+			if (Screen.bPhonePoints)
+			{
+				// The phone's Slate units are points.
+				TestTrue(FString::Printf(TEXT("%s: at least the HUD's %.1f pt caption floor (%.1f pt)"), *Where, KiteHUDType::PhoneMinCaptionPt, KiteTouchLabel::EmUnits(Font)),
+					KiteTouchLabel::EmUnits(Font) >= KiteHUDType::PhoneMinCaptionPt);
+			}
+			// Subtle: the idle hints are not blown up past the floor's next whole size.
+			if (Label.Mm <= KiteTouchLabel::MinMm)
+			{
+				TestTrue(FString::Printf(TEXT("%s: no bigger than the floor needs (%.2f mm)"), *Where, EmMm), EmMm <= KiteTouchLabel::MinMm + KiteTouchLabel::EmUnits(1.0f) / Screen.UnitsPerMm + 0.001f);
+			}
+			if (Label.FitRadiusMm > 0.0f)
+			{
+				// Bold Roboto capitals are at most about 0.68 em wide; the word keeps a margin inside the disc.
+				const float WidthMm = 0.68f * EmMm * FCString::Strlen(Label.Text);
+				TestTrue(FString::Printf(TEXT("%s: fits inside its %.1f mm button (%.1f mm wide)"), *Where, 2.0f * Label.FitRadiusMm, WidthMm), WidthMm <= 1.8f * Label.FitRadiusMm);
+			}
+		}
+	}
+	return true;
+}
+
 #endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS (whole file)

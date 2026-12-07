@@ -779,8 +779,10 @@ FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharac
 	const float Diameter = L.Px(52.0f);
 	const float Bottom = L.AlertBottomY - L.Px(CharacterCardLift);
 	const float ScreenCX = 0.5f * static_cast<float>(L.Screen.X);
-	G.NameSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption - 2.0f));
-	G.RowSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption));
+	// The line is read on the water, mid-ride: body size (about 10 pt on an iPhone), the name a caption.
+	// At caption size it was the smallest text on screen (about 7 pt; seen on an iPhone-size window, 2026-12-07).
+	G.NameSize = FMath::RoundToFloat(L.Px(KiteHUDType::Caption));
+	G.RowSize = FMath::RoundToFloat(L.Px(KiteHUDType::Body));
 	// Its tallest (two rows), to find what stands beside it.
 	const float TallH = FMath::Max(Diameter, G.NameSize * 1.25f + 2.0f * G.RowSize * 1.25f) + 2.0f * Pad;
 	// From the rider's column leftwards, above the jump guide's row. The left end is the safe area's, or the
@@ -799,7 +801,8 @@ FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharac
 	const float MaxW = FMath::Min(FMath::Max(Right - Left, 1.0f), L.Px(470.0f));
 	const float TextLeft = Diameter + 2.0f * Pad;
 	const float MaxTextW = FMath::Max(MaxW - TextLeft - 1.5f * Pad, 1.0f);
-	// Two rows at most; a line that still does not fit shrinks, down to a floor.
+	// Two rows at most; a line that still does not fit shrinks, down to the caption size.
+	const float MinRowSize = FMath::Max(FMath::RoundToFloat(L.Px(KiteHUDType::Caption)) - 1.0f, 8.0f);
 	for (int32 Pass = 0; Pass < 8; ++Pass)
 	{
 		G.Rows = WrapText(View.Line, G.RowSize, MaxTextW, 2);
@@ -808,11 +811,11 @@ FCareerCharacterCardGeometry CareerHUD::ComputeCharacterCard(const FCareerCharac
 		{
 			Widest = FMath::Max(Widest, static_cast<float>(KiteHUDDraw::TextSize(Row, G.RowSize, EKiteHUDFont::Regular).X));
 		}
-		if (Widest <= MaxTextW || G.RowSize <= 8.0f)
+		if (Widest <= MaxTextW || G.RowSize <= MinRowSize)
 		{
 			break;
 		}
-		G.RowSize = FMath::Max(FMath::FloorToFloat(G.RowSize * FMath::Max(MaxTextW / Widest, 0.85f)), 8.0f);
+		G.RowSize = FMath::Max(FMath::FloorToFloat(G.RowSize * FMath::Max(MaxTextW / Widest, 0.85f)), MinRowSize);
 	}
 	float TextW = static_cast<float>(KiteHUDDraw::TextSize(View.Name.ToUpper(), G.NameSize, EKiteHUDFont::Bold).X);
 	for (const FString& Row : G.Rows)

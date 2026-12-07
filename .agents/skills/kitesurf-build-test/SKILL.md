@@ -158,6 +158,16 @@ Do not use this for writing new tests (`kitesurf-automation-tests`) or generatin
   - Add `-NoRaytracing` to bypass hardware ray tracing pipeline initialization.
   - Disable async compute: `-ExecCmds="r.Vulkan.AllowAsyncCompute=0, r.RDG.AsyncCompute=0"`.
   - On the `koorikla` runner (NVIDIA RTX 4070 Ti SUPER, Linux 7.2 Vulkan SM6), standard `-game -RenderOffScreen` executes without requiring these flags.
+- **The phone-size window on the Linux screen (Hyprland 0.56).** The float rule on
+  `hl.dsp.exec_cmd(..., {float=true, size="1311 603"})` does not reach Unreal's main window, which
+  comes up after the splash and gets tiled (466x503 on 2026-12-07). Float and size it once its title
+  shows instead: `hyprctl dispatch 'hl.dsp.window.float({window="pid:<pid>"})'`, then
+  `hl.dsp.window.resize({window="pid:<pid>", x=1311, y=603})` and `hl.dsp.window.center({...})`
+  (`hyprctl clients` then shows `floating: 1`, `size: 1311,603`). The game renders at the logical size:
+  `kitesurf.Screenshot` saves 1311x603 and Hyprland scales it 2x on the 4K monitor (`grim -g` gives the
+  2622x1206 composite). The menus and HUD lay out from the height in points, so this is the iPhone 17
+  Pro's layout. Start the scripted shots after the resize (frame 500 was safe). `kitesurf.MenuKey Down`
+  stops at Settings' RESOLUTION dropdown; scroll Settings with `kitesurf.Touch` drags from the pause menu.
 - **Binary assets are in Git LFS** (`.uasset`, `.umap`, textures, audio). A checkout
   without LFS content builds but fails at runtime.
 - **Logs** are in `Saved/Logs/KiteSurf.log`; each run rotates the previous log to a

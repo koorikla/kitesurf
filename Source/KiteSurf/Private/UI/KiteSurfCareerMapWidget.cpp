@@ -630,34 +630,35 @@ TSharedRef<SWidget> UKiteSurfCareerMapWidget::BuildRoad()
 {
 	NodeButtons.Reset();
 	NodeButtons.SetNum(Nodes.Num());
+	// The road: a short, thin segment in each gap between the stops. Not one line behind the row:
+	// the stops are glass, so a line behind them struck through their names (seen on an iPhone-size
+	// window, 2026-12-07).
 	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 	for (int32 Index = 0; Index < Nodes.Num(); ++Index)
 	{
+		if (Index > 0)
+		{
+			Row->AddSlot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				[
+					SNew(SBox)
+					.WidthOverride(6.0f)
+					.HeightOverride(3.0f)
+					[
+						SNew(SBorder)
+						.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+						.BorderBackgroundColor(KiteHUDPalette::Track)
+					]
+				];
+		}
 		Row->AddSlot()
 			.FillWidth(1.0f)
-			.Padding(3.0f, 0.0f)
 			[
 				BuildNode(Index)
 			];
 	}
-	// The road itself: a thin line behind the nodes, seen between them.
-	return SNew(SOverlay)
-		+ SOverlay::Slot()
-		.VAlign(VAlign_Center)
-		.Padding(24.0f, 0.0f)
-		[
-			SNew(SBox)
-			.HeightOverride(3.0f)
-			[
-				SNew(SBorder)
-				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-				.BorderBackgroundColor(KiteHUDPalette::Track)
-			]
-		]
-		+ SOverlay::Slot()
-		[
-			Row
-		];
+	return Row;
 }
 
 TSharedRef<SWidget> UKiteSurfCareerMapWidget::BuildSession(int32 Index)

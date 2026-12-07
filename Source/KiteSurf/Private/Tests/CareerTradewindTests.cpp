@@ -30,17 +30,17 @@
 namespace CareerTradewindTest
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
-	const float FrameSeconds = 1.0f / 60.0f;
+	const float TradewindFrameSeconds = 1.0f / 60.0f;
 
 	/** A rider in a throwaway world, the free ride in 12 kn (the stop's 25 kn comes from the set-up), and a career that never writes to disk. */
-	struct FFixture
+	struct FTradewindFixture
 	{
 		UWorld* World = nullptr;
 		AKiteRiderPawn* Pawn = nullptr;
 		UCareerSubsystem* Career = nullptr;
 		ACareerSessionDirector* Director = nullptr;
 
-		explicit FFixture(const FCareerSave& Save = FCareerSave())
+		explicit FTradewindFixture(const FCareerSave& Save = FCareerSave())
 		{
 			World = UWorld::CreateWorld(EWorldType::Game, false);
 			if (World && GEngine)
@@ -66,7 +66,7 @@ namespace CareerTradewindTest
 			Career->LoadFromSaveGame(*SaveGame);
 		}
 
-		~FFixture()
+		~FTradewindFixture()
 		{
 			if (World)
 			{
@@ -93,10 +93,10 @@ namespace CareerTradewindTest
 
 		void Frame()
 		{
-			Pawn->Tick(FrameSeconds);
+			Pawn->Tick(TradewindFrameSeconds);
 			if (::IsValid(Director))
 			{
-				Director->UpdateSession(FrameSeconds);
+				Director->UpdateSession(TradewindFrameSeconds);
 			}
 		}
 	};
@@ -112,7 +112,7 @@ namespace CareerTradewindTest
 	 * - Downwind: the kite held low on the tack's side and the board held BelowBeamDeg below a beam reach
 	 *   with the carve stick (KiteSurf.Feel.DownwindKeepsPlaning's line).
 	 */
-	struct FRider
+	struct FTradewindRider
 	{
 		enum class EMode { Jump, Downloop, Downwind };
 		enum class EPhase { Ride, Send, Air, Loop };
@@ -260,7 +260,7 @@ namespace CareerTradewindTest
 	};
 
 	/** The jumps the trick tracker recorded, for the log. */
-	FString JumpLog(const AKiteRiderPawn* Pawn)
+	FString TradewindJumpLog(const AKiteRiderPawn* Pawn)
 	{
 		FString Out;
 		if (const UTrickTrackerComponent* Tricks = Pawn ? Pawn->GetTrickTracker() : nullptr)
@@ -276,9 +276,9 @@ namespace CareerTradewindTest
 
 	/** Rides a session's battery with Policy (called each frame before the pawn ticks, with the seconds into the run), until the run ends. */
 	template <typename FPolicy>
-	void RideBattery(FFixture& Fx, FPolicy&& Policy, float MaxSeconds = 200.0f)
+	void RideTradewindBattery(FTradewindFixture& Fx, FPolicy&& Policy, float MaxSeconds = 200.0f)
 	{
-		for (float T = 0.0f; T < MaxSeconds && Fx.Director && Fx.Director->IsRunActive(); T += FrameSeconds)
+		for (float T = 0.0f; T < MaxSeconds && Fx.Director && Fx.Director->IsRunActive(); T += TradewindFrameSeconds)
 		{
 			Policy(T);
 			Fx.Frame();
@@ -286,7 +286,7 @@ namespace CareerTradewindTest
 	}
 
 	/** Which of the session's goals this career has banked, "id=yes/no" each. */
-	FString GoalLine(const UCareerSubsystem* Career, const FCareerSessionDef& Session)
+	FString TradewindGoalLine(const UCareerSubsystem* Career, const FCareerSessionDef& Session)
 	{
 		FString Out;
 		for (const FCareerGoal& Goal : Session.Goals)
@@ -298,59 +298,59 @@ namespace CareerTradewindTest
 
 	/** A session's reference ride: the policy for it (Strong: the Sick ride). */
 	template <typename FCheck>
-	void RideSessionAndCheck(FAutomationTestBase& Test, int32 Number, bool bStrong, FCheck&& Check)
+	void RideTradewindSession(FAutomationTestBase& Test, int32 Number, bool bStrong, FCheck&& Check)
 	{
-		FFixture Fx;
+		FTradewindFixture Fx;
 		if (!Test.TestTrue(TEXT("Fixture"), Fx.IsValid()) || !Test.TestTrue(FString::Printf(TEXT("TC%d starts"), Number), Fx.StartSession(Number)))
 		{
 			return;
 		}
 		const FCareerSessionDef& Session = *Fx.Director->GetSession();
-		FRider Rider;
+		FTradewindRider Rider;
 		float PeakKnots = 0.0f;
 		if (Number == 1)
 		{
 			// Open water: ride and jump. The strong ride pops earlier, the kite still climbing and pulling.
 			Rider.PopElevationDeg = bStrong ? 40.0f : 50.0f;
-			RideBattery(Fx, [&](float) { Rider.Step(Fx.Pawn, FrameSeconds); PeakKnots = FMath::Max(PeakKnots, KiteUnits::CmSToKnots(Fx.Pawn->GetBoardMovement()->Velocity.Size2D())); });
+			RideTradewindBattery(Fx, [&](float) { Rider.Step(Fx.Pawn, TradewindFrameSeconds); PeakKnots = FMath::Max(PeakKnots, KiteUnits::CmSToKnots(Fx.Pawn->GetBoardMovement()->Velocity.Size2D())); });
 		}
 		else if (Number == 2)
 		{
 			// Swell: three downloops first, then jumps.
-			Rider.Mode = FRider::EMode::Downloop;
+			Rider.Mode = FTradewindRider::EMode::Downloop;
 			Rider.PopElevationDeg = bStrong ? 40.0f : 50.0f;
-			RideBattery(Fx, [&](float)
+			RideTradewindBattery(Fx, [&](float)
 			{
-				if (Rider.Mode == FRider::EMode::Downloop && Fx.Director->GetTracker().IsMet(TEXT("TC2.Downloops")))
+				if (Rider.Mode == FTradewindRider::EMode::Downloop && Fx.Director->GetTracker().IsMet(TEXT("TC2.Downloops")))
 				{
-					Rider.Mode = FRider::EMode::Jump;
-					Rider.Phase = FRider::EPhase::Ride;
+					Rider.Mode = FTradewindRider::EMode::Jump;
+					Rider.Phase = FTradewindRider::EPhase::Ride;
 					Rider.PhaseSeconds = 0.0f;
 				}
-				Rider.Step(Fx.Pawn, FrameSeconds);
+				Rider.Step(Fx.Pawn, TradewindFrameSeconds);
 			});
 		}
 		else
 		{
 			// Chase the ferry: downwind through the first three gates, then jumps with the board off.
-			Rider.Mode = FRider::EMode::Downwind;
+			Rider.Mode = FTradewindRider::EMode::Downwind;
 			Rider.bBoardOff = true;
 			Rider.PopElevationDeg = bStrong ? 40.0f : 50.0f;
-			RideBattery(Fx, [&](float)
+			RideTradewindBattery(Fx, [&](float)
 			{
-				if (Rider.Mode == FRider::EMode::Downwind && Fx.Director->GetCourseRun().GetGatesPassed() >= 3)
+				if (Rider.Mode == FTradewindRider::EMode::Downwind && Fx.Director->GetCourseRun().GetGatesPassed() >= 3)
 				{
-					Rider.Mode = FRider::EMode::Jump;
-					Rider.Phase = FRider::EPhase::Ride;
+					Rider.Mode = FTradewindRider::EMode::Jump;
+					Rider.Phase = FTradewindRider::EPhase::Ride;
 					Rider.PhaseSeconds = 0.0f;
 				}
-				Rider.Step(Fx.Pawn, FrameSeconds);
+				Rider.Step(Fx.Pawn, TradewindFrameSeconds);
 			});
 		}
 		Test.AddInfo(FString::Printf(TEXT("TC%d %s ride: %s| peak %.1f kn, %d send(s), %d water loop(s), %d gate(s), best three %.1f, phase %s. Jumps: %s"),
-			Number, bStrong ? TEXT("strong") : TEXT("reference"), *GoalLine(Fx.Career, Session), PeakKnots, Rider.Sends,
+			Number, bStrong ? TEXT("strong") : TEXT("reference"), *TradewindGoalLine(Fx.Career, Session), PeakKnots, Rider.Sends,
 			Fx.Director->GetTracker().GetStats().WaterLoops, Fx.Director->GetCourseRun().GetGatesPassed(), Fx.Director->GetScore(),
-			*UEnum::GetValueAsString(Fx.Director->GetPhase()), *JumpLog(Fx.Pawn)));
+			*UEnum::GetValueAsString(Fx.Director->GetPhase()), *TradewindJumpLog(Fx.Pawn)));
 		Check(Fx, Session);
 	}
 
@@ -399,7 +399,7 @@ bool FKiteSurfCareerRideTradewindChannel::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The catalogue validates"), CareerCatalog::Validate(CareerCatalog::Get()).Num(), 0);
 	for (int32 Number = 1; Number <= 3; ++Number)
 	{
-		RideSessionAndCheck(*this, Number, false, [&](FFixture& Fx, const FCareerSessionDef& Session)
+		RideTradewindSession(*this, Number, false, [&](FTradewindFixture& Fx, const FCareerSessionDef& Session)
 		{
 			for (const FCareerGoal& Goal : Session.Goals)
 			{
@@ -423,7 +423,7 @@ bool FKiteSurfCareerRideTradewindChannelSick::RunTest(const FString& Parameters)
 	static const TArray<FName> Proven = { TEXT("TC1.Fly"), TEXT("TC2.LineOfFour"), TEXT("TC3.Jump") };
 	for (int32 Number = 1; Number <= 3; ++Number)
 	{
-		RideSessionAndCheck(*this, Number, true, [&](FFixture& Fx, const FCareerSessionDef& Session)
+		RideTradewindSession(*this, Number, true, [&](FTradewindFixture& Fx, const FCareerSessionDef& Session)
 		{
 			for (const FCareerGoal& Goal : Session.Goals)
 			{
@@ -476,7 +476,7 @@ bool FKiteSurfCareerTradewindFerryChallenge::RunTest(const FString& Parameters)
 	}
 
 	// The panel: no RACE with four goals banked here, RACE with five.
-	FFixture Locked(OpenTradewind(Data.GoalsToOpenNext - 1));
+	FTradewindFixture Locked(OpenTradewind(Data.GoalsToOpenNext - 1));
 	{
 		UKiteSurfCareerMapWidget* Map = CreateWidget<UKiteSurfCareerMapWidget>(Locked.World, UKiteSurfCareerMapWidget::StaticClass());
 		if (TestNotNull(TEXT("Map created"), Map))
@@ -490,7 +490,7 @@ bool FKiteSurfCareerTradewindFerryChallenge::RunTest(const FString& Parameters)
 		}
 	}
 
-	FFixture Fx(OpenTradewind(Data.GoalsToOpenNext));
+	FTradewindFixture Fx(OpenTradewind(Data.GoalsToOpenNext));
 	if (!TestTrue(TEXT("Fixture"), Fx.IsValid()))
 	{
 		return false;
@@ -528,13 +528,13 @@ bool FKiteSurfCareerTradewindFerryChallenge::RunTest(const FString& Parameters)
 	// The arrival cards fill the queue; the HUD would have shown them by the finish.
 	Fx.Career->ClearCards();
 
-	FRider Rider;
-	Rider.Mode = FRider::EMode::Downwind;
+	FTradewindRider Rider;
+	Rider.Mode = FTradewindRider::EMode::Downwind;
 	FString Track;
 	float NextLog = 0.0f;
-	RideBattery(Fx, [&](float T)
+	RideTradewindBattery(Fx, [&](float T)
 	{
-		Rider.Step(Fx.Pawn, FrameSeconds);
+		Rider.Step(Fx.Pawn, TradewindFrameSeconds);
 		if (T >= NextLog)
 		{
 			const FVector2D P = Director->GetCourseRun().GetLastPosition();

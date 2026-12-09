@@ -25,11 +25,11 @@ the nearest desktop stand-in for the `IOS_Epic` profile. Nothing here was seen o
 - The main menu with its buttons (`kitesurf.MenuKey Enter`) and the gear screen
   (`kitesurf.TogglePause`, then `kitesurf.OpenGear`).
 
-The images are in `/home/koorik/work/kitesurf-agents/shots/audit-1bc6ab7/` on the Linux box,
+The images were taken at commit 1bc6ab7 and kept outside the repository (they are not committed),
 named `audit_<map>_<desktop|phone>_<shot>.png`. They are the "before" set for every acceptance
-check below. They are not in the repository. `scripts/capture-world-shots.sh --audit <label>`
+check below. `scripts/capture-world-shots.sh --audit <label>`
 retakes the set (and the gear screen over the pause menu, `pausegear`), and
-`scripts/capture-world-shots.sh --compare /home/koorik/work/kitesurf-agents/shots/audit-1bc6ab7/audit <label>`
+`scripts/capture-world-shots.sh --compare <dir-of-the-before-set>/audit <label>`
 writes the side-by-side sheets.
 
 Not captured: a kite loop, a crash, a big (10 m+) jump from the chase camera, a session

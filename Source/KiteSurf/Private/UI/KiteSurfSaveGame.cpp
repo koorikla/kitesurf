@@ -54,7 +54,13 @@ UKiteSurfSaveGame* UKiteSurfSaveGame::LoadOrCreateSettings(const FString& SlotNa
 	NewSave->bSkipOnboarding = false;
 	NewSave->bOnboardingCompleted = false;
 	NewSave->SaveVersion = CurrentVersion; // a new save has nothing to migrate
+	NewSave->Career.bUnlockAll = NewSaveUnlocksAll();
 	return NewSave;
+}
+
+bool UKiteSurfSaveGame::NewSaveUnlocksAll()
+{
+	return UE_BUILD_SHIPPING != 0;
 }
 
 bool UKiteSurfSaveGame::MigrateToCurrentVersion()

@@ -8,8 +8,13 @@ T_KiteBoard_BaseColor.png and T_KiteBoard_AO.png (1024 px Cycles bakes), SM_Kite
 board_stats.json (triangles and bounds, read by the import script).
 
 The look is the coordinator's cartoon board: a cream deck with a coral wave band, turquoise tips, a
-navy base, dark pads with pale heel bumps, yellow straps and navy foil fins. The deck pattern is a
-procedural shader on object coordinates, baked to the texture.
+printed navy base, dark pads with pale heel bumps, yellow straps and navy foil fins. The deck and base
+patterns are procedural shaders on object coordinates, baked to the texture.
+
+The base is what the camera sees in every jump, lit only by the sky, so it carries a twin-tip's bold
+graphic on a lighter navy: lime and teal chevrons pointing at each tip with white pinlines, and the
+KITESURF wordmark (art/logo, the same round-capped strokes, rasterised here) in white with a navy
+outline over a lime swoosh, reading the right way round from below.
 
 The shape is the game's board, not a free one, because C++ mirrors it (Tricks/BoardGrabPoints.h, checked
 by KiteSurf.Rider.GrabSocketsOnBoard): 140 cm tip to tip, half width 21 (1 - 0.3 s^2 - 0.1 s^4) cm and
@@ -43,6 +48,8 @@ STRAP_HALF_WIDTH = 0.025
 # --- palette ------------------------------------------------------------------------------------
 DECK_CREAM, DECK_CORAL, DECK_TURQUOISE = kb.srgb('#FFF4E0'), kb.srgb('#FF7A59'), kb.srgb('#2EC4B6')
 BASE_NAVY = kb.srgb('#1D3557')
+BASE_FIELD = kb.srgb('#2D5F94')            # lighter than the deck's navy: from below it is in shadow
+BASE_LIME, BASE_TEAL, BASE_WHITE = kb.srgb('#B6F000'), kb.srgb('#2EC4B6'), kb.srgb('#FFFFFF')
 PAD, PAD_EDGE = kb.srgb('#264653'), kb.srgb('#E9F5F2')
 STRAP_YELLOW = kb.srgb('#FFB703')
 FIN_NAVY = kb.srgb('#24466E')
@@ -119,6 +126,172 @@ def deck_material():
     return material
 
 
+# --- the base graphic ---------------------------------------------------------------------------
+# The wordmark's strokes, from art/logo/kitesurf-wordmark.svg (SVG units, y down, each letter at its
+# own x): ('L', points) is a polyline, ('C', p0, p1, p2, p3) a cubic, ('A', centre, radius, a0, a1) an arc
+# in degrees (0 = +x, 90 = +y, i.e. down).
+WORDMARK_LETTERS = (
+    (0, [('L', [(0, 0), (0, 160)]), ('L', [(92, 0), (6, 92)]), ('L', [(40, 58), (98, 160)])]),
+    (160, [('L', [(0, 0), (0, 160)])]),
+    (218, [('L', [(0, 0), (112, 0)]), ('L', [(56, 0), (56, 160)])]),
+    (390, [('L', [(92, 0), (0, 0), (0, 160), (92, 160)]), ('L', [(0, 80), (74, 80)])]),
+    (545, [('C', (94, 26), (76, -8), (4, -8), (4, 40)), ('C', (4, 40), (4, 84), (98, 74), (98, 122)),
+           ('C', (98, 122), (98, 170), (22, 170), (0, 134))]),
+    (710, [('L', [(0, 0), (0, 108)]), ('A', (52, 108), 52, 180, 0), ('L', [(104, 108), (104, 0)])]),
+    (880, [('L', [(0, 160), (0, 0), (52, 0)]), ('A', (52, 43), 43, -90, 90), ('L', [(52, 86), (0, 86)]),
+           ('L', [(54, 88), (100, 160)])]),
+    (1045, [('L', [(92, 0), (0, 0), (0, 160)]), ('L', [(0, 80), (72, 80)])]),
+)
+WORDMARK_SKEW = math.tan(math.radians(-10.0))     # the logo's skewX(-10)
+WORDMARK_SWOOSH = ((-40, 207), (270, 177), (750, 173), (1180, 197))   # under the word, in letter units
+WORDMARK_OUTLINE, WORDMARK_FILL = 72.0, 44.0      # stroke widths: navy outline, white letters
+SWOOSH_OUTLINE, SWOOSH_FILL = 34.0, 20.0
+# Where the wordmark sits on the base (metres): centred, along the board, this long.
+WORDMARK_LENGTH = 0.80
+# The chevrons: bands of |x| + CHEVRON_SLOPE |y|, so each points at its tip.
+CHEVRON_SLOPE = 0.55
+CHEVRON_TEAL = (0.455, 0.495)
+CHEVRON_LIME = (0.515, 0.585)
+CHEVRON_TIP = 0.605                                # teal beyond this, out to the tip
+
+
+def _stroke_points(stroke):
+    kind = stroke[0]
+    if kind == 'L':
+        return list(stroke[1])
+    if kind == 'C':
+        p0, p1, p2, p3 = stroke[1:]
+        points = []
+        for k in range(25):
+            t = k / 24
+            a, b, c, d = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3
+            points.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
+        return points
+    centre, radius, a0, a1 = stroke[1:]
+    return [(centre[0] + radius * math.cos(math.radians(a0 + (a1 - a0) * k / 24)),
+             centre[1] + radius * math.sin(math.radians(a0 + (a1 - a0) * k / 24))) for k in range(25)]
+
+
+def wordmark_image(width=2048):
+    """The wordmark as a mask image: red = navy outline, green = white letters, blue = lime swoosh.
+    Made in memory (no file, so no path goes anywhere) and sampled by the base shader."""
+    import numpy as np
+    letters = []
+    for offset, strokes in WORDMARK_LETTERS:
+        for stroke in strokes:
+            points = [(offset + x + WORDMARK_SKEW * y, y)
+                      for x, y in _stroke_points(stroke)]
+            letters.append(points)
+    swoosh = [_stroke_points(('C', *WORDMARK_SWOOSH))]
+    # The canvas in letter units, y down: the strokes' extent plus the outline.
+    pad = WORDMARK_OUTLINE / 2 + 4
+    all_points = [p for line in letters + swoosh for p in line]
+    x0, x1 = min(p[0] for p in all_points) - pad, max(p[0] for p in all_points) + pad
+    y0, y1 = min(p[1] for p in all_points) - pad, max(p[1] for p in all_points) + pad
+    scale = width / (x1 - x0)
+    height = int(math.ceil((y1 - y0) * scale))
+    xs = x0 + (np.arange(width) + 0.5) / scale
+    ys = y0 + (np.arange(height) + 0.5) / scale
+    px, py = np.meshgrid(xs, ys)
+
+    def distance(lines):
+        best = np.full(px.shape, 1e9)
+        for line in lines:
+            for (ax, ay), (bx, by) in zip(line[:-1], line[1:]):
+                dx, dy = bx - ax, by - ay
+                length2 = dx * dx + dy * dy or 1e-9
+                t = np.clip(((px - ax) * dx + (py - ay) * dy) / length2, 0.0, 1.0)
+                np.minimum(best, np.hypot(px - ax - t * dx, py - ay - t * dy), out=best)
+        return best
+
+    def coverage(d, stroke_width):
+        return np.clip((stroke_width / 2 - d) * scale + 0.5, 0.0, 1.0)   # one pixel of antialiasing
+
+    letter_distance, swoosh_distance = distance(letters), distance(swoosh)
+    outline = np.maximum(coverage(letter_distance, WORDMARK_OUTLINE), coverage(swoosh_distance, SWOOSH_OUTLINE))
+    fill = coverage(letter_distance, WORDMARK_FILL)
+    # The letters sit over the swoosh: where a letter's outline is, the swoosh is hidden.
+    lime = coverage(swoosh_distance, SWOOSH_FILL) * (1 - coverage(letter_distance, WORDMARK_OUTLINE))
+    pixels = np.ones((height, width, 4), dtype=np.float32)
+    pixels[..., 0], pixels[..., 1], pixels[..., 2] = outline, fill, lime
+    image = bpy.data.images.new('BoardBaseWordmark', width, height, alpha=True, float_buffer=True)
+    image.colorspace_settings.name = 'Non-Color'
+    image.pixels.foreach_set(pixels[::-1].ravel())     # Blender's rows run bottom to top
+    image.pack()
+    return image, (x1 - x0) / (y1 - y0)
+
+
+def base_material():
+    """The printed base: a lighter navy field, lime and teal chevrons at the tips, the wordmark in the
+    middle. Object coordinates; seen from below (+Z up), so the wordmark's top is towards -Y and it reads
+    left to right towards +X."""
+    material = bpy.data.materials.new('BoardBase')
+    material.use_nodes = True
+    tree = material.node_tree
+    nodes, links = tree.nodes, tree.links
+    bsdf = kb.principled(material)
+    bsdf.inputs['Roughness'].default_value = 0.3
+    coords = nodes.new('ShaderNodeTexCoord')
+    split = nodes.new('ShaderNodeSeparateXYZ')
+    links.new(coords.outputs['Object'], split.inputs[0])
+
+    def maths(operation, a, b=None):
+        node = nodes.new('ShaderNodeMath')
+        node.operation = operation
+        for index, value in enumerate((a, b)):
+            if value is None:
+                continue
+            if isinstance(value, (int, float)):
+                node.inputs[index].default_value = value
+            else:
+                links.new(value, node.inputs[index])
+        return node.outputs[0]
+
+    def mix(factor, a, b):
+        node = nodes.new('ShaderNodeMix')
+        node.data_type = 'RGBA'
+        links.new(factor, node.inputs['Factor'])
+        if isinstance(a, tuple):
+            node.inputs['A'].default_value = (*a, 1)
+        else:
+            links.new(a, node.inputs['A'])
+        node.inputs['B'].default_value = (*b, 1)
+        return node.outputs['Result']
+
+    def band(value, low, high):
+        return maths('MULTIPLY', maths('GREATER_THAN', value, low), maths('LESS_THAN', value, high))
+
+    chevron = maths('ADD', maths('ABSOLUTE', split.outputs['X']),
+                    maths('MULTIPLY', maths('ABSOLUTE', split.outputs['Y']), CHEVRON_SLOPE))
+    pin = 0.008   # the white pinline either side of each chevron
+    colour = mix(band(chevron, CHEVRON_TEAL[0] - pin, CHEVRON_LIME[1] + pin), BASE_FIELD, BASE_WHITE)
+    colour = mix(band(chevron, *CHEVRON_TEAL), colour, BASE_TEAL)
+    colour = mix(band(chevron, CHEVRON_TEAL[1] + pin, CHEVRON_LIME[0] - pin), colour, BASE_FIELD)
+    colour = mix(band(chevron, *CHEVRON_LIME), colour, BASE_LIME)
+    colour = mix(maths('GREATER_THAN', chevron, CHEVRON_TIP - pin), colour, BASE_WHITE)
+    colour = mix(maths('GREATER_THAN', chevron, CHEVRON_TIP), colour, BASE_TEAL)
+
+    image, aspect = wordmark_image()
+    mapping = nodes.new('ShaderNodeMapping')
+    mapping.vector_type = 'POINT'
+    links.new(coords.outputs['Object'], mapping.inputs['Vector'])
+    # u along +X, v up the letters towards -Y (seen from below), the wordmark centred on the board.
+    mapping.inputs['Scale'].default_value = (1.0 / WORDMARK_LENGTH, -aspect / WORDMARK_LENGTH, 1.0)
+    mapping.inputs['Location'].default_value = (0.5, 0.5, 0.0)
+    texture = nodes.new('ShaderNodeTexImage')
+    texture.image = image
+    texture.extension = 'CLIP'
+    texture.interpolation = 'Cubic'
+    links.new(mapping.outputs['Vector'], texture.inputs['Vector'])
+    channels = nodes.new('ShaderNodeSeparateColor')
+    links.new(texture.outputs['Color'], channels.inputs['Color'])
+    colour = mix(channels.outputs['Blue'], colour, BASE_LIME)
+    colour = mix(channels.outputs['Red'], colour, BASE_NAVY)
+    colour = mix(channels.outputs['Green'], colour, BASE_WHITE)
+    links.new(colour, bsdf.inputs['Base Color'])
+    return material
+
+
 def build_shell():
     """Deck, base and rails: a cage on the game's outline, rounded by two levels of subdivision, then
     scaled so the smoothed shell is 140 x 42 cm again (smoothing pulls a cage in by a few millimetres)."""
@@ -158,7 +331,7 @@ def build_shell():
     mesh.free()
     shell = kb.link_object('BoardShell', data)
     data.materials.append(deck_material())
-    data.materials.append(kb.flat_material('BoardBase', BASE_NAVY, 0.3))
+    data.materials.append(base_material())
     for polygon in data.polygons:
         polygon.use_smooth = True
     smooth = shell.modifiers.new('Smooth', 'SUBSURF')

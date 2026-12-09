@@ -883,6 +883,74 @@ public:
 	float AirLoopCatchWindM;
 
 	/**
+	 * The heli float, an arcade assist (docs/jumping.md, "Heli loops"): a kite looped in the air after
+	 * the apex with the kite at HeliFloatMinElevationDeg or more above the rider spins over them like a
+	 * rotor and holds their fall. While it turns, the rider's vertical speed is pushed towards
+	 * HeliFloatRiseMS (a small rise early in the descent, never above the jump's apex) with at most
+	 * this upward acceleration (m/s^2). The physics alone gives the rider nothing for hang time here:
+	 * the kite looping across the top is fast but its pull is about what the overhead hold gives. 0
+	 * turns the float and the carry off. Estimate, tuned on KiteSurf.Feel.HeliLoopExtendsHangTime.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliFloatMaxAccelMS2;
+
+	/** The least elevation of the kite above the rider (deg) at which a loop after the apex floats them (HeliFloatMaxAccelMS2). Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "90.0"))
+	float HeliFloatMinElevationDeg;
+
+	/** The vertical speed (m/s, + up) the heli float steers the rider towards while they are more than HeliFloatApexMarginCm under the apex; 0 at and above it. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist")
+	float HeliFloatRiseMS;
+
+	/** Within this of the jump's apex (cm) the heli float only stops the fall, so a heli never takes the rider above the apex. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliFloatApexMarginCm;
+
+	/** How hard the heli float closes the gap to its target vertical speed (1/s): acceleration = this times the gap, up to the cap. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliFloatGainPerS;
+
+	/** The heli float builds up over this long (s) once a loop qualifies, so a heli thrown a moment before the water saves little. Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliFloatRampSeconds;
+
+	/**
+	 * Each further heli in the same jump floats this share of the one before (1, 0.65, 0.42, ...): two
+	 * helis hang longer than one, the extra is bounded, and there is no endless hover. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float HeliFloatChainShare;
+
+	/**
+	 * The heli's carry: for HeliCarrySeconds after a heli turn completes (and fading over
+	 * HeliCarryFadeSeconds after that) the rider's sink is held to at most this (m/s), with the same
+	 * acceleration cap as the float: a heli finished 1.5 s or less before the water lands softly.
+	 * Estimate, tuned on KiteSurf.Feel.HeliLoopSoftLanding.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliCarrySinkMS;
+
+	/** How long the heli's carry holds in full after a heli turn completes (s). Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliCarrySeconds;
+
+	/** ...and how long it then fades out over (s). Estimate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kite|Assist", meta = (ClampMin = "0.0"))
+	float HeliCarryFadeSeconds;
+
+	/** The heli float's and carry's upward acceleration on the rider this step (cm/s^2); the pawn applies it with the rider's mass. 0 when none. */
+	UFUNCTION(BlueprintPure, Category = "Kite|Loops")
+	float GetHeliFloatAccelCmS2() const { return HeliFloatAccelCmS2; }
+
+	/** Whole heli turns flown in this flight (a loop after the apex with the kite high); 0 on the water. Goes up by one as each turn completes. */
+	UFUNCTION(BlueprintPure, Category = "Kite|Loops")
+	int32 GetHeliTurns() const { return HeliTurns; }
+
+	/** The heli float is holding the rider this step (a heli turning, or its carry). */
+	UFUNCTION(BlueprintPure, Category = "Kite|Loops")
+	bool IsHeliFloating() const { return HeliFloatAccelCmS2 > 0.0f; }
+
+	/**
 	 * A loop with the rider in the air turns at least as fast as in this much air over the canopy
 	 * (m/s; the turn rate is the flow over MinTurnRadiusCm), nose up or down. A loop slower than the
 	 * jump has time for ends in the water. 0 is the plain law (MinSteeringFlowMS, nose down only).
@@ -1274,6 +1342,19 @@ protected:
 	float LoopStartElevationDeg = 90.0f;
 	/** Seconds since the last loop in this flight ended (0 while looping; large when none was thrown): the catch fades with it (AirLoopCatchWindM). */
 	float SecondsSinceAirLoop = 1000.0f;
+	/** The heli float (HeliFloatMaxAccelMS2): this step's upward acceleration on the rider (cm/s^2). */
+	float HeliFloatAccelCmS2 = 0.0f;
+	/** The highest the rider has been above the water in this flight (cm); the heli never lifts them above it. */
+	float HeliApexCm = 0.0f;
+	/** The rider has started down in this flight: helis float only after the apex. */
+	bool bHeliPastApex = false;
+	/** Heli turns completed in this flight, the degrees turned towards the next, and how long the current one has qualified (s). */
+	int32 HeliTurns = 0;
+	float HeliTurnDeg = 0.0f;
+	float HeliQualifiedSeconds = 0.0f;
+	/** Seconds since the last heli turn completed in this flight (large when none). */
+	float SecondsSinceHeliTurn = 1000.0f;
+	void StepHeliFloat(float StepSeconds, const FVector& RiderVelocity);
 	/** How much of the downwind drive is on, 0 to 1, smoothed (DownwindDriveSmoothingSeconds). */
 	float DownwindDriveAmount = 0.0f;
 	/** The kite's clock at the last ComputeSteering, for its rate round the clock (ZenithReturnLeadSeconds). */

@@ -858,6 +858,30 @@ Even at the most it can be without touching 18 kn it is short of 2.8 s, so it is
 there needs more height off the pop in light wind (the send's climb, not the hang), which is a change
 to the jump at every wind and was left alone.
 
+## Progress: heli loops hold the fall (2026-12-09)
+
+The owner: "when in air it would be cool to stay in air longer via heli loops". A loop after the
+apex with the kite high now floats the rider, chains with diminishing returns and softens the
+landing: an arcade assist on `UKiteComponent` (`HeliFloatMaxAccelMS2` and the rest, all
+*estimates*; `docs/jumping.md`, Heli loops). Before, the same loop did nothing for hang time.
+
+9 m^2, FeelBench's jump, heli bar held from the apex (`KiteSurf.Feel.HeliLoopExtendsHangTime`,
+`HeliLoopsDiminish`, `HeliLoopSoftLanding`, `KiteSurf.Touch.HeliLoopFromTiltAndStick`):
+
+| | 20 kn before | 20 kn after | 30 kn before | 30 kn after |
+| :--- | :--- | :--- | :--- | :--- |
+| Airtime, no loop | 3.78 s | 3.78 s | 6.52 s | 6.52 s |
+| One heli | about the same jump (the loop held nothing up) | 4.97 s | about the same | 8.37 s |
+| Two helis | named "Heli loop + kiteloop" | 6.07 s, "Double heli loop" | named "Heli loop + kiteloop" | 8.98 s, "Double heli loop" |
+| Three helis | | 6.30 s, "Triple heli loop" | | 8.72 s |
+| Touchdown, no loop | 5.5 m/s, 4.4 g | same | 5.7 m/s, 4.7 g | same |
+| Touchdown, heli on the way down | 5.0 to 5.5 g (docs/jumping.md) | 3.0 to 3.3 m/s, 2.0 to 2.2 g, clean | | 3.2 m/s, 2.2 g, stomped |
+
+The "before" column for the helis is the float switched off (`HeliFloatMaxAccelMS2` 0), which
+is the code before this change. Each heli adds less: 1.18, 1.10 and 0.23 s in 20 kn. Floors in
+the tests: one heli adds 1.0 s or more in 20 kn and 0.5 s in 30; a heli ending 1.5 s or less
+before the water lands at 4 m/s or less, 1 g or more under no loop, clean or stomped.
+
 ## Tightening the floors
 
 The floors in `KiteSurf.Feel.KiteAnswersTheBar`, `GetsUpAndRides`, `NoUnintendedLofts` and

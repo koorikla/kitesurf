@@ -593,6 +593,7 @@ Each kite loop record holds:
 | Loop | Rule |
 | --- | --- |
 | Heli loop | Started after the apex, kite at 40° or more throughout, dropping no more than 25° (a loop starts only 35° round the clock and bottoms about 20° below where it starts, so an absolute 55° limit could never be met) |
+| Double or triple heli loop | Helis chained one way, back to back with the bar kept full; a loop straight after a heli stays a heli while the kite is at 25° or more (`HeliChainMinElevationDeg`). Each heli adds 0.2 technicality (`FTrickScoringSettings::HeliLoop`), and in the air each floats the rider (`docs/jumping.md`, Heli loops) |
 | Kite loop | 360° completed, minimum elevation under 55° |
 | Megaloop | A kite loop started with the rider 8 m or more up, minimum elevation 20° or less, peak tension 3 body weights or more (`research.md` C6) |
 | Contra loop | Looped against the natural direction, where natural means the kite dives in the rider's direction of travel (pulled with the front hand). Direction to be checked against footage |

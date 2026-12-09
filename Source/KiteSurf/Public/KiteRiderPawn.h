@@ -1269,6 +1269,8 @@ private:
 	void HandleKiteCrashed(FVector Location);
 	bool bHapticsEnabled = true;
 	int32 HapticCount = 0;
+	/** The kite's heli turns at the last step, for a pulse per heli. */
+	int32 LastHeliTurns = 0;
 	float LastHapticIntensity = 0.0f;
 	float LastHapticDuration = 0.0f;
 	float YankCooldownSeconds = 0.0f;

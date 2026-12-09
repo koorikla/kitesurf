@@ -91,6 +91,10 @@ FTrickScore TrickScoring::ScoreJump(const FJumpRecord& Record, const FTrickSigna
 	float Technicality = Settings.Inversion * Signature.Inversions.Num()
 		+ Settings.SpinPer180 * HalfTurns
 		+ Settings.Pass * Signature.Passes.Num();
+	for (const FTrickLoop& Loop : Signature.Loops)
+	{
+		Technicality += Loop.Kind == ETrickLoopKind::HeliLoop ? Settings.HeliLoop : 0.0f;
+	}
 	for (const FTrickGrab& Grab : Signature.Grabs)
 	{
 		if (Grab.HoldSeconds < Settings.GrabMinHoldSeconds)

@@ -132,6 +132,13 @@ namespace CareerTradewindTest
 		float PopElevationDeg = 50.0f;
 		bool bGrab = false;
 		bool bBoardOff = false;
+		/**
+		 * Stronger big-air technique: ride fast on a beam reach (rather than stalling upwind into the
+		 * harness), send the kite hard with full bar, pop as it climbs through SendClockDeg (or on
+		 * lift-off), and centre the bar in the air so the overhead hold carries the jump and lands softly.
+		 */
+		bool bFastSend = false;
+		float SendClockDeg = 25.0f;
 		// Downwind.
 		float BelowBeamDeg = 30.0f;
 		float DownwindClockDeg = 60.0f;
@@ -205,9 +212,20 @@ namespace CareerTradewindTest
 			{
 			case EPhase::Ride:
 			case EPhase::Loop:
-				SteerTo(65.0f * Tack, 30.0f, 0.6f);
-				Pawn->SheetKite(0.7f);
-				Pawn->EdgeBoard(0.8f * Tack);
+				if (bFastSend)
+				{
+					SteerTo(55.0f * Tack, 30.0f, 0.6f);
+					Pawn->SheetKite(0.75f);
+					HoldBelowBeam(0.0f);
+					Board->SetWeightShift(0.0f);
+					Pawn->SetLoadHeld(PhaseSeconds >= RideSeconds - 0.4f && !bAir && !Board->IsCrashing());
+				}
+				else
+				{
+					SteerTo(65.0f * Tack, 30.0f, 0.6f);
+					Pawn->SheetKite(0.7f);
+					Pawn->EdgeBoard(0.8f * Tack);
+				}
 				Pawn->SetTrickInput(false, false, false);
 				if (PhaseSeconds >= RideSeconds && !bAir && !Board->IsCrashing())
 				{
@@ -219,24 +237,54 @@ namespace CareerTradewindTest
 				}
 				break;
 			case EPhase::Send:
-				SteerTo(0.0f, 25.0f, 0.8f);
-				Pawn->SheetKite(0.6f);
-				Pawn->EdgeBoard(0.8f * Side);
-				Board->SetWeightShift(-1.0f);
-				Pawn->SetLoadHeld(true);
-				AtTopSeconds = Kite->GetElevationDeg() >= PopElevationDeg ? AtTopSeconds + Dt : 0.0f;
-				if (AtTopSeconds >= 0.1f || PhaseSeconds > 6.0f)
+				if (bFastSend)
 				{
-					Pawn->SheetKite(1.0f);
-					Pawn->ReleaseLoadAndPop();
-					Board->SetWeightShift(0.0f);
-					Phase = EPhase::Air;
-					PhaseSeconds = 0.0f;
-					AirSeconds = 0.0f;
+					Pawn->SteerKite(-Side);
+					Pawn->SheetKite(0.75f);
+					Pawn->EdgeBoard(0.0f);
+					Board->SetWeightShift(-1.0f);
+					Pawn->SetLoadHeld(true);
+					if (bAir || Clock * Side <= SendClockDeg || PhaseSeconds > 4.0f)
+					{
+						Pawn->SheetKite(1.0f);
+						Pawn->ReleaseLoadAndPop();
+						Pawn->SteerKite(0.0f);
+						Board->SetWeightShift(0.0f);
+						Phase = EPhase::Air;
+						PhaseSeconds = 0.0f;
+						AirSeconds = 0.0f;
+					}
+				}
+				else
+				{
+					SteerTo(0.0f, 25.0f, 0.8f);
+					Pawn->SheetKite(0.6f);
+					Pawn->EdgeBoard(0.8f * Side);
+					Board->SetWeightShift(-1.0f);
+					Pawn->SetLoadHeld(true);
+					AtTopSeconds = Kite->GetElevationDeg() >= PopElevationDeg ? AtTopSeconds + Dt : 0.0f;
+					if (AtTopSeconds >= 0.1f || PhaseSeconds > 6.0f)
+					{
+						Pawn->SheetKite(1.0f);
+						Pawn->ReleaseLoadAndPop();
+						Board->SetWeightShift(0.0f);
+						Phase = EPhase::Air;
+						PhaseSeconds = 0.0f;
+						AirSeconds = 0.0f;
+					}
 				}
 				break;
 			case EPhase::Air:
-				SteerTo(0.0f, 40.0f, 0.3f);
+				if (bFastSend)
+				{
+					Pawn->SteerKite(0.0f);
+					Pawn->SheetKite(1.0f);
+					Pawn->EdgeBoard(0.0f);
+				}
+				else
+				{
+					SteerTo(0.0f, 40.0f, 0.3f);
+				}
 				if (bAir)
 				{
 					AirSeconds += Dt;
@@ -247,7 +295,7 @@ namespace CareerTradewindTest
 						Pawn->SetLoadHeld(true);
 					}
 				}
-				if ((!bAir && AirSeconds > 0.2f) || PhaseSeconds > 8.0f)
+				if ((!bAir && AirSeconds > 0.2f) || PhaseSeconds > (bFastSend ? 10.0f : 8.0f))
 				{
 					Pawn->SetTrickInput(false, false, false);
 					Pawn->SetLoadHeld(false);
@@ -307,18 +355,21 @@ namespace CareerTradewindTest
 		}
 		const FCareerSessionDef& Session = *Fx.Director->GetSession();
 		FTradewindRider Rider;
+		if (bStrong)
+		{
+			Rider.bFastSend = true;
+			Rider.RideSeconds = 4.0f;
+		}
 		float PeakKnots = 0.0f;
 		if (Number == 1)
 		{
-			// Open water: ride and jump. The strong ride pops earlier, the kite still climbing and pulling.
-			Rider.PopElevationDeg = bStrong ? 40.0f : 50.0f;
+			// Open water: ride and jump.
 			RideTradewindBattery(Fx, [&](float) { Rider.Step(Fx.Pawn, TradewindFrameSeconds); PeakKnots = FMath::Max(PeakKnots, KiteUnits::CmSToKnots(Fx.Pawn->GetBoardMovement()->Velocity.Size2D())); });
 		}
 		else if (Number == 2)
 		{
 			// Swell: three downloops first, then jumps.
 			Rider.Mode = FTradewindRider::EMode::Downloop;
-			Rider.PopElevationDeg = bStrong ? 40.0f : 50.0f;
 			RideTradewindBattery(Fx, [&](float)
 			{
 				if (Rider.Mode == FTradewindRider::EMode::Downloop && Fx.Director->GetTracker().IsMet(TEXT("TC2.Downloops")))
@@ -335,7 +386,6 @@ namespace CareerTradewindTest
 			// Chase the ferry: downwind through the first three gates, then jumps with the board off.
 			Rider.Mode = FTradewindRider::EMode::Downwind;
 			Rider.bBoardOff = true;
-			Rider.PopElevationDeg = bStrong ? 40.0f : 50.0f;
 			RideTradewindBattery(Fx, [&](float)
 			{
 				if (Rider.Mode == FTradewindRider::EMode::Downwind && Fx.Director->GetCourseRun().GetGatesPassed() >= 3)
@@ -418,9 +468,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfCareerRideTradewindChannelSick, "KiteS
 
 bool FKiteSurfCareerRideTradewindChannelSick::RunTest(const FString& Parameters)
 {
-	// Proven Sick goals; the rest are listed as unproven in docs/story.md (CR9, Tradewind Channel).
-	// TC3.BeatBrock is not: Brock's clip is 125 % of the reference ride's best three (13.4), and the strong ride's is 13.2.
-	static const TArray<FName> Proven = { TEXT("TC1.Fly"), TEXT("TC2.LineOfFour"), TEXT("TC3.Jump") };
+	// Proven Sick goals: the strong ride (beam reach at planing speed, full-bar send, centred bar in
+	// the air) clears all four Tradewind Channel Sick goals with margin, including TC3.Jump (11.0-11.4 m
+	// vs 6 m) and TC3.BeatBrock (26.2 vs 13.4).
+	static const TArray<FName> Proven = { TEXT("TC1.Fly"), TEXT("TC2.LineOfFour"), TEXT("TC3.BeatBrock"), TEXT("TC3.Jump") };
 	for (int32 Number = 1; Number <= 3; ++Number)
 	{
 		RideTradewindSession(*this, Number, true, [&](FTradewindFixture& Fx, const FCareerSessionDef& Session)

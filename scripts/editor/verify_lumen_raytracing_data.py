@@ -3,9 +3,11 @@
 Mirrors Lumen::IsSoftwareRayTracingSupported() -> DoesProjectSupportDistanceFields()
 from Engine/Source/Runtime/Engine/Private/SceneManagement.cpp:61.
 """
+import os
+
 import unreal
 
-OUT = '/home/koorik/work/kitesurf/Saved/Logs/lumen_rt_verify.txt'
+OUT = os.path.join(unreal.Paths.project_saved_dir(), 'Logs', 'lumen_rt_verify.txt')
 lines = []
 
 

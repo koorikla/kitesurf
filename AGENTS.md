@@ -14,6 +14,7 @@ air game: very high jumps, kite loops, tricks and scoring.
 | `art/music/` | The music: recorded CC0 tracks (Git LFS), `tracks.json` and `LICENSES.md`; `scripts/fetch-music.sh` verifies them, `scripts/editor/import_music.py` imports them as `MU_*` |
 | `scripts/blender/`, `art/<family>/` | Blender asset scripts and their outputs (`.blend`, `.fbx`, baked textures; Git LFS); `scripts/build-assets.sh <family>` rebuilds and imports one |
 | `scripts/` | Build, test, run and package wrappers; use these instead of raw engine commands |
+| `README.md`, `docs/playing.md` | The public introduction and build steps; the player's guide to the controls and the ride |
 | `docs/ARCHITECTURE.md` | Units, public APIs and tick order |
 | `docs/TASKS.md` | Roadmap and current phase |
 | `docs/research.md` | Big air research and the candidate backlog with acceptance criteria |

@@ -163,6 +163,12 @@ For C++ classes use `unreal-cpp-gameplay`; for the input model use `unreal-enhan
 - **Absolute paths.** Do not hardcode a home directory; one existing script writes to
   `/home/<user>/...` and breaks in other checkouts. Build paths from
   `unreal.Paths.project_saved_dir()` or `unreal.Paths.project_dir()`.
+- **Imported assets record their source path.** The import data, Interchange's factory node id
+  (`Factory_<absolute path>`) and `import_lod`'s LOD filenames would publish a home directory in
+  this public repository. Import from inside the project and call `import_paths.scrub(asset)` (or
+  `scrub_and_save`) after every import; `scripts/editor/scrub_import_paths.py` fixes assets already
+  saved, and `scripts/check-no-local-paths.sh` (a CI step) and `KiteSurf.Assets.NoLocalPathsInContent`
+  fail on any `/home/<name>` or `/Users/<name>` in `Content/` or `art/`.
 - **A script error does not always fail the process.** Read the log for Python tracebacks
   and for the lines you printed; do not rely on the exit code alone.
 - **The commandlet has no renderer.** Anything that needs a viewport (screenshots, ray

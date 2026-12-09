@@ -8,8 +8,12 @@ EditorStaticMeshLibrary forwards to it and returns -1: that is why set_lods "fai
 instance made here, unreal.StaticMeshEditorSubsystem(), works: its functions use no subsystem state.
 """
 import os
+import sys
 
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import import_paths  # noqa: E402
 
 editor_assets = unreal.EditorAssetLibrary
 log = unreal.log_warning   # print and unreal.log do not reach the commandlet's log
@@ -48,7 +52,7 @@ def import_texture(filename, name, linear=False, destination='/Game/Textures'):
     if linear:
         texture.set_editor_property('srgb', False)
         texture.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_MASKS)
-    editor_assets.save_loaded_asset(texture, only_if_is_dirty=False)
+    import_paths.scrub_and_save(texture)
     log(f'Imported {destination}/{name}')
     return texture
 
@@ -88,6 +92,7 @@ def import_static_mesh(lod_files, mesh_path, lod_screen_sizes, material):
             raise RuntimeError(f'set_lod_screen_sizes failed on {mesh_path}')
     for index in range(len(mesh.get_editor_property('static_materials'))):
         mesh.set_material(index, material)
+    import_paths.scrub(mesh)   # import_lod records the LOD files relative to the engine binaries
     return mesh
 
 

@@ -18,6 +18,7 @@ Conventions:
 import argparse
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -205,8 +206,45 @@ def make_lod(obj, ratio, name):
 
 def export_fbx(obj, path):
     """Writes obj alone as an FBX in centimetres with Unreal's axes (+X forward, +Z up), triangulated,
-    with smoothing from the normals. The object keeps the name it has, which becomes the mesh name."""
+    with smoothing from the normals. The object keeps the name it has, which becomes the mesh name.
+
+    The material slots are exported by name but without their image textures: Blender's FBX writer
+    records every image's absolute path (Video/Filename) even with path_mode='STRIP', which would put
+    the builder's home directory in a committed file. The Unreal import builds its own materials and
+    imports the baked PNGs itself, so the FBX does not need them."""
     select_only(obj)
+    unlinked = []
+    for slot in obj.material_slots:
+        material = slot.material
+        if material and material.use_nodes:
+            for node in material.node_tree.nodes:
+                if node.type == 'TEX_IMAGE' and node.image is not None:
+                    unlinked.append((node, node.image))
+                    node.image = None
+    try:
+        _export_fbx_selected(path)
+    finally:
+        for node, image in unlinked:
+            node.image = image
+    check_no_local_paths(path)
+    print(f'[kitesurf] exported {obj.name}: {triangle_count(obj)} triangles -> {path}')
+
+
+LOCAL_PATH = re.compile(rb'/home/[a-z]|/Users/(?!Shared)[A-Za-z]')
+
+
+def check_no_local_paths(path):
+    """Raises if a written file records a home directory (scripts/check-no-local-paths.sh is the CI
+    guard). The FBX writer also stores the open .blend's path (ApplicationNativeFile), so export from
+    a scene that has not been saved or opened from a file: build_board.py saves the .blend last."""
+    with open(path, 'rb') as handle:
+        match = LOCAL_PATH.search(handle.read())
+    if match:
+        raise RuntimeError(f'{path} records a local path near byte {match.start()}: '
+                           'export from an unsaved scene (bpy.data.filepath is written into the FBX)')
+
+
+def _export_fbx_selected(path):
     bpy.ops.export_scene.fbx(
         filepath=path,
         use_selection=True,
@@ -224,7 +262,6 @@ def export_fbx(obj, path):
         bake_anim=False,
         path_mode='STRIP',
     )
-    print(f'[kitesurf] exported {obj.name}: {triangle_count(obj)} triangles -> {path}')
 
 
 def save_blend(path):

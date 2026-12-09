@@ -105,7 +105,12 @@ Do not use this for writing new tests (`kitesurf-automation-tests`) or generatin
    signs it for the App Store and uploads it to TestFlight (app 6845109257; testers join the
    "Friends" group's public link). It reads the App Store Connect API key from
    `~/.appstoreconnect/` (never the repository); `-noupload` only exports the `.ipa`. The build
-   number is the UTC time, so each upload is higher than the last. New saves in Shipping builds
+   number is the UTC time, so each upload is higher than the last. After the upload,
+   `scripts/testflight-distribute.py` (run with uv) waits for Apple's processing, writes What to Test
+   (the commits since the last distributed build, or `-notes=`) in every beta locale, adds the build
+   to the group (`-group=`, default Friends) and submits it for Beta App Review; `-nodistribute`
+   skips that. Keep the version (1.0) and let the build number rise: only a new version's first
+   build gets the full review. New saves in Shipping builds
    start with UNLOCK ALL on (`UKiteSurfSaveGame::NewSaveUnlocksAll`).
 7. **CI** runs steps 2 and 3 on a self-hosted runner, followed by a non-blocking `gpu-smoke` job (step 5) for every push and pull request to `main`.
    CI builds are incremental: each job keeps `Binaries/`, `Intermediate/` and

@@ -5,7 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 
 # Builds KiteSurf for iOS, signs it for the App Store and uploads it to TestFlight.
-#   scripts/upload-testflight.sh [Shipping|Development] [-noupload] [extra BuildCookRun args]
+#   scripts/upload-testflight.sh [Shipping|Development] [-noupload] [-nodistribute]
+#                                [-group=<beta group>] [-notes="What to Test"] [extra BuildCookRun args]
 #
 # Needs an App Store Connect API key with the Admin role (it creates the distribution certificate
 # and profile on first use). The key never goes in the repository; the script reads it from
@@ -15,8 +16,15 @@ source "$SCRIPT_DIR/common.sh"
 #
 # Every upload needs a build number higher than the last one for the same version; the script
 # uses the UTC time (YYYYMMDD.HHMM) unless BUILD_NUMBER is set. -noupload signs and exports the
-# .ipa into Build/IOS/ without sending it. After the upload Apple processes the build for about
-# 5 to 15 minutes before it shows in TestFlight.
+# .ipa into Build/IOS/ without sending it.
+#
+# After the upload, scripts/testflight-distribute.py waits for Apple to process the build (about 5 to
+# 15 minutes), writes its What to Test notes, adds it to the beta group (Friends, the public link)
+# and submits it for Beta App Review. The first build of a version gets the full review (hours to a
+# day); later builds of the same version are usually approved within minutes, so keep the version
+# and let the build number rise. Without -notes the notes list the commits since the last
+# distributed build (remembered in ~/.appstoreconnect/kitesurf-last-commit). -nodistribute stops
+# after the upload. The distribute step needs uv (https://docs.astral.sh/uv/).
 if [[ "$UE_HOST_PLATFORM" != Mac ]]; then
     echo "ERROR: iOS builds need a Mac with Xcode" >&2
     exit 1
@@ -29,13 +37,23 @@ if [[ $# -gt 0 && "$1" != -* ]]; then
 fi
 
 UPLOAD=1
+DISTRIBUTE=1
+GROUP="${TESTFLIGHT_GROUP:-Friends}"
+NOTES=""
 UAT_ARGS=()
 for arg in "$@"; do
     case "$(lower "$arg")" in
-        -noupload) UPLOAD=0 ;;
+        -noupload) UPLOAD=0; DISTRIBUTE=0 ;;
+        -nodistribute) DISTRIBUTE=0 ;;
+        -group=*) GROUP="${arg#*=}" ;;
+        -notes=*) NOTES="${arg#*=}" ;;
         *) UAT_ARGS+=("$arg") ;;
     esac
 done
+if [[ "$DISTRIBUTE" == 1 ]] && ! command -v uv >/dev/null; then
+    echo "ERROR: the TestFlight distribute step needs uv; install it or pass -nodistribute" >&2
+    exit 1
+fi
 
 ASC_ENV="$HOME/.appstoreconnect/kitesurf.env"
 if [[ -f "$ASC_ENV" ]]; then
@@ -109,8 +127,31 @@ xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS"
     -exportPath "$EXPORT_DIR" -allowProvisioningUpdates "${AUTH_ARGS[@]}"
 rm -f "$OPTIONS"
 
-if [[ "$UPLOAD" == 1 ]]; then
-    echo "Uploaded build $BUILD_NUMBER. It appears in App Store Connect > TestFlight after processing."
-else
+if [[ "$UPLOAD" != 1 ]]; then
     echo "Exported: $EXPORT_DIR"
+    exit 0
 fi
+echo "Uploaded build $BUILD_NUMBER."
+if [[ "$DISTRIBUTE" != 1 ]]; then
+    echo "Not distributed (-nodistribute): it appears in App Store Connect > TestFlight after processing."
+    exit 0
+fi
+
+# What to Test: the commits since the last distributed build, without their type(scope): prefix
+# and PR number, newest first.
+LAST_COMMIT_FILE="$HOME/.appstoreconnect/kitesurf-last-commit"
+HEAD_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
+if [[ -z "$NOTES" ]]; then
+    RANGE="HEAD~8..HEAD"
+    if [[ -f "$LAST_COMMIT_FILE" ]] && git -C "$PROJECT_ROOT" merge-base --is-ancestor "$(cat "$LAST_COMMIT_FILE")" HEAD 2>/dev/null; then
+        RANGE="$(cat "$LAST_COMMIT_FILE")..HEAD"
+    fi
+    CHANGES="$(git -C "$PROJECT_ROOT" log --first-parent --format=%s "$RANGE" | head -12 \
+        | sed -E -e 's/^[a-z]+(\([^)]*\))?!?: //' -e 's/ \(#[0-9]+\)$//' -e 's/^/- /')"
+    NOTES="New in build $BUILD_NUMBER:
+${CHANGES:-- Fixes and tuning}
+
+Send feedback with a screenshot from TestFlight."
+fi
+uv run --quiet "$SCRIPT_DIR/testflight-distribute.py" "$BUILD_NUMBER" --group "$GROUP" --notes "$NOTES"
+echo "$HEAD_COMMIT" > "$LAST_COMMIT_FILE"

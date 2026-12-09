@@ -186,6 +186,39 @@ bool FKiteSurfCaptureShotsFrameTheRider::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The README stills' Photo shot stands where its setup says, on the axes it started on, and never
+// under the water.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKiteSurfCapturePhotoShotFollowsItsSetup, "KiteSurf.Capture.PhotoShotFollowsItsSetup",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FKiteSurfCapturePhotoShotFollowsItsSetup::RunTest(const FString& Parameters)
+{
+	FKiteSurfPhotoSetup Setup;
+	TestTrue(TEXT("Photo setup parses"), AKiteSurfCinematicCamera::ParsePhotoSetup({ TEXT("12"), TEXT("90"), TEXT("3"), TEXT("45"), TEXT("0.1"), TEXT("-1"), TEXT("0") }, Setup));
+	TestFalse(TEXT("and needs at least four numbers"), AKiteSurfCinematicCamera::ParsePhotoSetup({ TEXT("12"), TEXT("90") }, Setup));
+	EKiteSurfShot Parsed = EKiteSurfShot::Chase;
+	TestTrue(TEXT("Photo is a shot name"), AKiteSurfCinematicCamera::ParseShot(TEXT("photo"), Parsed) && Parsed == EKiteSurfShot::Photo);
+	AKiteSurfCinematicCamera::ParsePhotoSetup({ TEXT("12"), TEXT("90"), TEXT("3"), TEXT("45"), TEXT("0.1"), TEXT("-1"), TEXT("0") }, Setup);
+
+	const FVector Heading(0.0f, 1.0f, 0.0f);
+	const FVector Upwind(-1.0f, 0.0f, 0.0f);
+	const FVector Rider(0.0f, 0.0f, 1500.0f);
+	const FVector Kite(1700.0f, 0.0f, 3200.0f);
+	const FKiteSurfShotFrame Frame = AKiteSurfCinematicCamera::ComputePhotoFrame(Setup, Rider, Kite, Heading, Upwind, 0.0f);
+	// Azimuth 90: ahead of the rider, 12 m out and 3 m above them.
+	TestTrue(TEXT("Photo camera 12 m ahead of the rider"), Frame.Location.Equals(FVector(0.0f, 1200.0f, 1800.0f), 1.0f));
+	TestTrue(TEXT("aimed a tenth of the way up the lines, 1 m lower"), Frame.LookAt.Equals(FVector(170.0f, 0.0f, 1570.0f), 1.0f));
+	TestNearlyEqual(TEXT("with the field of view asked for"), Frame.FieldOfViewDeg, 45.0f);
+	TestTrue(TEXT("rider in the picture"), IsInFrame(Frame, Rider));
+
+	// From the water, a low camera stays above it.
+	Setup.HeightM = 0.2f;
+	Setup.bHeightFromWater = true;
+	const FKiteSurfShotFrame Low = AKiteSurfCinematicCamera::ComputePhotoFrame(Setup, Rider, Kite, Heading, Upwind, 50.0f);
+	TestTrue(TEXT("a water-level Photo camera stays above the water"), Low.Location.Z >= 50.0f + AKiteSurfCinematicCamera::MinClearanceAboveWaterCm - 1.0f);
+	return true;
+}
+
 #endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS (whole file)

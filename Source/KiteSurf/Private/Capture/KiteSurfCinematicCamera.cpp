@@ -92,6 +92,7 @@ bool AKiteSurfCinematicCamera::ParseShot(const FString& Name, EKiteSurfShot& Out
 		{ TEXT("KiteClose"), EKiteSurfShot::KiteClose },
 		{ TEXT("Shallows"), EKiteSurfShot::Shallows },
 		{ TEXT("Underwater"), EKiteSurfShot::Underwater },
+		{ TEXT("Photo"), EKiteSurfShot::Photo },
 	};
 	for (const TPair<const TCHAR*, EKiteSurfShot>& Entry : Names)
 	{
@@ -102,6 +103,38 @@ bool AKiteSurfCinematicCamera::ParseShot(const FString& Name, EKiteSurfShot& Out
 		}
 	}
 	return false;
+}
+
+bool AKiteSurfCinematicCamera::ParsePhotoSetup(const TArray<FString>& Args, FKiteSurfPhotoSetup& OutSetup)
+{
+	if (Args.Num() < 4)
+	{
+		return false;
+	}
+	FKiteSurfPhotoSetup Setup;
+	Setup.DistanceM = FCString::Atof(*Args[0]);
+	Setup.AzimuthDeg = FCString::Atof(*Args[1]);
+	Setup.HeightM = FCString::Atof(*Args[2]);
+	Setup.FieldOfViewDeg = FMath::Clamp(FCString::Atof(*Args[3]), 5.0f, 120.0f);
+	Setup.AimUpLines = Args.IsValidIndex(4) ? FMath::Clamp(FCString::Atof(*Args[4]), 0.0f, 1.0f) : 0.0f;
+	Setup.AimRaiseM = Args.IsValidIndex(5) ? FCString::Atof(*Args[5]) : 0.0f;
+	Setup.bHeightFromWater = Args.IsValidIndex(6) && FCString::Atoi(*Args[6]) != 0;
+	OutSetup = Setup;
+	return Setup.DistanceM > 0.0f;
+}
+
+FKiteSurfShotFrame AKiteSurfCinematicCamera::ComputePhotoFrame(const FKiteSurfPhotoSetup& Setup, const FVector& RiderLocation, const FVector& KiteLocation,
+	const FVector& Heading, const FVector& Upwind, float WaterZ)
+{
+	const float AzimuthRad = FMath::DegreesToRadians(Setup.AzimuthDeg);
+	const FVector Around = Upwind * FMath::Cos(AzimuthRad) + Heading * FMath::Sin(AzimuthRad);
+	FKiteSurfShotFrame Frame;
+	Frame.Location = RiderLocation + Around * (Setup.DistanceM * 100.0f);
+	Frame.Location.Z = (Setup.bHeightFromWater ? WaterZ : RiderLocation.Z) + Setup.HeightM * 100.0f;
+	Frame.Location = ClampAboveWater(Frame.Location, WaterZ);
+	Frame.LookAt = RiderLocation + (KiteLocation - RiderLocation) * Setup.AimUpLines + FVector::UpVector * (Setup.AimRaiseM * 100.0f);
+	Frame.FieldOfViewDeg = Setup.FieldOfViewDeg;
+	return Frame;
 }
 
 FVector AKiteSurfCinematicCamera::ComputeShotAnchor(EKiteSurfShot InShot, const FVector& RiderLocation, const FVector& RiderVelocity, const FVector& KiteLocation, float WaterZ)
@@ -263,6 +296,14 @@ void AKiteSurfCinematicCamera::StartShot(EKiteSurfShot InShot, AKiteRiderPawn* I
 			}
 		}
 	}
+	if (Shot == EKiteSurfShot::Photo)
+	{
+		// The photographer keeps to the axes the shot started on.
+		const FShotAxes Axes = ShotAxes(Rider->GetActorLocation(), Rider->GetBoardVelocity(),
+			Kite ? Kite->GetKiteWorldPosition() : Rider->GetActorLocation() + FVector(0.0f, 0.0f, 2000.0f));
+		PhotoHeading = Axes.Heading;
+		PhotoUpwind = Axes.Upwind;
+	}
 	if (Shot == EKiteSurfShot::Chase)
 	{
 		PC->SetViewTarget(Rider);
@@ -303,7 +344,9 @@ void AKiteSurfCinematicCamera::UpdateFrame(float DeltaTime, bool bSnap)
 	const UKiteComponent* Kite = Rider->GetKite();
 	const FVector RiderLocation = Rider->GetActorLocation();
 	const FVector KiteLocation = Kite ? Kite->GetKiteWorldPosition() : RiderLocation + FVector(0.0f, 0.0f, 2000.0f);
-	const FKiteSurfShotFrame Frame = ComputeShotFrame(Shot, RiderLocation, Rider->GetBoardVelocity(), KiteLocation, ShotSeconds, ShotAnchor, GetWaterZ());
+	const FKiteSurfShotFrame Frame = Shot == EKiteSurfShot::Photo
+		? ComputePhotoFrame(PhotoSetup, RiderLocation, KiteLocation, PhotoHeading, PhotoUpwind, GetWaterZ())
+		: ComputeShotFrame(Shot, RiderLocation, Rider->GetBoardVelocity(), KiteLocation, ShotSeconds, ShotAnchor, GetWaterZ());
 
 	// The framing eases between frames like a hand-held or boat-mounted camera, but relative to the
 	// rider, so it keeps up with them at any speed; a planted shot stays put and only pans.
@@ -321,7 +364,7 @@ void AKiteSurfCinematicCamera::UpdateFrame(float DeltaTime, bool bSnap)
 	}
 	SmoothedLocation = (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Shallows || Shot == EKiteSurfShot::Underwater) ? Frame.Location : RiderLocation + SmoothedLocationOffset;
 	SmoothedLookAt = RiderLocation + SmoothedLookAtOffset;
-	if (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Low)
+	if (Shot == EKiteSurfShot::Wide || Shot == EKiteSurfShot::Low || Shot == EKiteSurfShot::Photo)
 	{
 		// Above-water shots stay above the wave actually under the camera, not just the water at the
 		// rider: a crest rolling between them would otherwise swallow these two low, wide shots.

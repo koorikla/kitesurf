@@ -376,7 +376,7 @@ public:
 		);
 		IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("kitesurf.Shot"),
-			TEXT("Films the player's rider with a cinematic camera, cutting to the shot. Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close|KiteClose>"),
+			TEXT("Films the player's rider with a cinematic camera, cutting to the shot. Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close|KiteClose|Shallows|Underwater|Photo ...>"),
 			FConsoleCommandWithArgsDelegate::CreateRaw(this, &FKiteSurfGameModule::HandleShot),
 			ECVF_Default
 		);
@@ -838,7 +838,13 @@ private:
 		EKiteSurfShot Shot = EKiteSurfShot::Chase;
 		if (!Args.IsValidIndex(0) || !AKiteSurfCinematicCamera::ParseShot(Args[0], Shot))
 		{
-			UE_LOG(LogKiteSurf, Warning, TEXT("Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close|KiteClose>"));
+			UE_LOG(LogKiteSurf, Warning, TEXT("Usage: kitesurf.Shot <Chase|Side|Low|Orbit|Wide|KiteView|Close|KiteClose|Shallows|Underwater|Photo ...>"));
+			return;
+		}
+		FKiteSurfPhotoSetup PhotoSetup;
+		if (Shot == EKiteSurfShot::Photo && !AKiteSurfCinematicCamera::ParsePhotoSetup(TArray<FString>(Args.GetData() + 1, Args.Num() - 1), PhotoSetup))
+		{
+			UE_LOG(LogKiteSurf, Warning, TEXT("Usage: kitesurf.Shot Photo <distance m> <azimuth deg> <height m> <fov deg> [aim up lines 0..1] [aim raise m] [height from water 0|1]"));
 			return;
 		}
 		AKiteRiderPawn* Rider = FindPlayerRider();
@@ -853,6 +859,7 @@ private:
 		}
 		if (CinematicCamera.IsValid())
 		{
+			CinematicCamera->SetPhotoSetup(PhotoSetup);
 			CinematicCamera->StartShot(Shot, Rider);
 			UE_LOG(LogKiteSurf, Display, TEXT("kitesurf.Shot %s"), *Args[0]);
 		}

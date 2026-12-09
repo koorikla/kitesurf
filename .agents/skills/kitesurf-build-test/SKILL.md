@@ -100,6 +100,13 @@ Do not use this for writing new tests (`kitesurf-automation-tests`) or generatin
    scripts/package-linux.sh
    ```
    Output is archived under `Build/`.
+   On a Mac, `scripts/package-ios.sh Development [-device=<udid>]` builds the iPhone and iPad app
+   (and installs and launches it), and `scripts/upload-testflight.sh` builds a Shipping archive,
+   signs it for the App Store and uploads it to TestFlight (app 6845109257; testers join the
+   "Friends" group's public link). It reads the App Store Connect API key from
+   `~/.appstoreconnect/` (never the repository); `-noupload` only exports the `.ipa`. The build
+   number is the UTC time, so each upload is higher than the last. New saves in Shipping builds
+   start with UNLOCK ALL on (`UKiteSurfSaveGame::NewSaveUnlocksAll`).
 7. **CI** runs steps 2 and 3 on a self-hosted runner, followed by a non-blocking `gpu-smoke` job (step 5) for every push and pull request to `main`.
    CI builds are incremental: each job keeps `Binaries/`, `Intermediate/` and
    `DerivedDataCache/` from the previous run in the runner's workspace and deletes every other

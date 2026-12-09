@@ -183,6 +183,14 @@ public:
 	static const int32 DefaultUserIndex;
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
+	/**
+	 * Whether a brand-new save starts with UNLOCK ALL on (Career.bUnlockAll). True in Shipping builds,
+	 * which are the TestFlight builds (scripts/upload-testflight.sh), so testers can try every kite,
+	 * board, rider, spot and wind at once; they can turn it off in Settings. False in Development and
+	 * the editor, so the career keeps its locks there. A save that already exists is never changed.
+	 */
+	static bool NewSaveUnlocksAll();
+
 	static UKiteSurfSaveGame* LoadOrCreateSettings(const FString& SlotName = TEXT("Settings"), int32 UserIndex = 0);
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")

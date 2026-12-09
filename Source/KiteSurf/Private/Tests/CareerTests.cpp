@@ -1233,7 +1233,10 @@ bool FKiteSurfCareerOldSaveGrandfathered::RunTest(const FString& Parameters)
 	UGameplayStatics::DeleteGameInSlot(TestSlot, UKiteSurfSaveGame::DefaultUserIndex);
 	const UKiteSurfSaveGame* Fresh = UKiteSurfSaveGame::LoadOrCreateSettings(TestSlot);
 	TestTrue(TEXT("A new save is not grandfathered"), Fresh && !Fresh->Career.bGrandfathered && Fresh->SaveVersion == UKiteSurfSaveGame::CurrentVersion);
-	TestTrue(TEXT("and has the locks"), Fresh && !CareerRules::IsKiteModelUnlocked(Fresh->Career, EKiteModel::Wave, Data));
+	TestTrue(TEXT("UNLOCK ALL starts on only in a build whose new saves unlock everything (Shipping, the TestFlight builds)"),
+		Fresh && Fresh->Career.bUnlockAll == UKiteSurfSaveGame::NewSaveUnlocksAll());
+	TestEqual(TEXT("so the locks are there exactly when it starts off"),
+		Fresh && !CareerRules::IsKiteModelUnlocked(Fresh->Career, EKiteModel::Wave, Data), !UKiteSurfSaveGame::NewSaveUnlocksAll());
 	TestTrue(TEXT("An old save is written to the test slot"), UGameplayStatics::SaveGameToSlot(Old, TestSlot, UKiteSurfSaveGame::DefaultUserIndex));
 	const UKiteSurfSaveGame* OldFromDisk = UKiteSurfSaveGame::LoadOrCreateSettings(TestSlot);
 	TestTrue(TEXT("An old save in a slot loads grandfathered"), OldFromDisk && OldFromDisk->Career.bGrandfathered);

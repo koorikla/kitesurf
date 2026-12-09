@@ -149,12 +149,16 @@ clip_still_carve() {
     CLIP=("${LOOP_TRANSITION[@]}" "415 kitesurf.Shot Photo 16 150 1 40 0 0.5 1")
 }
 clip_still_air() {
+    # Three-quarter front from well below, so the face, the pose and the printed base all read.
     CLIP_START=498 CLIP_FRAMES=20
-    CLIP=("${SEND[@]}" "390 kitesurf.Shot Photo 9 120 -4 75 0 -1.5 0")
+    CLIP=("${SEND[@]}" "390 kitesurf.Shot Photo 8 -75 -7 30 0 0 0")
 }
 clip_still_kiteloop() {
-    CLIP_START=478 CLIP_FRAMES=20
-    CLIP=("${SEND[@]}" "${MEGALOOP[@]}" "440 kitesurf.Shot Photo 9 35 -3 65 0.15 -2 0")
+    # Low and close under the rider while the kite dives nose-down on taut lines (frames 474 to 482;
+    # they go slack at about 483): the kite stays about 9 m above the rider, but from 8 m below it
+    # sits under and in front of the rider in the frame, the base graphic overhead.
+    CLIP_START=474 CLIP_FRAMES=20
+    CLIP=("${SEND[@]}" "${MEGALOOP[@]}" "473 kitesurf.Shot Photo 7 -30 -8 75 0.5 0 0")
 }
 clip_still_superman() {
     CLIP_START=478 CLIP_FRAMES=20

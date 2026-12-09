@@ -30,8 +30,10 @@ HERO_SECONDS="${HERO_SECONDS:-9.0}"
 # Each still: the file name, the take and the frame of its 20-frame burst, and why that frame.
 STILLS=(
     "carve still_carve 8"         # the carve in the loop transition: the widest spray fan, rider three-quarter
-    "big-air still_air 10"        # the top of the 16 m send: board level, rider centred, sea below
-    "megaloop still_kiteloop 8"   # the kite vertical at the bottom of its dive beside the rider
+    "big-air still_air 2"         # the top of the 16 m send from below and in front: rider centred and
+                                  # facing the lens, the printed base (KITESURF, chevrons) square on
+    "megaloop still_kiteloop 7"   # the kite nose-down in its dive, below and in front of the rider in
+                                  # the frame, the last frame before the lines go slack
     "superman still_superman 4"   # the board fully out, the canopy's arc and the lines over the rider
     "heli-loop still_heli 8"      # the kite on its side mid-spin with the lines straight down to the rider
 )

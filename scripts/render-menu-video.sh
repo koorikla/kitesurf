@@ -14,6 +14,9 @@
 #   scripts/render-menu-video.sh                 # 3840x2160 (4K), encode both videos
 #   RES=960x540 scripts/render-menu-video.sh     # a quick look; writes into Saved/MenuVideo only
 #   SKIP_CAPTURE=1 scripts/render-menu-video.sh  # re-encode the last take
+#
+# A full-size take also runs scripts/make-readme-media.sh, which cuts docs/media/ (the README hero
+# clip and stills) from it; run that alone to recut them from the last take.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,21 +39,22 @@ fi
 # rider. Frames are counted from the start of a run; filming starts once the rider is up and
 # planing and the shaders are compiled. The intro is one more clip.
 FADE_FRAMES=30
-LOOP_CLIPS=(cruise send looptransition airloop heliloop)
+LOOP_CLIPS=(cruise looptransition send megaloop superman heliloop)
 
-# Every run: no UI, a windy day on a small kite (as the big jump tests ride it), and the kite held
-# low on its side of the window: left alone it climbs to the zenith and the rider stops.
+# Every run: no UI, a windy day (30 kn) on the 9 m kite, which sends a 16 to 18 m jump with about
+# 6.8 s of air, and the kite held low on its side of the window: left alone it climbs to the zenith
+# and the rider stops.
 RIDE=(
     "10 kitesurf.Wind 30"
-    "11 kitesurf.Kite 0"
+    "11 kitesurf.Kite 9"
     "20 kitesurf.HoldKite 50"
     "100 kitesurf.HideUI"
 )
 
 # The send and pop as the physics tests fly it (RunJump in RideLoopTests.cpp), from frame 400: bar
 # towards the kite, weight on the tail and the jump button held to load the crouch; after 0.8 s
-# pull the bar in and let go of the button (later goes higher but lands hot). In the air with the
-# bar centred the assist holds the kite overhead. 5.3 m, 3.9 s, landing at about frame 542.
+# pull the bar in and let go of the button. Take-off at about frame 417; in the air with the bar
+# centred the assist holds the kite overhead: 15.9 m, 6.8 s, a clean landing at about frame 620.
 SEND=(
     "400 kitesurf.HoldKite off"
     "400 kitesurf.Input -1 0 0 -1 0"
@@ -63,27 +67,19 @@ SEND=(
 
 # Each clip sets CLIP_START and CLIP_FRAMES (the frames filmed) and CLIP (its inputs and shots).
 clip_cruise() {
-    CLIP_START=150 CLIP_FRAMES=240
+    CLIP_START=150 CLIP_FRAMES=120
     CLIP=(
         # Riding into a long lens planted ahead, then low over the water as the rider rushes past.
         "150 kitesurf.Shot Wide"
-        "270 kitesurf.Shot Low"
-    )
-}
-clip_send() {
-    CLIP_START=390 CLIP_FRAMES=180
-    CLIP=("${SEND[@]}"
-        # Side on for the send and pop, then round the rider while they hang in the air.
-        "390 kitesurf.Shot Side"
-        "450 kitesurf.Shot Orbit"
+        "210 kitesurf.Shot Low"
     )
 }
 clip_looptransition() {
     CLIP_START=415 CLIP_FRAMES=150
     CLIP=(
-        # A kite loop on the water that turns the rider onto the other tack: the kite lifted high
-        # first (a loop from low puts it in the water), then the bar held towards its own side
-        # loops it down through the power zone while the rider carves round.
+        # A kite loop on the water that turns the rider onto the other tack, throwing spray: the kite
+        # lifted high first (a loop from low puts it in the water), then the bar held towards its own
+        # side loops it down through the power zone while the rider carves round.
         "415 kitesurf.Shot Orbit"
         "380 kitesurf.HoldKite 15"
         "430 kitesurf.HoldKite off"
@@ -94,26 +90,45 @@ clip_looptransition() {
         "520 kitesurf.Input 0 0 0 0 0"
     )
 }
-clip_airloop() {
-    CLIP_START=390 CLIP_FRAMES=180
+clip_send() {
+    CLIP_START=390 CLIP_FRAMES=150
     CLIP=("${SEND[@]}"
-        # The big jump with a kite loop from the apex: the bar held over at the top, and the kite goes
-        # round as the rider comes down (276 deg by touchdown, then the rest). A loop started earlier,
-        # to finish high, stops holding the rider up and they crash: the model's airborne loop
-        # (KiteSurf.Physics.AirborneLoopYanks) does not yet lift.
+        # Side on for the send and pop, then round the rider as they climb.
         "390 kitesurf.Shot Side"
+        "445 kitesurf.Shot Orbit"
+    )
+}
+clip_megaloop() {
+    CLIP_START=445 CLIP_FRAMES=150
+    CLIP=("${SEND[@]}"
+        # A megaloop-style kite loop from 12 m on the climb: the bar held over the way the kite was
+        # sent dives it to 18 deg through the power zone and yanks the rider on up to 17.9 m. The
+        # bar is centred at 314 deg, so the recogniser names it a straight air, and it is stomped;
+        # held to the full turn the kite goes on into the water.
+        "390 kitesurf.Shot Orbit"
         "455 kitesurf.Input -1 0 0 0 1"
-        "530 kitesurf.Input 0 0 0 0 0"
+        "492 kitesurf.Input 0 0 0 0 0"
+    )
+}
+clip_superman() {
+    CLIP_START=460 CLIP_FRAMES=150
+    CLIP=("${SEND[@]}"
+        # A board-off: both hands on the board with the zone stick to the nose, a superman held for
+        # 2.75 s near the apex and caught for a clean landing.
+        "390 kitesurf.Shot Side"
+        "470 kitesurf.Trick 1 1 0 0 1"
+        "560 kitesurf.Trick 0 0 0 0 0"
     )
 }
 clip_heliloop() {
-    CLIP_START=440 CLIP_FRAMES=150
+    CLIP_START=560 CLIP_FRAMES=180
     CLIP=("${SEND[@]}"
-        # A heli loop: a downloop from the top of the jump on the way down, going round (345 deg)
-        # through the landing. Started later than this it stalls once the rider is down.
-        "440 kitesurf.Shot Low"
-        "470 kitesurf.Input -1 0 0 0 1"
-        "560 kitesurf.Input 0 0 0 0 0"
+        # A double heli loop (docs/jumping.md, Heli loops): from the top of the jump the bar held
+        # full the way the kite was sent for two turns spins the kite over the rider and floats
+        # them down: 10.6 s in the air, stomped at 2.3 g at about frame 735.
+        "500 kitesurf.Shot Orbit"
+        "545 kitesurf.Input -1 0 0 0 1"
+        "625 kitesurf.Input 0 0 0 0 0"
     )
 }
 clip_intro() {
@@ -196,7 +211,7 @@ mkdir -p "$MOVIES_DIR"
 
 # VP9 in WebM: the engine's Electra player decodes it on every desktop platform, Linux included.
 # Tiles let the player decode a 4K frame on several cores at once.
-VP9=(-c:v libvpx-vp9 -pix_fmt yuv420p -b:v 0 -crf 34 -row-mt 1 -tile-columns 3 -frame-parallel 0 -deadline good -cpu-used 2 -an)
+VP9=(-map_metadata -1 -c:v libvpx-vp9 -pix_fmt yuv420p -b:v 0 -crf 34 -row-mt 1 -tile-columns 3 -frame-parallel 0 -deadline good -cpu-used 2 -an)
 
 echo "=== Encoding the menu loop ==="
 # The clips one after another with hard cuts; the last FADE_FRAMES dissolve into the first ones,
@@ -234,7 +249,7 @@ ffmpeg -y -hide_banner -loglevel warning -framerate $FPS -i "$OUT_DIR/intro/fram
 echo "=== Encoding the iOS copies ==="
 for name in MenuLoop Intro; do
     ffmpeg -y -hide_banner -loglevel warning -i "$MOVIES_DIR/$name.webm" -vf scale=1920:1080:flags=lanczos \
-        -c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p -crf 20 -preset slow -movflags +faststart -an \
+        -c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p -crf 20 -preset slow -movflags +faststart -map_metadata -1 -an \
         "$MOVIES_DIR/$name.mp4"
 done
 
@@ -243,3 +258,8 @@ cp "$OUT_DIR/intro/frame_$(printf %05d 100).png" "$OUT_DIR/keyframe.png"
 
 ls -la "$MOVIES_DIR"/MenuLoop.webm "$MOVIES_DIR"/Intro.webm "$MOVIES_DIR"/MenuLoop.mp4 "$MOVIES_DIR"/Intro.mp4
 echo "Loop $(seconds $((LOOP_FRAMES - FADE_FRAMES)))s, intro ${INTRO_SECONDS}s"
+
+# The README's hero clip and stills, from this take (only a full-size take replaces them).
+if [[ "$RES" == "$FULL_RES" ]]; then
+    "$SCRIPT_DIR/make-readme-media.sh"
+fi

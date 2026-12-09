@@ -15,8 +15,10 @@
 #   RES=960x540 scripts/render-menu-video.sh     # a quick look; writes into Saved/MenuVideo only
 #   SKIP_CAPTURE=1 scripts/render-menu-video.sh  # re-encode the last take
 #
-# A full-size take also runs scripts/make-readme-media.sh, which cuts docs/media/ (the README hero
-# clip and stills) from it; run that alone to recut them from the last take.
+#   scripts/render-menu-video.sh --stills        # only the README stills' takes, then cut them
+#
+# A full-size take also films the README stills' takes and runs scripts/make-readme-media.sh, which
+# cuts docs/media/ (the README hero clip and stills); run that alone to recut them from the last take.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,6 +67,20 @@ SEND=(
     "445 kitesurf.Input 0 0 0 0 0"
 )
 
+# The tricks, shared by the video clips and the README stills (each clip's comment says what they do).
+LOOP_TRANSITION=(
+    "380 kitesurf.HoldKite 15"
+    "430 kitesurf.HoldKite off"
+    "430 kitesurf.Input 1 0 0 0 1"
+    "475 kitesurf.Input 1 0 -1 0 1"
+    "500 kitesurf.Input 0 0 -1 0 0"
+    "520 kitesurf.HoldKite -45"
+    "520 kitesurf.Input 0 0 0 0 0"
+)
+MEGALOOP=("455 kitesurf.Input -1 0 0 0 1" "492 kitesurf.Input 0 0 0 0 0")
+SUPERMAN=("470 kitesurf.Trick 1 1 0 0 1" "560 kitesurf.Trick 0 0 0 0 0")
+HELI=("545 kitesurf.Input -1 0 0 0 1" "625 kitesurf.Input 0 0 0 0 0")
+
 # Each clip sets CLIP_START and CLIP_FRAMES (the frames filmed) and CLIP (its inputs and shots).
 clip_cruise() {
     CLIP_START=150 CLIP_FRAMES=120
@@ -80,14 +96,8 @@ clip_looptransition() {
         # A kite loop on the water that turns the rider onto the other tack, throwing spray: the kite
         # lifted high first (a loop from low puts it in the water), then the bar held towards its own
         # side loops it down through the power zone while the rider carves round.
+        "${LOOP_TRANSITION[@]}"
         "415 kitesurf.Shot Orbit"
-        "380 kitesurf.HoldKite 15"
-        "430 kitesurf.HoldKite off"
-        "430 kitesurf.Input 1 0 0 0 1"
-        "475 kitesurf.Input 1 0 -1 0 1"
-        "500 kitesurf.Input 0 0 -1 0 0"
-        "520 kitesurf.HoldKite -45"
-        "520 kitesurf.Input 0 0 0 0 0"
     )
 }
 clip_send() {
@@ -105,9 +115,8 @@ clip_megaloop() {
         # sent dives it to 18 deg through the power zone and yanks the rider on up to 17.9 m. The
         # bar is centred at 314 deg, so the recogniser names it a straight air, and it is stomped;
         # held to the full turn the kite goes on into the water.
+        "${MEGALOOP[@]}"
         "390 kitesurf.Shot Orbit"
-        "455 kitesurf.Input -1 0 0 0 1"
-        "492 kitesurf.Input 0 0 0 0 0"
     )
 }
 clip_superman() {
@@ -115,9 +124,8 @@ clip_superman() {
     CLIP=("${SEND[@]}"
         # A board-off: both hands on the board with the zone stick to the nose, a superman held for
         # 2.75 s near the apex and caught for a clean landing.
+        "${SUPERMAN[@]}"
         "390 kitesurf.Shot Side"
-        "470 kitesurf.Trick 1 1 0 0 1"
-        "560 kitesurf.Trick 0 0 0 0 0"
     )
 }
 clip_heliloop() {
@@ -126,10 +134,35 @@ clip_heliloop() {
         # A double heli loop (docs/jumping.md, Heli loops): from the top of the jump the bar held
         # full the way the kite was sent for two turns spins the kite over the rider and floats
         # them down: 10.6 s in the air, stomped at 2.3 g at about frame 735.
+        "${HELI[@]}"
         "500 kitesurf.Shot Orbit"
-        "545 kitesurf.Input -1 0 0 0 1"
-        "625 kitesurf.Input 0 0 0 0 0"
     )
+}
+# The README stills (scripts/make-readme-media.sh picks one frame of each): the same ride and tricks,
+# filmed with the Photo camera (kitesurf.Shot Photo <distance m> <azimuth deg> <height m> <fov deg>
+# [aim up the lines 0..1] [aim raise m] [height from the water 0|1]), a still photographer's place
+# relative to the rider on the axes the shot starts on: azimuth 0 is the side away from the kite,
+# +90 the way the rider is going. Each take is a short burst around the trick's peak.
+STILL_CLIPS=(still_carve still_air still_kiteloop still_superman still_heli)
+clip_still_carve() {
+    CLIP_START=472 CLIP_FRAMES=20
+    CLIP=("${LOOP_TRANSITION[@]}" "415 kitesurf.Shot Photo 16 150 1 40 0 0.5 1")
+}
+clip_still_air() {
+    CLIP_START=498 CLIP_FRAMES=20
+    CLIP=("${SEND[@]}" "390 kitesurf.Shot Photo 9 120 -4 75 0 -1.5 0")
+}
+clip_still_kiteloop() {
+    CLIP_START=478 CLIP_FRAMES=20
+    CLIP=("${SEND[@]}" "${MEGALOOP[@]}" "440 kitesurf.Shot Photo 9 35 -3 65 0.15 -2 0")
+}
+clip_still_superman() {
+    CLIP_START=478 CLIP_FRAMES=20
+    CLIP=("${SEND[@]}" "${SUPERMAN[@]}" "440 kitesurf.Shot Photo 9 20 -2 62 0.3 0 0")
+}
+clip_still_heli() {
+    CLIP_START=576 CLIP_FRAMES=20
+    CLIP=("${SEND[@]}" "${HELI[@]}" "540 kitesurf.Shot Photo 7 -60 -3 85 0.2 0 0")
 }
 clip_intro() {
     # Circling the rider through the big jump, under the title.
@@ -182,17 +215,42 @@ film_take() {
 }
 
 # CLIPS films only some, e.g. CLIPS="airloop" while working one out; the videos are encoded only
-# when every clip has been filmed.
-CLIPS=(${CLIPS:-${LOOP_CLIPS[*]} intro})
+# when every clip has been filmed. --stills films only the README stills' takes.
+STILLS_ONLY=""
+if [[ "${1:-}" == --stills ]]; then
+    STILLS_ONLY=1
+    CLIPS="${STILL_CLIPS[*]}"
+fi
+CLIPS=(${CLIPS:-${LOOP_CLIPS[*]} intro ${STILL_CLIPS[*]}})
 LOOP_FRAMES=0
-for name in "${LOOP_CLIPS[@]}" intro; do
+for name in "${LOOP_CLIPS[@]}" intro "${STILL_CLIPS[@]}"; do
     "clip_$name"
     if [[ " ${CLIPS[*]} " == *" $name "* && -z "${SKIP_CAPTURE:-}" ]]; then
         echo "=== Filming $name: $CLIP_FRAMES frames at $RES ==="
         film_take "$name" "$CLIP_FRAMES" "${CLIP[@]}" "$CLIP_START kitesurf.CaptureFrames $CLIP_FRAMES $name"
     fi
-    [[ "$name" == intro ]] && INTRO_FRAMES=$CLIP_FRAMES || LOOP_FRAMES=$((LOOP_FRAMES + CLIP_FRAMES))
+    case "$name" in
+        intro) INTRO_FRAMES=$CLIP_FRAMES ;;
+        still_*) ;;
+        *) LOOP_FRAMES=$((LOOP_FRAMES + CLIP_FRAMES)) ;;
+    esac
 done
+if [[ -n "$STILLS_ONLY" ]]; then
+    for name in "${STILL_CLIPS[@]}"; do "clip_$name"; check_take "$name" "$CLIP_FRAMES"; done
+    if [[ "$RES" == "$FULL_RES" ]]; then
+        "$SCRIPT_DIR/make-readme-media.sh" --stills
+    fi
+    exit 0
+fi
+# Encode only when this run filmed some of the videos' clips (or re-encodes with SKIP_CAPTURE).
+if [[ -z "${SKIP_CAPTURE:-}" && " ${CLIPS[*]} " != *" intro "* ]]; then
+    filmed_video=""
+    for name in "${LOOP_CLIPS[@]}"; do [[ " ${CLIPS[*]} " == *" $name "* ]] && filmed_video=1; done
+    if [[ -z "$filmed_video" ]]; then
+        echo "Filmed ${CLIPS[*]}; no video clip among them, so not encoding."
+        exit 0
+    fi
+fi
 for name in "${LOOP_CLIPS[@]}" intro; do
     if (( $(find "$OUT_DIR/$name" -name 'frame_*.png' 2>/dev/null | wc -l) == 0 )); then
         echo "Filmed ${CLIPS[*]}; the videos need every clip, so not encoding."

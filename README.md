@@ -28,10 +28,11 @@ M2 iPad or newer), **macOS** and **Linux**.
   held like a bar.
 
 <p>
-  <img src="docs/media/carve.jpg" alt="A kite loop on the water: the rider carves onto the other tack in a fan of spray" width="24%">
-  <img src="docs/media/megaloop.jpg" alt="A kite loop from high in a big jump, the kite diving through the power zone below the rider" width="24%">
-  <img src="docs/media/superman.jpg" alt="A superman board-off high in the air, the board held out at arm's length" width="24%">
-  <img src="docs/media/heli-loop.jpg" alt="A heli loop: the kite spins over the rider and floats them down" width="24%">
+  <img src="docs/media/carve.jpg" alt="A carve in a fan of spray, the rider three-quarter on to the camera at water level" width="19%">
+  <img src="docs/media/big-air.jpg" alt="The top of a 16 m jump, the rider high above the sea with the horizon below" width="19%">
+  <img src="docs/media/megaloop.jpg" alt="A kite loop in the air: the kite dives vertically beside the rider, the sea far below" width="19%">
+  <img src="docs/media/superman.jpg" alt="A superman board-off high in the air under the kite, the board held out at arm's length" width="19%">
+  <img src="docs/media/heli-loop.jpg" alt="A heli loop: the kite spins on its side over the rider, who hangs on the lines" width="19%">
 </p>
 
 The videos and pictures are filmed in the game itself (`scripts/render-menu-video.sh`).

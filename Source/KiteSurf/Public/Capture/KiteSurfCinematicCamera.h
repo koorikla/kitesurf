@@ -29,7 +29,30 @@ enum class EKiteSurfShot : uint8
 	/** From a kite's height over the sand nearest the rider (a sandbar or an island), looking down at its beach and shallows; the chase view when the spot has none. */
 	Shallows,
 	/** Two metres under the rest water level behind and beside the rider, looking up at the board: for checking the underwater tint and fog (UOceanSurfaceComponent). */
-	Underwater
+	Underwater,
+	/** A still photographer's camera set up from FKiteSurfPhotoSetup (kitesurf.Shot Photo ...): the README stills. */
+	Photo
+};
+
+/**
+ * Where the Photo shot stands, relative to the rider, on axes fixed when the shot starts (so a carve
+ * or a loop does not swing the camera round with the rider's heading).
+ */
+struct FKiteSurfPhotoSetup
+{
+	/** From the rider, horizontally (m). */
+	float DistanceM = 14.0f;
+	/** Round the rider from the side away from the kite (0) towards the way the rider was going (+90), deg. */
+	float AzimuthDeg = 0.0f;
+	/** Above the rider, or above the water with bHeightFromWater (m). */
+	float HeightM = 2.0f;
+	/** Horizontal field of view (deg). */
+	float FieldOfViewDeg = 40.0f;
+	/** Aims this far up the lines from the rider towards the kite (0 the rider, 1 the kite). */
+	float AimUpLines = 0.0f;
+	/** Then this far up or down from there (m). */
+	float AimRaiseM = 0.0f;
+	bool bHeightFromWater = false;
 };
 
 /** Where the camera is and what it looks at for one frame of a shot. */
@@ -71,6 +94,16 @@ public:
 	static FKiteSurfShotFrame ComputeShotFrame(EKiteSurfShot Shot, const FVector& RiderLocation, const FVector& RiderVelocity,
 		const FVector& KiteLocation, float ShotSeconds, const FVector& ShotAnchor, float WaterZ);
 
+	/** Where the Photo shot puts the camera; Heading and Upwind are the axes fixed when it started. All in cm. */
+	static FKiteSurfShotFrame ComputePhotoFrame(const FKiteSurfPhotoSetup& Setup, const FVector& RiderLocation, const FVector& KiteLocation,
+		const FVector& Heading, const FVector& Upwind, float WaterZ);
+
+	/** Reads "<distance m> <azimuth deg> <height m> <fov deg> [aim up lines 0..1] [aim raise m] [water 0|1]"; false if a number is missing. */
+	static bool ParsePhotoSetup(const TArray<FString>& Args, FKiteSurfPhotoSetup& OutSetup);
+
+	/** The next Photo shot's setup. */
+	void SetPhotoSetup(const FKiteSurfPhotoSetup& InSetup) { PhotoSetup = InSetup; }
+
 	/** The Wide and Low shots' height above the wave under the camera, at least (cm). */
 	static constexpr float MinClearanceAboveWaterCm = 120.0f;
 	/** Location lifted, if it must be, to MinClearanceAboveWaterCm over WaterZAtCamera. */
@@ -97,4 +130,7 @@ private:
 	FVector SmoothedLocationOffset = FVector::ZeroVector;
 	FVector SmoothedLookAtOffset = FVector::ZeroVector;
 	float SmoothedFieldOfViewDeg = 70.0f;
+	FKiteSurfPhotoSetup PhotoSetup;
+	FVector PhotoHeading = FVector::RightVector;
+	FVector PhotoUpwind = FVector::BackwardVector;
 };

@@ -2,6 +2,8 @@
 
 <img src="art/logo/kitesurf-logo.png" alt="KiteSurf" width="520">
 
+<img src="docs/media/hero.webp" alt="In-game footage: a rider loads the edge, pops off the water and loops the kite at the top of a big jump over turquoise water" width="960">
+
 A big air kitesurfing game: huge jumps, kite loops, megaloops, grabs, rotations and board-offs,
 scored like a contest. The kite is simulated (lines, window, power and stalls) and tuned for an
 arcade feel. You should feel the pull of the kite, pop with one button, and land soft or crash.
@@ -24,6 +26,15 @@ M2 iPad or newer), **macOS** and **Linux**.
   several riders.
 - **Controls.** Touch with phone-tilt steering, a gamepad, a keyboard, or a motion controller
   held like a bar.
+
+<p>
+  <img src="docs/media/carve.jpg" alt="A kite loop on the water: the rider carves onto the other tack in a fan of spray" width="24%">
+  <img src="docs/media/megaloop.jpg" alt="A kite loop from high in a big jump, the kite diving through the power zone below the rider" width="24%">
+  <img src="docs/media/superman.jpg" alt="A superman board-off high in the air, the board held out at arm's length" width="24%">
+  <img src="docs/media/heli-loop.jpg" alt="A heli loop: the kite spins over the rider and floats them down" width="24%">
+</p>
+
+The videos and pictures are filmed in the game itself (`scripts/render-menu-video.sh`).
 
 ## Controls
 

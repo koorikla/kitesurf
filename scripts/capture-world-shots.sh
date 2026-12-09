@@ -31,7 +31,7 @@
 # --compare <a> <b> pairs the images of two sets by map, preset and shot and writes
 # Saved/WorldShots/compare_<a>_vs_<b>/<map>_<preset>_<shot>.png (a on the left) and a contact sheet
 # per map and preset. A set is a label in Saved/WorldShots, or a path with the label as its last part
-# (/home/me/shots/audit-1bc6ab7/audit) for a set kept elsewhere.
+# (~/shots/audit-1bc6ab7/audit) for a set kept elsewhere.
 #
 # KITESURF_SHOT_MAPS="L_OpenWater /Game/Dev/L_X" limits or changes the maps.
 # KITESURF_EXTRA_CMDS="kitesurf.WaterFx 0" runs extra console commands at the start of every run (here: the

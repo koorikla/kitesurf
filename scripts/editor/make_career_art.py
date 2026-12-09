@@ -10,10 +10,14 @@ that every character and postcard has its texture.
 import glob
 import os
 import subprocess
+import sys
 
 import unreal
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+import import_paths  # noqa: E402
+
 DEST = '/Game/Textures/Career'
 
 print('=== Drawing and importing career art ===')
@@ -50,6 +54,6 @@ for path in files:
     texture.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_UI)
     texture.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     texture.set_editor_property('never_stream', True)
-    unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
+    import_paths.scrub_and_save(texture)
     print(f'Imported {name}: {texture.blueprint_get_size_x()} x {texture.blueprint_get_size_y()}')
 print(f'=== Finished career art: {len(files)} textures ===')

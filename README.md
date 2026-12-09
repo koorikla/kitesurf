@@ -13,8 +13,8 @@ M2 iPad or newer), **macOS** and **Linux**.
 
 ## What's in it
 
-- **Big air.** Load the edge, send the kite and pop. A jump goes from a hop to 11 m in 30 kn, and
-  storm winds go higher. In the air you can loop the kite (kite loops, megaloops, contra and
+- **Big air.** Load the edge, send the kite and pop. A jump goes from a hop to 14 to 18 m in 30 kn
+  on the 9 m kite, with 6.5 s or more in the air, and storm winds go higher. In the air you can loop the kite (kite loops, megaloops, contra and
   S-loops, heli loops), grab, spin, roll, flip and take the board off.
 - **Tricks and scoring.** Every jump is named and graded ("Megaloop back roll, Stomped"). There
   are best-three sessions and GKA-style freestyle heats.

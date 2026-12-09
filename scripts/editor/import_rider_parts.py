@@ -23,6 +23,7 @@ import unreal
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
+import import_paths  # noqa: E402
 import rider_meshes  # noqa: E402
 
 unreal.log('=== Importing riders ===')
@@ -53,6 +54,7 @@ def import_asset(filename, destination_path, destination_name):
     asset = editor_assets.load_asset(f'{destination_path}/{destination_name}')
     if not asset:
         raise RuntimeError(f'Import of {filename} did not produce {destination_path}/{destination_name}')
+    import_paths.scrub(asset)   # saved by the caller
     return asset
 
 
@@ -241,6 +243,7 @@ for asset_name, gltf_path in gltf_paths.items():
             raise RuntimeError(f'{asset_name} slot {index} is named {slot_name!r}, which has no rider material')
         slots.append(unreal.SkeletalMaterial(material_interface=materials[slot_name], material_slot_name=slot_name))
     mesh.set_editor_property('materials', slots)
+    import_paths.scrub(mesh)
     editor_assets.save_loaded_asset(mesh, only_if_is_dirty=False)
     editor_assets.save_loaded_asset(skeleton, only_if_is_dirty=False)
     variant = asset_name[len('SK_Rider'):].lower()

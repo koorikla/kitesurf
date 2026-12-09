@@ -7,13 +7,14 @@ engine reads it as a loose file, and the menu background into Saved/MenuArt, fro
 imported as /Game/Textures/T_MenuBackground for the menus to draw.
 """
 import os
-import shutil
 import subprocess
-import tempfile
+import sys
 
 import unreal
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+import import_paths  # noqa: E402
 
 print('=== Drawing and importing menu art ===')
 
@@ -21,12 +22,8 @@ art_dir = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.p
 subprocess.run([os.path.join(SCRIPT_DIR, 'make_splash.sh'), art_dir], check=True)
 
 task = unreal.AssetImportTask()
-# The texture records the file it came from (its import data and the factory's name), and the
-# repository is public: import a copy from a neutral temporary directory, not from inside the
-# user's checkout, so no home directory or user name goes into the asset.
-import_dir = tempfile.mkdtemp(prefix='kitesurf-menu-art-')
-shutil.copy(os.path.join(art_dir, 'menu_background.png'), import_dir)
-task.set_editor_property('filename', os.path.join(import_dir, 'menu_background.png'))
+# The texture records the file it came from; import_paths.scrub keeps that repository-relative.
+task.set_editor_property('filename', os.path.join(art_dir, 'menu_background.png'))
 task.set_editor_property('destination_path', '/Game/Textures')
 task.set_editor_property('destination_name', 'T_MenuBackground')
 task.set_editor_property('replace_existing', True)
@@ -44,7 +41,6 @@ texture.set_editor_property('compression_settings', unreal.TextureCompressionSet
 texture.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_UI)
 texture.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
 texture.set_editor_property('never_stream', True)
-unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
+import_paths.scrub_and_save(texture)
 print(f'Imported T_MenuBackground: {texture.blueprint_get_size_x()} x {texture.blueprint_get_size_y()}, sRGB {texture.get_editor_property("srgb")}')
-shutil.rmtree(import_dir, ignore_errors=True)
 print('=== Finished menu art ===')

@@ -31,6 +31,10 @@ jobs:
         # Saved/ goes too, so a stale test report or screenshot cannot pass for this run's.
         run: git clean -ffdx -e /Binaries/ -e /Intermediate/ -e /DerivedDataCache/
 
+      - name: No local paths in committed files
+        # The repository is public: no /home/<name> or /Users/<name> in assets or text.
+        run: scripts/check-no-local-paths.sh
+
       - name: Build KiteSurfEditor
         run: scripts/build.sh Development
 

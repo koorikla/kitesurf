@@ -17,6 +17,7 @@ import unreal
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 import generate_mesh_objs  # noqa: E402
+import import_paths  # noqa: E402
 import kite_meshes  # noqa: E402
 import kite_textures  # noqa: E402
 
@@ -52,7 +53,7 @@ def import_file(filename, destination_path, destination_name):
     asset = unreal.EditorAssetLibrary.load_asset(f'{destination_path}/{destination_name}')
     if not asset:
         raise RuntimeError(f'Import of {filename} did not produce {destination_path}/{destination_name}')
-    unreal.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False)
+    import_paths.scrub_and_save(asset)
     print(f'Imported {destination_name}: {asset}')
     return asset
 

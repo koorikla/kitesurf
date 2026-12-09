@@ -66,7 +66,7 @@ A redirect before landing (`docs/physics/plan-3.md` item 2: the assist flying th
 ### Heli loops
 A loop flown after the apex with the kite high spins over the rider like a rotor: it holds their fall, softens the landing and, held, chains into a double or triple heli (`docs/research.md`: pros chain them for hang time). The physics alone gives nothing here (the kite looping across the top pulls about what the overhead hold does), so this is an arcade assist on `UKiteComponent`, every number an **estimate**:
 
-- **Float** (`HeliFloatMaxAccelMS2` 10 m/s^2, 0 turns float and carry off): while an air loop turns after the apex with the kite at `HeliFloatMinElevationDeg` (30 deg) or more above the rider, their vertical speed is steered towards `HeliFloatRiseMS` (+1 m/s, a small lift bump while more than `HeliFloatApexMarginCm`, 1 m, under the apex; 0 within it) at `HeliFloatGainPerS` (10 /s), building up over `HeliFloatRampSeconds` (0.3 s). The rider never goes above the jump's apex.
+- **Float** (`HeliFloatMaxAccelMS2` 10 m/s^2, 0 turns float and carry off): while an air loop begun after the apex turns (the full bar reached the kite after the rider started down; a loop the bar went over for in the climb is a power-zone loop and keeps its yank, `KiteSurf.Feel.AirLoopCompletes`) with the kite at `HeliFloatMinElevationDeg` (30 deg) or more above the rider, their vertical speed is steered towards `HeliFloatRiseMS` (+1 m/s, a small lift bump while more than `HeliFloatApexMarginCm`, 1 m, under the apex; 0 within it) at `HeliFloatGainPerS` (10 /s), building up over `HeliFloatRampSeconds` (0.3 s). The rider never goes above the jump's apex.
 - **Chaining** (`HeliFloatChainShare` 0.65): each further heli turn in the same flight floats 0.65 of the one before (1, 0.65, 0.42), and the kite sinks a little lower each turn, where the float gives way at 30 deg: the extra is bounded and there is no hover. The bar kept full keeps the kite looping.
 - **Carry** (`HeliCarrySinkMS` 3 m/s, `HeliCarrySeconds` 2 s, `HeliCarryFadeSeconds` 1 s): after each completed heli turn the sink is held to 3 m/s, so a heli finished up to about 2 s before the water lands softly.
 - The pawn applies it as an upward force with the rider's mass (`GetHeliFloatAccelCmS2`), counts turns (`GetHeliTurns`, whole loops after the apex, 345 deg as the loop records count them) and plays a haptic pulse per turn. A heli begun too late (0.6 s before the water) never comes round: no turn, no carry, no hang time (`KiteSurf.Feel.HeliLoopSoftLanding`).
@@ -78,12 +78,13 @@ Measured on the 9 m^2 (`KiteSurf.Feel.HeliLoopExtendsHangTime`, `HeliLoopsDimini
 | | 20 kn airtime | sink, g at touchdown | 30 kn airtime | sink, g at touchdown |
 | :--- | :--- | :--- | :--- | :--- |
 | No loop | 3.78 s (apex 6.7 m) | 5.5 m/s, 4.4 g | 6.52 s (apex 14.4 m) | 5.7 m/s, 4.7 g |
+| One heli, float off (as before) | 4.07 s | 3.3 m/s, 2.3 g | 7.22 s | 6.9 m/s, 6.5 g |
 | One heli from the apex | 4.97 s (+1.19) | 3.3 m/s, 2.2 g | 8.37 s (+1.85) | 7.7 m/s, 7.6 g (ends 4 s up) |
 | Two | 6.07 s (+1.10 more) | 3.8 m/s, 2.6 g | 8.98 s (+0.61 more) | 5.3 m/s, 4.2 g |
 | Three | 6.30 s (+0.23 more) | 2.2 m/s, 1.5 g | 8.72 s | 3.1 m/s, 2.1 g ("Double heli loop + kiteloop": the third turn dips under 25 deg) |
 | One heli begun lower (5.5 m in 20 kn, 7 m in 30) | | 3.0 to 3.3 m/s, 2.0 to 2.2 g, clean | | |
 
-A single heli from a 14 m apex in 30 kn ends 4 s before the water and lands harder than no loop (the kite has to climb back to 12 after it): the heli that saves a landing is the one flown on the way down, which is the skill.
+A single heli from a 14 m apex in 30 kn ends 4 s before the water and lands harder than no loop, as it did before the float (6.5 g; the kite has to climb back to 12 after it): the heli that saves a landing is the one flown on the way down, which is the skill.
 
 ### Landing Evaluation & Crash Recovery
 Upon coming down to the water (sinking into it relative to its surface, which on a swell may be rising, and within 10 cm of it; `docs/physics/plan-2.md` item 4, `docs/physics/research.md` 3.4):

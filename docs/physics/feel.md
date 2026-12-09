@@ -870,15 +870,20 @@ landing: an arcade assist on `UKiteComponent` (`HeliFloatMaxAccelMS2` and the re
 
 | | 20 kn before | 20 kn after | 30 kn before | 30 kn after |
 | :--- | :--- | :--- | :--- | :--- |
-| Airtime, no loop | 3.78 s | 3.78 s | 6.52 s | 6.52 s |
-| One heli | about the same jump (the loop held nothing up) | 4.97 s | about the same | 8.37 s |
-| Two helis | named "Heli loop + kiteloop" | 6.07 s, "Double heli loop" | named "Heli loop + kiteloop" | 8.98 s, "Double heli loop" |
-| Three helis | | 6.30 s, "Triple heli loop" | | 8.72 s |
+| Airtime, no loop | 3.78 s (apex 6.7 m) | 3.78 s | 6.52 s (apex 14.4 m) | 6.52 s |
+| One heli from the apex | 4.07 s | 4.97 s | 7.22 s | 8.37 s |
+| Two helis | 4.07 s (lands before the second) | 6.07 s | 6.80 s | 8.98 s |
+| Three helis | 4.07 s | 6.30 s | 6.22 s | 8.72 s |
 | Touchdown, no loop | 5.5 m/s, 4.4 g | same | 5.7 m/s, 4.7 g | same |
-| Touchdown, heli on the way down | 5.0 to 5.5 g (docs/jumping.md) | 3.0 to 3.3 m/s, 2.0 to 2.2 g, clean | | 3.2 m/s, 2.2 g, stomped |
+| Touchdown, one heli from the apex | 3.3 m/s, 2.3 g | 3.3 m/s, 2.2 g | 6.9 m/s, 6.5 g | 7.7 m/s, 7.6 g |
+| Touchdown, two helis | 3.3 m/s, 2.3 g | 3.8 m/s, 2.6 g | 6.7 m/s, 6.1 g | 5.3 m/s, 4.2 g |
+| Touchdown, one heli begun on the way down (5.5 m, 7 m) | | 3.1 m/s, 2.1 g | | 3.2 m/s, 2.2 g, stomped |
 
-The "before" column for the helis is the float switched off (`HeliFloatMaxAccelMS2` 0), which
-is the code before this change. Each heli adds less: 1.18, 1.10 and 0.23 s in 20 kn. Floors in
+"Before" is the same build with `HeliFloatMaxAccelMS2` 0 (float and carry off), which flies
+the loop as the code before this change did. Each heli now adds less than the last: 1.18, 1.10
+and 0.23 s in 20 kn. In 30 kn a single heli from the 14 m apex ends 4 s before the water and
+lands harder than no loop, as it already did (6.5 g before): the heli that saves the landing is
+the one flown on the way down. Floors in
 the tests: one heli adds 1.0 s or more in 20 kn and 0.5 s in 30; a heli ending 1.5 s or less
 before the water lands at 4 m/s or less, 1 g or more under no loop, clean or stomped.
 

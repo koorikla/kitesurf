@@ -1348,6 +1348,11 @@ protected:
 	float HeliApexCm = 0.0f;
 	/** The rider has started down in this flight: helis float only after the apex. */
 	bool bHeliPastApex = false;
+	/** The loop in progress began after the apex (a heli), and whether the kite was looping at the last heli step. */
+	bool bHeliLoopBegunPastApex = false;
+	bool bHeliWasLooping = false;
+	/** Seconds since the rider started down in this flight. */
+	float HeliSecondsPastApex = 0.0f;
 	/** Heli turns completed in this flight, the degrees turned towards the next, and how long the current one has qualified (s). */
 	int32 HeliTurns = 0;
 	float HeliTurnDeg = 0.0f;

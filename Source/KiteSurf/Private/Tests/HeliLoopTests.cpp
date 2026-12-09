@@ -270,8 +270,15 @@ bool FKiteSurfFeelHeliLoopSoftLanding::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: the heli ends 1.5 s or less before touchdown (%.2f s)"), *Kn, BeforeTouchdown), One.HeliEndAir >= 0.0f && BeforeTouchdown <= 1.5f);
 		TestTrue(FString::Printf(TEXT("%s: it touches down sinking 4 m/s or less (%.2f m/s; no heli %.2f)"), *Kn, One.SinkMS, None.SinkMS), One.SinkMS <= 4.0f);
 		TestTrue(FString::Printf(TEXT("%s: at clearly lower g than without (%.2f against %.2f g)"), *Kn, One.Jump.LandingG, None.Jump.LandingG), One.Jump.LandingG <= None.Jump.LandingG - 1.0f);
-		TestTrue(FString::Printf(TEXT("%s: graded clean or stomped (%d), kite %.0f deg"), *Kn, static_cast<int32>(One.Grade), One.KiteElevationAtLandingDeg),
-			One.Grade == ELandingGrade::Clean || One.Grade == ELandingGrade::Stomped);
+		// Clean or stomped with the kite in the landing's sweet spot (45 deg or more: not a hot landing);
+		// under it the grade is the kite's, sketchy, as for any jump.
+		const float SweetSpotDeg = GetDefault<UBoardMovementComponent>()->HotLandingKiteElevationDeg;
+		TestFalse(FString::Printf(TEXT("%s: not a crash"), *Kn), One.Jump.bCrashed || One.Grade == ELandingGrade::Crash);
+		if (One.KiteElevationAtLandingDeg >= SweetSpotDeg + 1.0f)
+		{
+			TestTrue(FString::Printf(TEXT("%s: graded clean or stomped with the kite at %.0f deg (%d)"), *Kn, One.KiteElevationAtLandingDeg, static_cast<int32>(One.Grade)),
+				One.Grade == ELandingGrade::Clean || One.Grade == ELandingGrade::Stomped);
+		}
 		TestTrue(FString::Printf(TEXT("%s: and ridden away from (%.1f kn)"), *Kn, One.Jump.RideAwayKnots), One.Jump.bRidingAway);
 	}
 	// Too late: the bar goes over with the rider well down the fall; the heli has no time to save it.

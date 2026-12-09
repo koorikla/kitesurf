@@ -1658,6 +1658,9 @@ void UKiteComponent::StepHeliFloat(float StepSeconds, const FVector& RiderVeloci
 	{
 		HeliApexCm = 0.0f;
 		bHeliPastApex = false;
+		bHeliWasLooping = false;
+		bHeliLoopBegunPastApex = false;
+		HeliSecondsPastApex = 0.0f;
 		HeliTurns = 0;
 		HeliTurnDeg = 0.0f;
 		HeliQualifiedSeconds = 0.0f;
@@ -1669,11 +1672,22 @@ void UKiteComponent::StepHeliFloat(float StepSeconds, const FVector& RiderVeloci
 	HeliApexCm = FMath::Max(HeliApexCm, HeightCm);
 	const float VzCmS = static_cast<float>(RiderVelocity.Z);
 	bHeliPastApex = bHeliPastApex || VzCmS < 0.0f;
+	HeliSecondsPastApex = bHeliPastApex ? HeliSecondsPastApex + Dt : 0.0f;
 	SecondsSinceHeliTurn += Dt;
 
-	// A heli: a loop flown after the apex; it floats the rider while the kite is high over them.
-	const bool bHeli = bLooping && bHeliPastApex && GetElevationDeg() >= HeliFloatMinElevationDeg;
-	if (bLooping && bHeliPastApex)
+	// A heli: a loop begun after the apex (as TrickRecognition names one); it floats the rider while
+	// the kite is high over them. A loop begun on the way up and still turning after the apex is a
+	// kite loop and keeps its pull (KiteSurf.Feel.AirLoopCompletes).
+	if (bLooping && !bHeliWasLooping)
+	{
+		// Asked for on the way down: the full bar reached the kite after the apex. A loop the bar
+		// went over for while the rider was still climbing is a power-zone loop, however late it turns.
+		bHeliLoopBegunPastApex = bHeliPastApex && HeliSecondsPastApex >= AirFullBarSeconds - KINDA_SMALL_NUMBER;
+	}
+	bHeliWasLooping = bLooping;
+	const bool bHeliLoop = bLooping && bHeliLoopBegunPastApex;
+	const bool bHeli = bHeliLoop && GetElevationDeg() >= HeliFloatMinElevationDeg;
+	if (bHeliLoop)
 	{
 		HeliQualifiedSeconds += bHeli ? Dt : 0.0f;
 		HeliTurnDeg += FMath::Abs(LastStepTurnDeg);

@@ -77,11 +77,29 @@ TArray<FTrickLoop> TrickRecognition::ClassifyLoops(const TArray<FJumpLoop>& Loop
 		const ETrickLoopKind Kind = ClassifyLoop(Loops[Index], Settings);
 		if (Kind == ETrickLoopKind::HeliLoop)
 		{
-			FTrickLoop Loop;
-			Loop.Kind = Kind;
-			Loop.bContra = IsContraLoop(Kite);
-			Result.Add(Loop);
-			++Index;
+			// Helis chained one way, back to back (the bar kept full), are one double or triple heli:
+			// every entry takes the first one's contra so the name counts them together.
+			int32 Last = Index;
+			while (Last + 1 < Count)
+			{
+				const FJumpLoop& Next = Loops[Last + 1];
+				if (!Next.Loop.bCompleted || Next.Loop.Direction != Kite.Direction
+					|| GapSeconds(Last, Last + 1) > Settings.ChainMaxGapSeconds
+					|| Next.StartSinceApexSeconds <= 0.0f || Next.Loop.MinElevationDeg < Settings.HeliChainMinElevationDeg)
+				{
+					break;
+				}
+				++Last;
+			}
+			const bool bContra = IsContraLoop(Kite);
+			for (int32 Member = Index; Member <= Last; ++Member)
+			{
+				FTrickLoop Loop;
+				Loop.Kind = Kind;
+				Loop.bContra = bContra;
+				Result.Add(Loop);
+			}
+			Index = Last + 1;
 			continue;
 		}
 

@@ -28,6 +28,13 @@ struct FTrickScoringSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Tricks")
 	float ContraOrSLoopBonus = 0.3f;
 
+	/**
+	 * Technicality per heli loop (docs/tricks.md): a heli's kite stays high, so lowness pays it
+	 * nothing as extremity; this pays the rotor skill, so a double heli scores above a single. Estimate.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Tricks")
+	float HeliLoop = 0.2f;
+
 	/** Technicality per inversion. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Tricks")
 	float Inversion = 0.4f;

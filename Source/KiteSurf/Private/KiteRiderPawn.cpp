@@ -1239,6 +1239,18 @@ void AKiteRiderPawn::StepSimulation(float StepSeconds)
 	if (Kite && BoardMovement)
 	{
 		BoardMovement->AddExternalForce(Kite->GetLineForce());
+		// The heli float (UKiteComponent::HeliFloatMaxAccelMS2): a heli loop after the apex holds the fall.
+		BoardMovement->AddExternalForce(FVector(0.0f, 0.0f, BoardMovement->MassKg * Kite->GetHeliFloatAccelCmS2()));
+	}
+	if (Kite)
+	{
+		// A pulse for every heli turn completed.
+		const int32 HeliTurns = Kite->GetHeliTurns();
+		if (HeliTurns > LastHeliTurns)
+		{
+			PlayHaptic(0.45f, 0.12f, false);
+		}
+		LastHeliTurns = HeliTurns;
 	}
 	// The flip's arms in and the tantrum's back hand (T3.3), which the bar reads.
 	StepFreestyleHands();

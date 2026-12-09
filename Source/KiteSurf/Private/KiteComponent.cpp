@@ -124,6 +124,16 @@ UKiteComponent::UKiteComponent()
 	DownwindDriveLowElevationDeg = 20.0f;
 	DownwindDriveHighElevationDeg = 30.0f;
 	AirLoopCatchWindM = 21.0f;
+	HeliFloatMaxAccelMS2 = 10.0f;
+	HeliFloatMinElevationDeg = 30.0f;
+	HeliFloatRiseMS = 1.0f;
+	HeliFloatApexMarginCm = 100.0f;
+	HeliFloatGainPerS = 10.0f;
+	HeliFloatRampSeconds = 0.3f;
+	HeliFloatChainShare = 0.65f;
+	HeliCarrySinkMS = 3.0f;
+	HeliCarrySeconds = 2.0f;
+	HeliCarryFadeSeconds = 1.0f;
 	AirLoopMinSteeringFlowMS = 18.0f;
 	AirLoopRoundBeforeWaterSeconds = 0.18f;
 	AirLoopMaxHurry = 1.5f;
@@ -1530,6 +1540,7 @@ void UKiteComponent::StepKite(float StepSeconds)
 	const float BarAtKite = GetRecordedSteer(BarReadSeconds);
 	FVector Wind = GetWindAt(KiteWorldPosition);
 	SecondsSinceAirLoop = !bRiderAirborne ? 1000.0f : (bLooping ? 0.0f : SecondsSinceAirLoop + FMath::Max(StepSeconds, 0.0f));
+	StepHeliFloat(StepSeconds, RiderVelocity);
 	// The loop's wind is whole through the loop and fades out over the catch after it.
 	float LoopWind = 0.0f;
 	if (bRiderAirborne && bLooping)
@@ -1638,4 +1649,89 @@ void UKiteComponent::StepLoopTracker(const FVector& RiderPos, const FVector& Rid
 	Sample.bFlying = bLinesTaut;
 	Sample.bCrashed = bCrashed;
 	LoopTracker.Step(Sample);
+}
+
+void UKiteComponent::StepHeliFloat(float StepSeconds, const FVector& RiderVelocity)
+{
+	HeliFloatAccelCmS2 = 0.0f;
+	if (!bRiderAirborne || bCrashed)
+	{
+		HeliApexCm = 0.0f;
+		bHeliPastApex = false;
+		bHeliWasLooping = false;
+		bHeliLoopBegunPastApex = false;
+		HeliSecondsPastApex = 0.0f;
+		HeliTurns = 0;
+		HeliTurnDeg = 0.0f;
+		HeliQualifiedSeconds = 0.0f;
+		SecondsSinceHeliTurn = 1000.0f;
+		return;
+	}
+	const float Dt = FMath::Max(StepSeconds, 0.0f);
+	const float HeightCm = FMath::Max(RiderHeightAboveWaterCm, 0.0f);
+	HeliApexCm = FMath::Max(HeliApexCm, HeightCm);
+	const float VzCmS = static_cast<float>(RiderVelocity.Z);
+	bHeliPastApex = bHeliPastApex || VzCmS < 0.0f;
+	HeliSecondsPastApex = bHeliPastApex ? HeliSecondsPastApex + Dt : 0.0f;
+	SecondsSinceHeliTurn += Dt;
+
+	// A heli: a loop begun after the apex (as TrickRecognition names one); it floats the rider while
+	// the kite is high over them. A loop begun on the way up and still turning after the apex is a
+	// kite loop and keeps its pull (KiteSurf.Feel.AirLoopCompletes).
+	if (bLooping && !bHeliWasLooping)
+	{
+		// Asked for on the way down: the full bar reached the kite after the apex. A loop the bar
+		// went over for while the rider was still climbing is a power-zone loop, however late it turns.
+		bHeliLoopBegunPastApex = bHeliPastApex && HeliSecondsPastApex >= AirFullBarSeconds - KINDA_SMALL_NUMBER;
+	}
+	bHeliWasLooping = bLooping;
+	const bool bHeliLoop = bLooping && bHeliLoopBegunPastApex;
+	const bool bHeli = bHeliLoop && GetElevationDeg() >= HeliFloatMinElevationDeg;
+	if (bHeliLoop)
+	{
+		HeliQualifiedSeconds += bHeli ? Dt : 0.0f;
+		HeliTurnDeg += FMath::Abs(LastStepTurnDeg);
+		const float FullTurnDeg = 345.0f; // as near round as the loop records count a whole loop
+		if (HeliTurnDeg >= FullTurnDeg)
+		{
+			HeliTurnDeg -= 360.0f;
+			++HeliTurns;
+			SecondsSinceHeliTurn = 0.0f;
+		}
+	}
+	else if (!bLooping)
+	{
+		HeliTurnDeg = 0.0f;
+		HeliQualifiedSeconds = 0.0f;
+	}
+	if (HeliFloatMaxAccelMS2 <= 0.0f)
+	{
+		return;
+	}
+	const float MaxAccelCmS2 = HeliFloatMaxAccelMS2 * CmPerM;
+	const float Gain = FMath::Max(HeliFloatGainPerS, 0.0f);
+	float AccelCmS2 = 0.0f;
+	if (bHeli)
+	{
+		// Each heli in this jump floats less than the one before, so there is no endless hover.
+		const float Share = FMath::Pow(FMath::Clamp(HeliFloatChainShare, 0.0f, 1.0f), static_cast<float>(HeliTurns));
+		const float Ramp = HeliFloatRampSeconds > 0.0f ? FMath::Clamp(HeliQualifiedSeconds / HeliFloatRampSeconds, 0.0f, 1.0f) : 1.0f;
+		const bool bBelowApex = HeightCm < HeliApexCm - HeliFloatApexMarginCm;
+		const float TargetCmS = bBelowApex ? HeliFloatRiseMS * CmPerM * Share : 0.0f;
+		AccelCmS2 = FMath::Clamp(Gain * (TargetCmS - VzCmS), 0.0f, MaxAccelCmS2 * Share * Ramp);
+	}
+	if (HeliTurns > 0)
+	{
+		// The carry after a completed heli: the sink held to HeliCarrySinkMS, fading out.
+		const float Fade = SecondsSinceHeliTurn <= HeliCarrySeconds ? 1.0f
+			: (HeliCarryFadeSeconds > 0.0f ? FMath::Clamp(1.0f - (SecondsSinceHeliTurn - HeliCarrySeconds) / HeliCarryFadeSeconds, 0.0f, 1.0f) : 0.0f);
+		const float CarryCmS2 = FMath::Clamp(Gain * (-HeliCarrySinkMS * CmPerM - VzCmS), 0.0f, MaxAccelCmS2 * Fade);
+		AccelCmS2 = FMath::Max(AccelCmS2, CarryCmS2);
+	}
+	// Never above the apex: no lift at all once the rider is back up there.
+	if (HeightCm >= HeliApexCm && VzCmS >= 0.0f)
+	{
+		AccelCmS2 = 0.0f;
+	}
+	HeliFloatAccelCmS2 = AccelCmS2;
 }

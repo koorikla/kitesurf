@@ -40,6 +40,15 @@ struct FLoopClassifySettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Tricks")
 	float HeliLoopMaxDropDeg = 25.0f;
 
+	/**
+	 * A completed loop chained straight after a heli (same way, within ChainMaxGapSeconds, the bar kept
+	 * full) is a heli too while the kite stays at or above this (deg): each turn of a held heli starts
+	 * where the last one ended and dips a little lower, and it is still the rotor over the rider, not
+	 * a power-zone loop. Estimate (KiteSurf.Feel.HeliLoopsDiminish).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Tricks")
+	float HeliChainMinElevationDeg = 25.0f;
+
 	/** Completed kite or megaloops one way, each starting within this long of the last one ending (s), are one double or triple: they all take the chain's strongest kind. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Tricks")
 	float ChainMaxGapSeconds = 1.0f;
@@ -87,7 +96,8 @@ namespace TrickRecognition
 	 * - each completed loop gives one entry of its ClassifyLoop kind, contra from IsContraLoop;
 	 * - completed kite and megaloops chained one way (ChainMaxGapSeconds) all take the chain's
 	 *   strongest kind, so two give a double and three a triple when named; a heli loop never
-	 *   chains;
+	 *   chains into them, but helis chained one way give a double or triple heli loop (each
+	 *   entry with the first heli's contra);
 	 * - unfinished halves in alternating directions (SLoopHalfMinDeg, SLoopMaxGapSeconds) give one
 	 *   S-loop entry for two halves and one snake loop entry for three or more;
 	 * - other unfinished or crashed records give nothing.
